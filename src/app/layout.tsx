@@ -29,6 +29,10 @@ export const metadata: Metadata = {
     description: "La super-app de mobilité et services à la demande pour l'Afrique. VTC, livraison, covoiturage, enterprise.",
     type: "website",
   },
+  other: {
+    "mobile-web-app-capable": "yes",
+    "apple-mobile-web-app-status-bar-style": "black-translucent",
+  },
 };
 
 export default function RootLayout({
