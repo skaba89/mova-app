@@ -2,6 +2,8 @@ export const runtime = 'nodejs';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { validateBody } from '@/lib/validations';
+import { createDeliverySchema } from '@/lib/validations';
 
 // Generate a 4-digit OTP
 function generateOTP(): string {
@@ -67,8 +69,14 @@ function estimateDeliveryPrice(data: {
 // GET /api/mova/deliveries?senderId=xxx&status=in_transit
 export async function GET(request: NextRequest) {
   try {
+    const userId = request.headers.get('x-user-id');
+    const userRole = request.headers.get('x-user-role');
+
+    if (!userId) {
+      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 401 });
+    }
+
     const { searchParams } = new URL(request.url);
-    const senderId = searchParams.get('senderId');
     const courierId = searchParams.get('courierId');
     const status = searchParams.get('status');
     const limit = parseInt(searchParams.get('limit') || '20', 10);
@@ -76,8 +84,16 @@ export async function GET(request: NextRequest) {
 
     const where: Record<string, unknown> = {};
 
-    if (senderId) where.senderId = senderId;
-    if (courierId) where.courierId = courierId;
+    // Non-admin users only see their own deliveries (as sender or courier)
+    if (userRole !== 'admin') {
+      where.OR = [
+        { senderId: userId },
+        { courierId: userId },
+      ];
+    } else {
+      if (courierId) where.courierId = courierId;
+    }
+
     if (status) where.status = status;
 
     const [deliveries, total] = await Promise.all([
@@ -128,9 +144,20 @@ export async function GET(request: NextRequest) {
 // POST /api/mova/deliveries
 export async function POST(request: NextRequest) {
   try {
+    const userId = request.headers.get('x-user-id');
+
+    if (!userId) {
+      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 401 });
+    }
+
     const body = await request.json();
+
+    const validated = validateBody(createDeliverySchema, body);
+    if (!validated.success) {
+      return NextResponse.json({ success: false, error: validated.error }, { status: 400 });
+    }
+
     const {
-      senderId,
       pickupName,
       pickupPhone,
       pickupAddress,
@@ -148,23 +175,6 @@ export async function POST(request: NextRequest) {
       weight,
       declaredValue,
     } = body;
-
-    // Validate required fields
-    const requiredFields = [
-      'senderId', 'pickupName', 'pickupPhone', 'pickupAddress',
-      'pickupLat', 'pickupLng', 'pickupZone',
-      'deliveryName', 'deliveryPhone', 'deliveryAddress',
-      'deliveryLat', 'deliveryLng', 'deliveryZone',
-    ];
-
-    for (const field of requiredFields) {
-      if (!body[field]) {
-        return NextResponse.json(
-          { success: false, error: `Le champ '${field}' est requis` },
-          { status: 400 }
-        );
-      }
-    }
 
     const validPackageTypes = ['standard', 'fragile', 'oversized'];
     const selectedPackageType = packageType || 'standard';
@@ -203,10 +213,10 @@ export async function POST(request: NextRequest) {
     // Generate OTP
     const otp = generateOTP();
 
-    // Create delivery
+    // Create delivery — use userId from headers as senderId
     const delivery = await db.delivery.create({
       data: {
-        senderId,
+        senderId: userId,
         pickupName,
         pickupPhone,
         pickupAddress,

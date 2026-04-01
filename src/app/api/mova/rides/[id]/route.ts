@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { validateBody } from '@/lib/validations';
+import { updateRideSchema } from '@/lib/validations';
 
 export const runtime = 'nodejs';
 
@@ -7,8 +9,15 @@ type RouteContext = {
   params: Promise<{ id: string }>;
 };
 
-export async function GET(_request: NextRequest, context: RouteContext) {
+export async function GET(request: NextRequest, context: RouteContext) {
   try {
+    const userId = request.headers.get('x-user-id');
+    const userRole = request.headers.get('x-user-role');
+
+    if (!userId) {
+      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 401 });
+    }
+
     const { id } = await context.params;
 
     const ride = await db.ride.findUnique({
@@ -36,8 +45,13 @@ export async function GET(_request: NextRequest, context: RouteContext) {
       );
     }
 
+    // Check ownership — only admin or ride participant can view
+    if (userRole !== 'admin' && ride.passengerId !== userId && ride.driverId !== userId) {
+      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 403 });
+    }
+
     return NextResponse.json({ ride });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Get ride error:', error);
     return NextResponse.json(
       { error: 'Erreur lors de la récupération de la course' },
@@ -48,8 +62,21 @@ export async function GET(_request: NextRequest, context: RouteContext) {
 
 export async function PATCH(request: NextRequest, context: RouteContext) {
   try {
+    const userId = request.headers.get('x-user-id');
+    const userRole = request.headers.get('x-user-role');
+
+    if (!userId) {
+      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 401 });
+    }
+
     const { id } = await context.params;
     const body = await request.json();
+
+    const validated = validateBody(updateRideSchema, body);
+    if (!validated.success) {
+      return NextResponse.json({ success: false, error: validated.error }, { status: 400 });
+    }
+
     const { status, driverId, vehicleId, actualFare, distance, duration, passengerRating, driverRating, passengerNote, driverNote } = body;
 
     const existingRide = await db.ride.findUnique({ where: { id } });
@@ -61,7 +88,12 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       );
     }
 
-    const updateData: any = {};
+    // Check ownership — only admin or ride participant can update
+    if (userRole !== 'admin' && existingRide.passengerId !== userId && existingRide.driverId !== userId) {
+      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 403 });
+    }
+
+    const updateData: Record<string, unknown> = {};
 
     if (status !== undefined) {
       const validStatuses = ['pending', 'accepted', 'in_progress', 'completed', 'cancelled'];
@@ -112,7 +144,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     });
 
     return NextResponse.json({ ride });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Update ride error:', error);
     return NextResponse.json(
       { error: 'Erreur lors de la mise à jour de la course' },

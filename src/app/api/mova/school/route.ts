@@ -12,35 +12,19 @@ const SCHOOL_PRICING: Record<string, { price: number; months: number }> = {
 
 export async function GET(request: NextRequest) {
   try {
+    const userId = request.headers.get('x-user-id');
+
+    if (!userId) {
+      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 401 });
+    }
+
     const { searchParams } = request.nextUrl;
-    const parentId = searchParams.get('parentId');
     const status = searchParams.get('status');
     const limit = parseInt(searchParams.get('limit') || '20', 10);
     const offset = parseInt(searchParams.get('offset') || '0', 10);
 
-    // If no parentId, return pricing info
-    if (!parentId) {
-      return NextResponse.json({
-        pricing: Object.entries(SCHOOL_PRICING).map(([type, info]) => ({
-          type,
-          price: info.price,
-          months: info.months,
-          label:
-            type === 'monthly' ? 'Mensuel' :
-            type === 'quarterly' ? 'Trimestriel' : 'Annuel',
-        })),
-        features: [
-          'Courses suivies en temps réel',
-          'Chauffeurs vérifiés et expérimentés',
-          'Notifications en temps réel',
-          'Assurance passagers incluse',
-          'Support client prioritaire',
-          'Contrôle parental',
-        ],
-      });
-    }
-
-    const where: Record<string, unknown> = { parentId };
+    // Return pricing info for the user
+    const where: Record<string, unknown> = { parentId: userId };
     if (status) where.status = status;
 
     const [subscriptions, total] = await Promise.all([
@@ -60,17 +44,33 @@ export async function GET(request: NextRequest) {
 
     // Get summary stats
     const activeCount = await db.schoolTransport.count({
-      where: { parentId, status: 'active' },
+      where: { parentId: userId, status: 'active' },
     });
 
     const totalSpent = await db.schoolTransport.aggregate({
       _sum: { price: true },
-      where: { parentId, status: 'active' },
+      where: { parentId: userId, status: 'active' },
     });
 
     return NextResponse.json({
       subscriptions,
       total,
+      pricing: Object.entries(SCHOOL_PRICING).map(([type, info]) => ({
+        type,
+        price: info.price,
+        months: info.months,
+        label:
+          type === 'monthly' ? 'Mensuel' :
+          type === 'quarterly' ? 'Trimestriel' : 'Annuel',
+      })),
+      features: [
+        'Courses suivies en temps réel',
+        'Chauffeurs vérifiés et expérimentés',
+        'Notifications en temps réel',
+        'Assurance passagers incluse',
+        'Support client prioritaire',
+        'Contrôle parental',
+      ],
       summary: {
         activeSubscriptions: activeCount,
         totalMonthlySpent: totalSpent._sum.price || 0,
@@ -87,9 +87,14 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    const userId = request.headers.get('x-user-id');
+
+    if (!userId) {
+      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 401 });
+    }
+
     const body = await request.json();
     const {
-      parentId,
       childName,
       schoolName,
       homeAddress,
@@ -105,9 +110,9 @@ export async function POST(request: NextRequest) {
     } = body;
 
     // Validation
-    if (!parentId || !childName || !schoolName || !homeAddress || !schoolAddress) {
+    if (!childName || !schoolName || !homeAddress || !schoolAddress) {
       return NextResponse.json(
-        { error: 'Champs requis manquants: parentId, childName, schoolName, homeAddress, schoolAddress' },
+        { error: 'Champs requis manquants: childName, schoolName, homeAddress, schoolAddress' },
         { status: 400 }
       );
     }
@@ -140,9 +145,10 @@ export async function POST(request: NextRequest) {
     const expiresAt = new Date(startsAt);
     expiresAt.setMonth(expiresAt.getMonth() + pricing.months);
 
+    // Use userId from headers as parentId
     const subscription = await db.schoolTransport.create({
       data: {
-        parentId,
+        parentId: userId,
         childName,
         schoolName,
         homeAddress,

@@ -2,20 +2,19 @@ export const runtime = 'nodejs';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { validateBody } from '@/lib/validations';
+import { topupSchema } from '@/lib/validations';
 
 // GET /api/mova/wallet?userId=xxx
 export async function GET(request: NextRequest) {
   try {
-    const { searchParams } = new URL(request.url);
-    const userId = searchParams.get('userId');
+    const userId = request.headers.get('x-user-id');
 
     if (!userId) {
-      return NextResponse.json(
-        { success: false, error: 'L\'identifiant utilisateur est requis' },
-        { status: 400 }
-      );
+      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 401 });
     }
 
+    // Use userId from headers — always show own wallet
     let wallet = await db.wallet.findUnique({
       where: { userId },
       include: {
@@ -66,15 +65,20 @@ export async function GET(request: NextRequest) {
 // POST /api/mova/wallet/topup
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    const { userId, amount, method, provider } = body;
+    const userId = request.headers.get('x-user-id');
 
-    if (!userId || !amount || !method) {
-      return NextResponse.json(
-        { success: false, error: 'L\'utilisateur, le montant et la méthode de paiement sont requis' },
-        { status: 400 }
-      );
+    if (!userId) {
+      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 401 });
     }
+
+    const body = await request.json();
+
+    const validated = validateBody(topupSchema, body);
+    if (!validated.success) {
+      return NextResponse.json({ success: false, error: validated.error }, { status: 400 });
+    }
+
+    const { amount, method, provider } = body;
 
     if (amount <= 0) {
       return NextResponse.json(
@@ -91,7 +95,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Find or create wallet
+    // Find or create wallet — use userId from headers
     let wallet = await db.wallet.findUnique({ where: { userId } });
     if (!wallet) {
       wallet = await db.wallet.create({ data: { userId } });

@@ -7,7 +7,7 @@ export interface User {
   name: string
   email: string
   phone: string
-  role: "passenger" | "driver" | "admin"
+  role: "passenger" | "driver" | "admin" | "courier" | "business"
   avatar?: string | null
   isOnline: boolean
   rating: number
@@ -79,12 +79,16 @@ interface AppState {
   setView: (view: View) => void
   goBack: () => void
 
-  // Auth
+  // Auth (JWT-based)
   user: User | null
+  token: string | null
   isAuthenticated: boolean
-  setUser: (user: User | null) => void
+  setUser: (user: User | null, token?: string | null) => void
   loginAs: (role: "passenger" | "driver" | "admin") => void
   logout: () => void
+  login: (identifier: string, password: string) => Promise<{ success: boolean; error?: string }>
+  register: (data: { name: string; email: string; phone: string; password: string; role: string }) => Promise<{ success: boolean; error?: string }>
+  checkAuth: () => Promise<void>
 
   // Booking
   pickupAddress: string
@@ -127,7 +131,36 @@ interface AppState {
   setSidebarOpen: (open: boolean) => void
 }
 
-export const useAppStore = create<AppState>((set) => ({
+const TOKEN_KEY = "mova_token"
+const USER_KEY = "mova_user"
+
+function getStoredAuth(): { user: User | null; token: string | null } {
+  if (typeof window === "undefined") return { user: null, token: null }
+  try {
+    const token = localStorage.getItem(TOKEN_KEY)
+    const userStr = localStorage.getItem(USER_KEY)
+    const user = userStr ? JSON.parse(userStr) : null
+    return { user, token }
+  } catch {
+    return { user: null, token: null }
+  }
+}
+
+function storeAuth(user: User | null, token: string | null) {
+  if (typeof window === "undefined") return
+  if (token) localStorage.setItem(TOKEN_KEY, token)
+  else localStorage.removeItem(TOKEN_KEY)
+  if (user) localStorage.setItem(USER_KEY, JSON.stringify(user))
+  else localStorage.removeItem(USER_KEY)
+}
+
+function clearAuth() {
+  if (typeof window === "undefined") return
+  localStorage.removeItem(TOKEN_KEY)
+  localStorage.removeItem(USER_KEY)
+}
+
+export const useAppStore = create<AppState>((set, get) => ({
   // Navigation
   currentView: "landing",
   previousView: "landing",
@@ -141,10 +174,105 @@ export const useAppStore = create<AppState>((set) => ({
 
   // Auth
   user: null,
+  token: null,
   isAuthenticated: false,
-  setUser: (user) => set({ user, isAuthenticated: !!user }),
-  loginAs: (role) => set({ isAuthenticated: true, user: { id: "demo", name: role === "admin" ? "Admin MOVA" : role === "driver" ? "Mamadou Diallo" : "Abdoulaye Camara", email: `${role}@mova.gn`, phone: "+224621000000", role, isOnline: true, rating: 4.8, totalRides: 50, zone: "Kaloum" } }),
-  logout: () => set({ user: null, isAuthenticated: false, currentView: "landing" }),
+  setUser: (user, token) => {
+    const state = get()
+    const t = token !== undefined ? token : state.token
+    storeAuth(user, t)
+    set({ user, token: t, isAuthenticated: !!user })
+  },
+  // Demo mode login (kept for dev/testing)
+  loginAs: (role) => {
+    const demoUser: User = {
+      id: "demo",
+      name: role === "admin" ? "Admin MOVA" : role === "driver" ? "Mamadou Diallo" : "Abdoulaye Camara",
+      email: `${role}@mova.gn`,
+      phone: "+224621000000",
+      role,
+      isOnline: true,
+      rating: 4.8,
+      totalRides: 50,
+      zone: "Kaloum",
+    }
+    storeAuth(demoUser, "demo-token")
+    set({ user: demoUser, token: "demo-token", isAuthenticated: true })
+  },
+  logout: () => {
+    clearAuth()
+    set({ user: null, token: null, isAuthenticated: false, currentView: "landing" })
+  },
+
+  // Real login with JWT
+  login: async (identifier, password) => {
+    try {
+      const res = await fetch("/api/mova/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ identifier, password }),
+      })
+      const data = await res.json()
+      if (!res.ok || !data.success) {
+        return { success: false, error: data.error || "Erreur de connexion" }
+      }
+      const { user, token } = data
+      storeAuth(user, token)
+      set({ user, token, isAuthenticated: true })
+      return { success: true }
+    } catch {
+      return { success: false, error: "Erreur de connexion au serveur" }
+    }
+  },
+
+  // Real register with JWT
+  register: async (formData) => {
+    try {
+      const res = await fetch("/api/mova/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(formData),
+      })
+      const data = await res.json()
+      if (!res.ok || !data.success) {
+        return { success: false, error: data.error || "Erreur lors de l'inscription" }
+      }
+      const { user, token } = data
+      storeAuth(user, token)
+      set({ user, token, isAuthenticated: true })
+      return { success: true }
+    } catch {
+      return { success: false, error: "Erreur de connexion au serveur" }
+    }
+  },
+
+  // Check stored auth on mount
+  checkAuth: async () => {
+    const { user, token } = getStoredAuth()
+    if (!user || !token) {
+      set({ user: null, token: null, isAuthenticated: false })
+      return
+    }
+    // Verify token is still valid
+    try {
+      const res = await fetch("/api/mova/auth/me", {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      if (res.ok) {
+        const data = await res.json()
+        if (data.success && data.user) {
+          storeAuth(data.user, token)
+          set({ user: data.user, token, isAuthenticated: true })
+          return
+        }
+      }
+      // Token invalid — clear auth
+      clearAuth()
+      set({ user: null, token: null, isAuthenticated: false })
+    } catch {
+      // Network error — keep stored auth as fallback
+      set({ user, token, isAuthenticated: true })
+    }
+  },
 
   // Booking
   pickupAddress: "",

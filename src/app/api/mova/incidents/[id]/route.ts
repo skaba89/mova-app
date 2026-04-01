@@ -2,6 +2,8 @@ export const runtime = 'nodejs';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { validateBody } from '@/lib/validations';
+import { updateIncidentSchema } from '@/lib/validations';
 
 // PATCH /api/mova/incidents/[id]
 export async function PATCH(
@@ -9,8 +11,21 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const userId = request.headers.get('x-user-id');
+    const userRole = request.headers.get('x-user-role');
+
+    if (!userId) {
+      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 401 });
+    }
+
     const { id } = await params;
     const body = await request.json();
+
+    const validated = validateBody(updateIncidentSchema, body);
+    if (!validated.success) {
+      return NextResponse.json({ success: false, error: validated.error }, { status: 400 });
+    }
+
     const { status, resolution } = body;
 
     if (!id) {
@@ -35,6 +50,14 @@ export async function PATCH(
           error: `Statut invalide. Options: ${validStatuses.join(', ')}`,
         },
         { status: 400 }
+      );
+    }
+
+    // Resolution changes (investigating/resolved/closed) require admin role
+    if (status !== 'open' && userRole !== 'admin') {
+      return NextResponse.json(
+        { success: false, error: 'Accès restreint. Seul un administrateur peut modifier le statut de cet incident.' },
+        { status: 403 }
       );
     }
 

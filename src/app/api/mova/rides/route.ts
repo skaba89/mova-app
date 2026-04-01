@@ -1,19 +1,31 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { validateBody } from '@/lib/validations';
+import { createRideSchema } from '@/lib/validations';
 
 export const runtime = 'nodejs';
 
 export async function GET(request: NextRequest) {
   try {
+    const userId = request.headers.get('x-user-id');
+    const userRole = request.headers.get('x-user-role');
+
+    if (!userId) {
+      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 401 });
+    }
+
     const { searchParams } = request.nextUrl;
     const status = searchParams.get('status');
     const zone = searchParams.get('zone');
-    const passengerId = searchParams.get('passengerId');
-    const driverId = searchParams.get('driverId');
     const limit = parseInt(searchParams.get('limit') || '20', 10);
     const offset = parseInt(searchParams.get('offset') || '0', 10);
 
     const where: Record<string, unknown> = {};
+
+    // Non-admin users only see their own rides
+    if (userRole !== 'admin') {
+      where.passengerId = userId;
+    }
 
     if (status) {
       where.status = status;
@@ -23,12 +35,6 @@ export async function GET(request: NextRequest) {
         { pickupZone: zone },
         { dropoffZone: zone },
       ];
-    }
-    if (passengerId) {
-      where.passengerId = passengerId;
-    }
-    if (driverId) {
-      where.driverId = driverId;
     }
 
     const [rides, total] = await Promise.all([
@@ -67,9 +73,20 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    const userId = request.headers.get('x-user-id');
+
+    if (!userId) {
+      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 401 });
+    }
+
     const body = await request.json();
+
+    const validated = validateBody(createRideSchema, body);
+    if (!validated.success) {
+      return NextResponse.json({ success: false, error: validated.error }, { status: 400 });
+    }
+
     const {
-      passengerId,
       pickupAddress,
       pickupLat,
       pickupLng,
@@ -85,13 +102,6 @@ export async function POST(request: NextRequest) {
       duration,
     } = body;
 
-    if (!passengerId || !pickupAddress || !dropoffAddress) {
-      return NextResponse.json(
-        { error: 'Champs requis manquants' },
-        { status: 400 }
-      );
-    }
-
     // Validate vehicle type if provided
     if (vehicleType) {
       const validTypes = ['standard', 'premium', 'van'];
@@ -103,9 +113,9 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Build ride data
+    // Build ride data — use userId from headers, ignore passengerId from body
     const rideData: Record<string, unknown> = {
-      passengerId,
+      passengerId: userId,
       pickupAddress,
       pickupLat: parseFloat(pickupLat) || 0,
       pickupLng: parseFloat(pickupLng) || 0,

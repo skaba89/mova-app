@@ -2,10 +2,18 @@ export const runtime = 'nodejs';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { validateBody } from '@/lib/validations';
+import { redeemPromoSchema } from '@/lib/validations';
 
 // GET /api/mova/promotions?active=true
 export async function GET(request: NextRequest) {
   try {
+    const userId = request.headers.get('x-user-id');
+
+    if (!userId) {
+      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 401 });
+    }
+
     const { searchParams } = new URL(request.url);
     const activeOnly = searchParams.get('active');
 
@@ -60,15 +68,20 @@ export async function GET(request: NextRequest) {
 // POST /api/mova/promotions/redeem
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    const { code, userId } = body;
+    const userId = request.headers.get('x-user-id');
 
-    if (!code || !userId) {
-      return NextResponse.json(
-        { success: false, error: 'Le code promo et l\'identifiant utilisateur sont requis' },
-        { status: 400 }
-      );
+    if (!userId) {
+      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 401 });
     }
+
+    const body = await request.json();
+
+    const validated = validateBody(redeemPromoSchema, body);
+    if (!validated.success) {
+      return NextResponse.json({ success: false, error: validated.error }, { status: 400 });
+    }
+
+    const { code } = body;
 
     // Find promotion by code
     const promotion = await db.promotion.findUnique({
@@ -104,7 +117,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Check if user already redeemed this promotion
+    // Check if user already redeemed this promotion — use userId from headers
     const existingRedemption = await db.redemption.findFirst({
       where: { promotionId: promotion.id, userId },
     });
@@ -125,7 +138,7 @@ export async function POST(request: NextRequest) {
       savings = promotion.maxDiscount;
     }
 
-    // Create redemption and increment usage
+    // Create redemption and increment usage — use userId from headers
     const result = await db.$transaction([
       db.redemption.create({
         data: {

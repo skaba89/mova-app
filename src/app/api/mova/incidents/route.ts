@@ -2,24 +2,36 @@ export const runtime = 'nodejs';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { validateBody } from '@/lib/validations';
+import { createIncidentSchema } from '@/lib/validations';
 
 // GET /api/mova/incidents?status=open&type=accident&limit=20
 export async function GET(request: NextRequest) {
   try {
+    const userId = request.headers.get('x-user-id');
+    const userRole = request.headers.get('x-user-role');
+
+    if (!userId) {
+      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 401 });
+    }
+
     const { searchParams } = new URL(request.url);
     const status = searchParams.get('status');
     const type = searchParams.get('type');
     const severity = searchParams.get('severity');
-    const reporterId = searchParams.get('reporterId');
     const limit = parseInt(searchParams.get('limit') || '20', 10);
     const offset = parseInt(searchParams.get('offset') || '0', 10);
 
     const where: Record<string, unknown> = {};
 
+    // Non-admin users only see their own incidents
+    if (userRole !== 'admin') {
+      where.reporterId = userId;
+    }
+
     if (status) where.status = status;
     if (type) where.type = type;
     if (severity) where.severity = severity;
-    if (reporterId) where.reporterId = reporterId;
 
     const [incidents, total] = await Promise.all([
       db.incident.findMany({
@@ -79,15 +91,23 @@ export async function GET(request: NextRequest) {
 // POST /api/mova/incidents
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    const { reporterId, rideId, deliveryId, reportedId, type, severity, description } = body;
+    const userId = request.headers.get('x-user-id');
 
-    if (!reporterId || !type || !description) {
-      return NextResponse.json(
-        { success: false, error: 'L\'identifiant du rapporteur, le type et la description sont requis' },
-        { status: 400 }
-      );
+    if (!userId) {
+      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 401 });
     }
+
+    const body = await request.json();
+
+    const validated = validateBody(createIncidentSchema, body);
+    if (!validated.success) {
+      return NextResponse.json({ success: false, error: validated.error }, { status: 400 });
+    }
+
+    const { rideId, deliveryId, reportedId, type, severity, description } = body;
+
+    // Use userId from headers as reporterId
+    const reporterId = userId;
 
     // Validate type
     const validTypes = ['accident', 'dispute', 'damage', 'lost_item', 'safety', 'other'];

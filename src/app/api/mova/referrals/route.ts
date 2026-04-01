@@ -2,6 +2,8 @@ export const runtime = 'nodejs';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { validateBody } from '@/lib/validations';
+import { createReferralSchema } from '@/lib/validations';
 
 // GET /api/mova/referrals/[userId]
 export async function GET(
@@ -9,9 +11,21 @@ export async function GET(
   { params }: { params: Promise<{ userId: string }> }
 ) {
   try {
-    const { userId } = await params;
+    const userId = request.headers.get('x-user-id');
 
     if (!userId) {
+      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 401 });
+    }
+
+    const { userId: paramUserId } = await params;
+
+    // Users can only view their own referral data (unless admin)
+    const userRole = request.headers.get('x-user-role');
+    if (userRole !== 'admin' && paramUserId !== userId) {
+      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 403 });
+    }
+
+    if (!paramUserId) {
       return NextResponse.json(
         { success: false, error: 'L\'identifiant utilisateur est requis' },
         { status: 400 }
@@ -19,7 +33,7 @@ export async function GET(
     }
 
     const user = await db.user.findUnique({
-      where: { id: userId },
+      where: { id: paramUserId },
       select: { id: true, name: true, createdAt: true },
     });
 
@@ -35,7 +49,7 @@ export async function GET(
 
     // Get all referrals made by this user
     const referrals = await db.referral.findMany({
-      where: { referrerId: userId },
+      where: { referrerId: paramUserId },
       include: {
         referred: {
           select: { id: true, name: true, phone: true, createdAt: true },
@@ -92,15 +106,23 @@ export async function GET(
 // POST /api/mova/referrals
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    const { referrerId, code } = body;
+    const userId = request.headers.get('x-user-id');
 
-    if (!referrerId || !code) {
-      return NextResponse.json(
-        { success: false, error: 'L\'identifiant du parrain et le code de parrainage sont requis' },
-        { status: 400 }
-      );
+    if (!userId) {
+      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 401 });
     }
+
+    const body = await request.json();
+
+    const validated = validateBody(createReferralSchema, body);
+    if (!validated.success) {
+      return NextResponse.json({ success: false, error: validated.error }, { status: 400 });
+    }
+
+    const { code } = body;
+
+    // Use userId from headers as the referred user
+    const referrerId = userId;
 
     if (referrerId === code) {
       return NextResponse.json(

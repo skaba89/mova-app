@@ -1,42 +1,114 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { signToken, hashPassword, comparePassword } from '@/lib/auth';
+import { z } from 'zod';
 
 export const runtime = 'nodejs';
+
+// ─── Zod Schema ───────────────────────────────────────────────────────
+
+const loginSchema = z.object({
+  email: z.string().email('Adresse email invalide').optional().or(z.literal('')),
+  phone: z.string().min(8, 'Numéro de téléphone invalide').optional().or(z.literal('')),
+  password: z.string().min(1, 'Le mot de passe est requis'),
+});
+
+// ─── Helper: Strip password from user ────────────────────────────────
+
+type SafeUser = Omit<Record<string, unknown>, 'password'>;
+
+function safeUser(user: Record<string, unknown>): SafeUser {
+  const { password: _pw, ...rest } = user;
+  void _pw;
+  return rest;
+}
+
+// ─── POST /api/mova/auth (backward-compatible login) ─────────────────
 
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { email } = body;
-
-    if (!email) {
+    const parsed = loginSchema.safeParse(body);
+    if (!parsed.success) {
+      const firstError = parsed.error.issues[0]?.message || 'Données invalides';
       return NextResponse.json(
-        { error: 'Email est requis' },
+        { success: false, error: firstError },
         { status: 400 }
       );
     }
 
-    const user = await db.user.findUnique({
-      where: { email },
-      include: {
-        vehicles: true,
-      },
-    });
+    const { email, phone, password } = parsed.data;
 
-    if (!user) {
+    if ((!email && !phone) || !password) {
       return NextResponse.json(
-        { error: 'Utilisateur non trouvé' },
-        { status: 404 }
+        {
+          success: false,
+          error:
+            'Veuillez fournir un email ou numéro de téléphone ainsi que le mot de passe.',
+        },
+        { status: 400 }
       );
     }
 
-    // Demo mode: accept any password
-    const { password: _password, ...safeUser } = user;
+    // Find user by email or phone
+    const user = email
+      ? await db.user.findUnique({
+          where: { email },
+          include: { vehicles: true },
+        })
+      : await db.user.findUnique({
+          where: { phone },
+          include: { vehicles: true },
+        });
 
-    return NextResponse.json({ user: safeUser });
-  } catch (error: any) {
+    if (!user) {
+      return NextResponse.json(
+        { success: false, error: 'Email, téléphone ou mot de passe incorrect.' },
+        { status: 401 }
+      );
+    }
+
+    // Handle existing demo users with empty passwords
+    if (!user.password || user.password === '') {
+      const DEFAULT_DEMO_PASSWORD = 'mova2024';
+      const isDemoLogin = password === DEFAULT_DEMO_PASSWORD;
+
+      if (!isDemoLogin) {
+        return NextResponse.json(
+          { success: false, error: 'Email, téléphone ou mot de passe incorrect.' },
+          { status: 401 }
+        );
+      }
+
+      const hashedDefault = await hashPassword(DEFAULT_DEMO_PASSWORD);
+      await db.user.update({
+        where: { id: user.id },
+        data: { password: hashedDefault },
+      });
+      user.password = hashedDefault;
+    } else {
+      const valid = await comparePassword(password, user.password);
+      if (!valid) {
+        return NextResponse.json(
+          { success: false, error: 'Email, téléphone ou mot de passe incorrect.' },
+          { status: 401 }
+        );
+      }
+    }
+
+    const { id, email: userEmail, role } = user;
+    const token = await signToken({ userId: id, email: userEmail, role });
+
+    return NextResponse.json({
+      success: true,
+      user: safeUser(user as unknown as Record<string, unknown>),
+      token,
+    });
+  } catch (error: unknown) {
     console.error('Auth error:', error);
+    const message = error instanceof Error ? error.message : 'Erreur serveur';
     return NextResponse.json(
-      { error: 'Erreur de connexion au serveur' },
+      { success: false, error: `Erreur de serveur: ${message}` },
       { status: 500 }
     );
   }

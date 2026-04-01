@@ -9,6 +9,13 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const userId = request.headers.get('x-user-id');
+    const userRole = request.headers.get('x-user-role');
+
+    if (!userId) {
+      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 401 });
+    }
+
     const { id } = await params;
     const body = await request.json();
     const { status, courierId, deliveryPhoto } = body;
@@ -42,6 +49,11 @@ export async function PATCH(
         { success: false, error: 'Livraison introuvable' },
         { status: 404 }
       );
+    }
+
+    // Check ownership — only admin, sender, or courier can update
+    if (userRole !== 'admin' && existing.senderId !== userId && existing.courierId !== userId) {
+      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 403 });
     }
 
     // Don't allow updating completed/cancelled deliveries

@@ -34,85 +34,25 @@ function computeCarpoolFare(standardFare: number, availableSeats: number): numbe
 
 export async function GET(request: NextRequest) {
   try {
+    const userId = request.headers.get('x-user-id');
+
+    if (!userId) {
+      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 401 });
+    }
+
     const { searchParams } = request.nextUrl;
     const pickupZone = searchParams.get('pickupZone');
     const dropoffZone = searchParams.get('dropoffZone');
-    const passengerId = searchParams.get('passengerId');
     const limit = parseInt(searchParams.get('limit') || '20', 10);
     const offset = parseInt(searchParams.get('offset') || '0', 10);
 
-    // If passengerId is provided, list that user's carpools
-    if (passengerId) {
-      const [myCarpools, total] = await Promise.all([
-        db.ride.findMany({
-          where: {
-            passengerId,
-            // We identify carpools by the passengerNote containing "carpool" marker
-            // or by checking the vehicle type stored in the note field convention
-            // Since the schema doesn't have a vehicleType field on Ride, we use passengerNote
-            passengerNote: { startsWith: 'CARPOOL:' },
-          },
-          include: {
-            passenger: {
-              select: { id: true, name: true, phone: true, avatar: true, rating: true },
-            },
-            driver: {
-              select: {
-                id: true, name: true, phone: true, avatar: true, rating: true,
-                isOnline: true, zone: true,
-                vehicles: { where: { isActive: true } },
-              },
-            },
-            vehicle: true,
-            payments: true,
-          },
-          orderBy: { createdAt: 'desc' },
-          take: Math.min(limit, 100),
-          skip: offset,
-        }),
-        db.ride.count({
-          where: {
-            passengerId,
-            passengerNote: { startsWith: 'CARPOOL:' },
-          },
-        }),
-      ]);
-
-      // Enrich with carpool-specific data parsed from passengerNote
-      const enriched = myCarpools.map((ride) => {
-        const carpoolData = parseCarpoolNote(ride.passengerNote || '');
-        const standardFare = computeStandardFare(ride.pickupZone, ride.dropoffZone);
-        const perSeatFare = computeCarpoolFare(standardFare, carpoolData.availableSeats);
-        return {
-          ...ride,
-          carpoolData,
-          standardFare,
-          perSeatFare,
-        };
-      });
-
-      return NextResponse.json({ carpools: enriched, total });
-    }
-
-    // Otherwise, list available carpools (filter by route zones)
-    const where: Record<string, unknown> = {
-      passengerNote: { startsWith: 'CARPOOL:' },
-      status: { in: ['pending', 'accepted'] },
-    };
-
-    // Filter by pickup zone
-    if (pickupZone) {
-      where.pickupZone = pickupZone;
-    }
-
-    // Filter by dropoff zone
-    if (dropoffZone) {
-      where.dropoffZone = dropoffZone;
-    }
-
-    const [carpools, total] = await Promise.all([
+    // List that user's carpools
+    const [myCarpools, total] = await Promise.all([
       db.ride.findMany({
-        where,
+        where: {
+          passengerId: userId,
+          passengerNote: { startsWith: 'CARPOOL:' },
+        },
         include: {
           passenger: {
             select: { id: true, name: true, phone: true, avatar: true, rating: true },
@@ -131,11 +71,16 @@ export async function GET(request: NextRequest) {
         take: Math.min(limit, 100),
         skip: offset,
       }),
-      db.ride.count({ where }),
+      db.ride.count({
+        where: {
+          passengerId: userId,
+          passengerNote: { startsWith: 'CARPOOL:' },
+        },
+      }),
     ]);
 
-    // Enrich with carpool-specific data
-    const enriched = carpools.map((ride) => {
+    // Enrich with carpool-specific data parsed from passengerNote
+    const enriched = myCarpools.map((ride) => {
       const carpoolData = parseCarpoolNote(ride.passengerNote || '');
       const standardFare = computeStandardFare(ride.pickupZone, ride.dropoffZone);
       const perSeatFare = computeCarpoolFare(standardFare, carpoolData.availableSeats);
@@ -161,9 +106,14 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    const userId = request.headers.get('x-user-id');
+
+    if (!userId) {
+      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 401 });
+    }
+
     const body = await request.json();
     const {
-      passengerId,
       pickupAddress,
       pickupLat,
       pickupLng,
@@ -177,9 +127,9 @@ export async function POST(request: NextRequest) {
     } = body;
 
     // Validate required fields
-    if (!passengerId || !pickupAddress || !dropoffAddress) {
+    if (!pickupAddress || !dropoffAddress) {
       return NextResponse.json(
-        { error: 'Champs requis manquants: passengerId, pickupAddress, dropoffAddress' },
+        { error: 'Champs requis manquants: pickupAddress, dropoffAddress' },
         { status: 400 }
       );
     }
@@ -219,7 +169,7 @@ export async function POST(request: NextRequest) {
     });
 
     const rideData: Record<string, unknown> = {
-      passengerId,
+      passengerId: userId,
       pickupAddress,
       pickupLat: parseFloat(pickupLat) || 9.5092,
       pickupLng: parseFloat(pickupLng) || -13.7122,

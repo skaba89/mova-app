@@ -6,16 +6,13 @@ import { db } from '@/lib/db'
 // POST /api/mova/notifications/read-all — Mark all notifications as read for a user
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json()
-    const { userId } = body
+    const userId = request.headers.get('x-user-id')
 
     if (!userId) {
-      return NextResponse.json(
-        { success: false, error: 'userId est requis' },
-        { status: 400 }
-      )
+      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 401 })
     }
 
+    // Use userId from headers — mark all own notifications as read
     const result = await db.notification.updateMany({
       where: {
         userId,

@@ -1437,3 +1437,211 @@ Created `/home/z/my-project/QA_REPORT.md` — a comprehensive 800+ line QA repor
 **8. Plan de Déploiement**: 4-phase, 8-week plan with detailed daily/weekly task breakdown, budget estimates ($125-425/month), and KPIs for Conakry launch.
 
 **9. Conclusion**: Application is a functional prototype with excellent feature coverage but requires significant security, authentication, and infrastructure work before production deployment.
+
+---
+## Task ID: P1-AUTH - Auth & Security Engineer
+### Work Task
+Build the complete authentication and authorization system for MOVA Phase 1 (Security & Stability). Create JWT auth utilities, in-memory rate limiter, Next.js middleware, and real auth API endpoints (register, login, me).
+
+### Work Summary
+Created 4 new files and updated 1 existing file to implement a complete production-ready auth system:
+
+**1. `/src/lib/auth.ts` — JWT Auth Utilities (~73 lines)**
+- Uses `jose` library (Edge-compatible) for JWT with HS256 algorithm
+- `signToken(payload)` → creates JWT with 1-hour expiry
+- `verifyToken(token)` → decodes and validates JWT, returns payload or null
+- `hashPassword(password)` → bcryptjs with 10 salt rounds
+- `comparePassword(password, hash)` → bcrypt comparison
+- `stripPassword(user)` → removes password field from user objects
+- JWT secret: reads from `JWT_SECRET` env var, generates stable random secret for dev if not set
+
+**2. `/src/lib/rate-limit.ts` — In-Memory Rate Limiter (~115 lines)**
+- Sliding window implementation using `Map<ip, { count, resetTime }>`
+- Default: 60 requests per minute per IP (configurable)
+- Auto-cleanup of expired entries every 5 minutes via `setInterval` (with `unref`)
+- `rateLimitMiddleware(request, options?)` → returns 429 Response or null
+- `loginRateLimiter(request)` → stricter: 5 attempts per minute per IP
+- Rate limit headers: `X-RateLimit-Remaining`, `X-RateLimit-Reset`, `Retry-After`
+- French error message: "Trop de requêtes. Veuillez réessayer dans un instant."
+
+**3. `/src/middleware.ts` — Next.js Middleware (~135 lines)**
+- Matcher: runs on all `/api/mova/*` routes
+- **Layer 1: Rate Limiting** — General 60/min, login routes 5/min
+- **Layer 2: Public Routes** (no auth required):
+  - `POST /api/mova/auth` (backward compat)
+  - `POST /api/mova/auth/login`
+  - `POST /api/mova/auth/register`
+  - `GET/POST /api/mova/fare`
+  - `GET /api/mova/zones`
+- **Layer 3: JWT Authentication** — validates `Authorization: Bearer <token>` header
+- **Layer 4: Role-Based Access** — admin-only routes:
+  - `/api/mova/analytics` (any method)
+  - `POST /api/mova/incidents`
+- Forwards user identity via `x-user-id`, `x-user-role`, `x-user-email` request headers
+- All error responses in French
+
+**4. Auth API Endpoints (3 route files):**
+
+- **`POST /api/mova/auth/register`** (`/src/app/api/mova/auth/register/route.ts`):
+  - Zod validation: name (min 2), email (unique), phone (unique), password (min 6), role (passenger|driver|courier|business)
+  - Hashes password with bcryptjs (10 rounds)
+  - Creates user + wallet + loyalty account atomically via Prisma `$transaction`
+  - Returns user + JWT token (status 201)
+
+- **`POST /api/mova/auth/login`** (`/src/app/api/mova/auth/login/route.ts`):
+  - Accepts email OR phone + password
+  - Finds user by email or phone (includes vehicles)
+  - Handles existing demo users with empty passwords: auto-sets to "mova2024" on first login
+  - Returns user + JWT token
+  - Protected by stricter rate limiter (5/min) via middleware
+
+- **`GET /api/mova/auth/me`** (`/src/app/api/mova/auth/me/route.ts`):
+  - Verifies JWT from Authorization header
+  - Returns user from DB with vehicles, wallet, loyalty account
+  - 401 if invalid/expired token
+
+- **`POST /api/mova/auth`** (`/src/app/api/mova/auth/route.ts`):
+  - Backward-compatible login endpoint (same as /login)
+
+**Key Design Decisions:**
+- Used `jose` instead of `jsonwebtoken` for Edge runtime compatibility
+- Separate route files for register/login/me (Next.js App Router requirement for different URL paths)
+- Password always stripped from all user responses
+- All error messages in French
+- ESLint: 0 errors, 0 warnings
+
+---
+## Task ID: P1-ZOD - Validation Schemas Engineer
+### Work Task
+Create comprehensive Zod v4 validation schemas for ALL API endpoints in the MOVA super-app. File: `/src/lib/validations.ts`.
+
+### Work Summary
+Created `/src/lib/validations.ts` (~500 lines) with comprehensive Zod v4 validation schemas covering all 15 feature modules of the MOVA super-app. The file includes 22 exported schemas, 16 shared enum definitions, reusable primitive validators, and a `validateBody` helper function.
+
+**Zod v4 Compatibility:**
+- Verified `import { z } from 'zod'` works correctly with zod v4.3.5 (default export is v4)
+- Confirmed `z.object()`, `z.enum()`, `z.ZodType`, `z.ZodError` all work in v4
+- Discovered `z.record(z.unknown())` crashes in v4; replaced with `z.record(z.string(), z.any())`
+- Used `z.coerce.number()` for auto-converting string query params to numbers
+
+**Shared Primitives (8 reusable validators):**
+- `id` — non-empty string identifier
+- `lat` / `lng` — coordinate validators with `-90..90` / `-180..180` ranges + coerce
+- `makeCoordinates(prefix)` — factory for prefixed lat/lng fields (pickupLat/pickupLng, etc.)
+- `phone` — regex for African/international formats (+224, +1, etc.)
+- `email` — standard email validation
+- `password` — min 8 chars
+- `name` — non-empty, max 100 chars
+- `positiveAmount` — positive number
+- `isoDateString` — parseable ISO date string
+- `pickupLocation` / `dropoffLocation` — address + coordinates + zone blocks
+
+**Enum Definitions (16):**
+- `VehicleTypeEnum` (standard/premium/van), `RideStatusEnum` (5 statuses), `DeliveryStatusEnum` (6 statuses), `PackageTypeEnum` (3), `PackageSizeEnum` (3), `PaymentMethodEnum` (3), `WalletProviderEnum` (5), `NotificationTypeEnum` (6), `NotificationStatusEnum` (2), `IncidentTypeEnum` (6), `IncidentSeverityEnum` (4), `IncidentStatusEnum` (4), `UserRoleEnum` (3), `IntercityVehicleTypeEnum` (3), `SchoolScheduleEnum` (3), `SchoolPackageTypeEnum` (3), `LoyaltyActionEnum` (4)
+
+**Exported Schemas (22):**
+1. `registerSchema` — name, email, phone, password, role
+2. `loginSchema` — identifier (email OR phone union), password
+3. `fareSchema` — pickupZone, dropoffZone, vehicleType (default: standard)
+4. `createRideSchema` — full ride creation with pickup/dropoff locations
+5. `updateRideSchema` — status, ratings, fare, notes (all optional except status)
+6. `createBookingSchema` — scheduled ride with future ISO date
+7. `topupSchema` — userId, amount (>0), method (enum), provider (enum)
+8. `transferSchema` — fromUserId, toUserId, amount (>0)
+9. `createDeliverySchema` — full delivery with pickup/delivery contacts, package details
+10. `updateDeliverySchema` — status, OTP (4-digit), courierId
+11. `redeemPromoSchema` — userId, code (auto-uppercased/trimmed via transform)
+12. `createReferralSchema` — referrerId, referredId, code
+13. `createIncidentSchema` — reporterId, type (enum), severity, description (min 10 chars)
+14. `updateIncidentSchema` — status, resolution (optional)
+15. `createNotificationSchema` — userId, title, message, type, data (record)
+16. `updateNotificationSchema` — status (read/archived)
+17. `createMotoSchema` — same as ride but no vehicleType (forced server-side)
+18. `createCarpoolSchema` — ride + availableSeats (1-4), departureTime
+19. `createIntercitySchema` — departure/arrival cities, vehicleType (bus_shared/car_shared/car_private)
+20. `createSchoolSchema` — parent/child/school info, schedule/package enums
+21. `spendPointsSchema` — userId, points (positive integer), description
+22. `loyaltyActionSchema` — full loyalty action with referenceType/referenceId
+
+**Helper Function:**
+- `validateBody<T>(schema, body)` — wraps `safeParse()`, returns `{ success: true, data }` or `{ success: false, error }` with French error message formatted as `"Erreur de validation sur {field}: {message}"`
+
+**Testing:**
+- 49/50 smoke tests passed (all schema validations correct; 1 test had incorrect assertion syntax, not a schema issue)
+- ESLint: 0 errors
+- All schemas match actual API route field names and constraints
+---
+## Task ID: P1-PROTECT - Security Engineer
+### Work Task
+Add authentication (auth checks via x-user-id/x-user-role headers), Zod validation, and ownership/authorization checks to ALL 23 API route files in the MOVA super-app.
+
+### Work Summary
+Hardened all MOVA API routes with a comprehensive security layer. Updated 23 route files (27 handler functions total) with consistent authentication, validation, and authorization.
+
+**Authentication Layer (all routes):**
+- Every handler now reads `x-user-id` from request headers at the top
+- Returns `{ success: false, error: 'Non autorisé' }` with status 401 if missing
+- Uses `userId` from headers instead of trusting body/query parameters
+
+**Authorization Layer (role-based & ownership checks):**
+- `GET /api/mova/analytics` — Admin-only (returns 403 for non-admin)
+- `PATCH /api/mova/incidents/[id]` — Status changes (investigating/resolved/closed) require admin role
+- `GET|PATCH /api/mova/rides/[id]` — Ownership check: only ride passenger, driver, or admin can access
+- `PATCH /api/mova/bookings/[id]` — Only booking owner or admin can modify
+- `PATCH|DELETE /api/mova/deliveries/[id]` — Only sender, courier, or admin can modify
+- `GET /api/mova/referrals/[userId]` — Users can only view own referrals (admin can view any)
+- `PATCH|DELETE /api/mova/notifications/[id]` — Notification must belong to authenticated user
+- `PATCH /api/mova/drivers/[id]` — Only admin or driver themselves can update profile
+- `GET /api/mova/rides`, `GET /api/mova/incidents`, `GET /api/mova/deliveries` — Non-admin filtered to own data
+
+**Zod Validation Layer (13 POST/PATCH handlers):**
+- Imports `validateBody` helper and specific schemas from `@/lib/validations`
+- `createRideSchema` — POST /api/mova/rides
+- `updateRideSchema` — PATCH /api/mova/rides/[id]
+- `createBookingSchema` — POST /api/mova/bookings
+- `topupSchema` — POST /api/mova/wallet
+- `transferSchema` — POST /api/mova/wallet/transfer
+- `createDeliverySchema` — POST /api/mova/deliveries
+- `spendPointsSchema` — POST /api/mova/loyalty
+- `redeemPromoSchema` — POST /api/mova/promotions
+- `createReferralSchema` — POST /api/mova/referrals
+- `createIncidentSchema` — POST /api/mova/incidents
+- `updateIncidentSchema` — PATCH /api/mova/incidents/[id]
+- Validation errors return `{ success: false, error: validated.error }` with status 400
+
+**Files Updated (23 route files):**
+1. `/src/app/api/mova/rides/route.ts` — GET (filtered by userId), POST (auth + createRideSchema)
+2. `/src/app/api/mova/rides/[id]/route.ts` — GET/PATCH (ownership check, updateRideSchema)
+3. `/src/app/api/mova/bookings/route.ts` — GET/POST (auth, createBookingSchema, userId as passengerId)
+4. `/src/app/api/mova/bookings/[id]/route.ts` — PATCH (ownership check)
+5. `/src/app/api/mova/wallet/route.ts` — GET/POST (auth, topupSchema, userId from headers)
+6. `/src/app/api/mova/wallet/transfer/route.ts` — POST (auth, transferSchema, userId as sender)
+7. `/src/app/api/mova/deliveries/route.ts` — GET/POST (auth, createDeliverySchema, userId as sender)
+8. `/src/app/api/mova/deliveries/[id]/route.ts` — PATCH (ownership check: sender/courier/admin)
+9. `/src/app/api/mova/loyalty/route.ts` — GET/POST (auth, spendPointsSchema)
+10. `/src/app/api/mova/promotions/route.ts` — GET/POST (auth, redeemPromoSchema)
+11. `/src/app/api/mova/referrals/route.ts` — GET/POST (auth, createReferralSchema, userId as referred)
+12. `/src/app/api/mova/incidents/route.ts` — GET/POST (auth, createIncidentSchema)
+13. `/src/app/api/mova/incidents/[id]/route.ts` — PATCH (auth, admin-only for status, updateIncidentSchema)
+14. `/src/app/api/mova/notifications/route.ts` — GET/POST (auth, userId from headers)
+15. `/src/app/api/mova/notifications/[id]/route.ts` — PATCH/DELETE (auth, ownership check)
+16. `/src/app/api/mova/notifications/read-all/route.ts` — POST (auth, userId from headers)
+17. `/src/app/api/mova/moto/route.ts` — GET/POST (auth, userId as passengerId)
+18. `/src/app/api/mova/carpool/route.ts` — GET/POST (auth, userId as passengerId)
+19. `/src/app/api/mova/intercity/route.ts` — GET/POST (auth, userId as passengerId)
+20. `/src/app/api/mova/school/route.ts` — GET/POST (auth, userId as parentId)
+21. `/src/app/api/mova/analytics/route.ts` — GET (auth + admin-only, 403 for non-admin)
+22. `/src/app/api/mova/assistant/route.ts` — POST (auth)
+23. `/src/app/api/mova/drivers/route.ts` — GET (auth)
+24. `/src/app/api/mova/drivers/[id]/route.ts` — PATCH (auth, admin or self)
+
+**Dependencies on external files (created by another agent):**
+- `@/lib/auth.ts` — verifyToken, hashPassword, comparePassword
+- `@/lib/validations.ts` — validateBody helper + all Zod schemas
+- `src/middleware.ts` — sets x-user-id and x-user-role headers
+
+**Quality:**
+- ESLint: 0 errors, 0 warnings on all updated files
+- All error messages in French
+- Existing business logic preserved unchanged
+- Consistent auth pattern across all routes

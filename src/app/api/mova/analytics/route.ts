@@ -1,11 +1,25 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { Prisma } from '@prisma/client';
 
 export const runtime = 'nodejs';
 
-export async function GET(_request: NextRequest) {
+export async function GET(request: NextRequest) {
   try {
+    const userId = request.headers.get('x-user-id');
+    const userRole = request.headers.get('x-user-role');
+
+    if (!userId) {
+      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 401 });
+    }
+
+    // Admin-only endpoint
+    if (userRole !== 'admin') {
+      return NextResponse.json(
+        { success: false, error: 'Accès restreint. Réservé aux administrateurs.' },
+        { status: 403 }
+      );
+    }
+
     // Run all queries in parallel for performance
     const [
       totalRides,
@@ -127,7 +141,7 @@ export async function GET(_request: NextRequest) {
       ridesByStatus,
       ridesByZone,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Analytics error:', error);
     return NextResponse.json(
       { error: 'Erreur lors de la récupération des statistiques' },

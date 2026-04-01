@@ -9,9 +9,24 @@ type RouteContext = {
 
 export async function PATCH(request: NextRequest, context: RouteContext) {
   try {
+    const userId = request.headers.get('x-user-id');
+    const userRole = request.headers.get('x-user-role');
+
+    if (!userId) {
+      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 401 });
+    }
+
     const { id } = await context.params;
     const body = await request.json();
     const { isOnline, currentLat, currentLng, zone } = body;
+
+    // Only admin or the driver themselves can update their profile
+    if (userRole !== 'admin' && userId !== id) {
+      return NextResponse.json(
+        { success: false, error: 'Non autorisé' },
+        { status: 403 }
+      );
+    }
 
     const existingDriver = await db.user.findUnique({
       where: { id, role: 'driver' },
@@ -24,7 +39,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       );
     }
 
-    const updateData: any = {};
+    const updateData: Record<string, unknown> = {};
     if (isOnline !== undefined) updateData.isOnline = isOnline;
     if (currentLat !== undefined) updateData.currentLat = parseFloat(currentLat);
     if (currentLng !== undefined) updateData.currentLng = parseFloat(currentLng);
@@ -41,7 +56,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     const { password: _password, ...safeDriver } = driver;
 
     return NextResponse.json({ driver: safeDriver });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Update driver error:', error);
     return NextResponse.json(
       { error: 'Erreur lors de la mise à jour du chauffeur' },

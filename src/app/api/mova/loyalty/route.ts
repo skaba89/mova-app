@@ -2,6 +2,8 @@ export const runtime = 'nodejs';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { validateBody } from '@/lib/validations';
+import { spendPointsSchema } from '@/lib/validations';
 
 // Tier thresholds
 const TIER_THRESHOLDS = [
@@ -52,16 +54,13 @@ function computeTier(points: number) {
 // GET /api/mova/loyalty?userId=xxx
 export async function GET(request: NextRequest) {
   try {
-    const { searchParams } = new URL(request.url);
-    const userId = searchParams.get('userId');
+    const userId = request.headers.get('x-user-id');
 
     if (!userId) {
-      return NextResponse.json(
-        { success: false, error: 'L\'identifiant utilisateur est requis' },
-        { status: 400 }
-      );
+      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 401 });
     }
 
+    // Use userId from headers — always show own loyalty account
     let loyalty = await db.loyaltyAccount.findUnique({
       where: { userId },
       include: {
@@ -154,15 +153,20 @@ export async function GET(request: NextRequest) {
 // POST /api/mova/loyalty — Add/spend loyalty points
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    const { userId, action, points, description, referenceType, referenceId } = body;
+    const userId = request.headers.get('x-user-id');
 
-    if (!userId || !action || points === undefined || !description) {
-      return NextResponse.json(
-        { success: false, error: 'L\'utilisateur, l\'action, les points et la description sont requis' },
-        { status: 400 }
-      );
+    if (!userId) {
+      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 401 });
     }
+
+    const body = await request.json();
+
+    const validated = validateBody(spendPointsSchema, body);
+    if (!validated.success) {
+      return NextResponse.json({ success: false, error: validated.error }, { status: 400 });
+    }
+
+    const { action, points, description, referenceType, referenceId } = body;
 
     const validActions = ['earn', 'spend', 'bonus', 'adjustment'];
     if (!validActions.includes(action)) {
@@ -193,7 +197,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Find or create loyalty account
+    // Find or create loyalty account — use userId from headers
     let loyalty = await db.loyaltyAccount.findUnique({ where: { userId } });
     if (!loyalty) {
       loyalty = await db.loyaltyAccount.create({ data: { userId } });

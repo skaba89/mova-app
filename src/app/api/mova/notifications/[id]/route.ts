@@ -9,6 +9,12 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const userId = request.headers.get('x-user-id')
+
+    if (!userId) {
+      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 401 })
+    }
+
     const { id } = await params
     const body = await request.json()
     const { status } = body
@@ -26,6 +32,11 @@ export async function PATCH(
         { success: false, error: 'Notification introuvable' },
         { status: 404 }
       )
+    }
+
+    // Check ownership — notification must belong to the authenticated user
+    if (existing.userId !== userId) {
+      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 403 })
     }
 
     const notification = await db.notification.update({
@@ -49,6 +60,12 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const userId = request.headers.get('x-user-id')
+
+    if (!userId) {
+      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 401 })
+    }
+
     const { id } = await params
 
     const existing = await db.notification.findUnique({ where: { id } })
@@ -57,6 +74,11 @@ export async function DELETE(
         { success: false, error: 'Notification introuvable' },
         { status: 404 }
       )
+    }
+
+    // Check ownership — notification must belong to the authenticated user
+    if (existing.userId !== userId) {
+      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 403 })
     }
 
     await db.notification.delete({ where: { id } })

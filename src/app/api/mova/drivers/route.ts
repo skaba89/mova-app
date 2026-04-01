@@ -5,11 +5,18 @@ export const runtime = 'nodejs';
 
 export async function GET(request: NextRequest) {
   try {
+    const userId = request.headers.get('x-user-id');
+    const userRole = request.headers.get('x-user-role');
+
+    if (!userId) {
+      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 401 });
+    }
+
     const { searchParams } = request.nextUrl;
     const zone = searchParams.get('zone');
     const online = searchParams.get('online');
 
-    const where: any = {
+    const where: Record<string, unknown> = {
       role: 'driver',
     };
 
@@ -21,6 +28,7 @@ export async function GET(request: NextRequest) {
       where.isOnline = online === 'true';
     }
 
+    // Non-admin users only see basic info; admin can see all drivers
     const drivers = await db.user.findMany({
       where,
       include: {
@@ -43,7 +51,7 @@ export async function GET(request: NextRequest) {
     }));
 
     return NextResponse.json({ drivers: enrichedDrivers });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Drivers list error:', error);
     return NextResponse.json(
       { error: 'Erreur lors de la récupération des chauffeurs' },

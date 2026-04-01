@@ -50,8 +50,13 @@ function calculateFare(distance: number, vehicleType: string): number {
 
 export async function GET(request: NextRequest) {
   try {
+    const userId = request.headers.get('x-user-id');
+
+    if (!userId) {
+      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 401 });
+    }
+
     const { searchParams } = request.nextUrl;
-    const passengerId = searchParams.get('passengerId');
     const departureCity = searchParams.get('departureCity');
     const arrivalCity = searchParams.get('arrivalCity');
     const status = searchParams.get('status');
@@ -59,8 +64,8 @@ export async function GET(request: NextRequest) {
     const limit = parseInt(searchParams.get('limit') || '20', 10);
     const offset = parseInt(searchParams.get('offset') || '0', 10);
 
-    // If no filters, return available routes info
-    if (!passengerId && !departureCity && !arrivalCity) {
+    // If no specific filters, return available routes info
+    if (!departureCity && !arrivalCity && !status) {
       const cities = [
         'Conakry', 'Kindia', 'Labé', 'Kankan', 'Nzérékoré',
         'Boké', 'Mamou', 'Faranah', 'Siguiri', 'Dubreka',
@@ -83,9 +88,8 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ routes, cities });
     }
 
-    // Filtered rides listing
-    const where: Record<string, unknown> = {};
-    if (passengerId) where.passengerId = passengerId;
+    // Filtered rides listing — only user's own rides
+    const where: Record<string, unknown> = { passengerId: userId };
     if (status) where.status = status;
     if (departureCity) where.departureCity = departureCity;
     if (arrivalCity) where.arrivalCity = arrivalCity;
@@ -118,9 +122,14 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    const userId = request.headers.get('x-user-id');
+
+    if (!userId) {
+      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 401 });
+    }
+
     const body = await request.json();
     const {
-      passengerId,
       departureCity,
       arrivalCity,
       pickupAddress,
@@ -135,9 +144,9 @@ export async function POST(request: NextRequest) {
       estimatedFare,
     } = body;
 
-    if (!passengerId || !departureCity || !arrivalCity || !scheduledDate) {
+    if (!departureCity || !arrivalCity || !scheduledDate) {
       return NextResponse.json(
-        { error: 'Champs requis manquants: passengerId, departureCity, arrivalCity, scheduledDate' },
+        { error: 'Champs requis manquants: departureCity, arrivalCity, scheduledDate' },
         { status: 400 }
       );
     }
@@ -165,9 +174,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Use userId from headers as passengerId
     const ride = await db.intercityRide.create({
       data: {
-        passengerId,
+        passengerId: userId,
         departureCity,
         arrivalCity,
         pickupAddress: pickupAddress || departureCity,

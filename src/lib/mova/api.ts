@@ -70,6 +70,19 @@ export interface PaginatedResponse<T = unknown> {
   error?: string
 }
 
+// ─── Auth Token Helper ──────────────────────────────────────────────────────
+
+function getAuthHeaders(): Record<string, string> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  if (typeof window !== 'undefined') {
+    const token = localStorage.getItem('mova_token')
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`
+    }
+  }
+  return headers
+}
+
 // ─── Generic fetch helper ───────────────────────────────────────────────────
 
 async function apiFetch<T = unknown>(
@@ -78,9 +91,19 @@ async function apiFetch<T = unknown>(
 ): Promise<{ data: T | null; error: string | null }> {
   try {
     const res = await fetch(url, {
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAuthHeaders(),
       ...options,
     })
+
+    // If 401, token expired — trigger logout
+    if (res.status === 401) {
+      if (typeof window !== 'undefined') {
+        localStorage.removeItem('mova_token')
+        localStorage.removeItem('mova_user')
+        window.dispatchEvent(new CustomEvent('mova:auth-expired'))
+      }
+      return { data: null, error: 'Session expirée. Veuillez vous reconnecter.' }
+    }
 
     const json = await res.json()
 

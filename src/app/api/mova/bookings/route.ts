@@ -2,6 +2,8 @@ export const runtime = 'nodejs';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { validateBody } from '@/lib/validations';
+import { createBookingSchema } from '@/lib/validations';
 
 // ─── Fare estimation (same logic as /api/mova/fare) ─────────────────────
 
@@ -32,17 +34,18 @@ function estimateBookingFare(pickupZone: string, dropoffZone: string, vehicleTyp
 // GET /api/mova/bookings?passengerId=xxx&status=scheduled
 export async function GET(request: NextRequest) {
   try {
+    const userId = request.headers.get('x-user-id');
+
+    if (!userId) {
+      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 401 });
+    }
+
     const { searchParams } = new URL(request.url);
-    const passengerId = searchParams.get('passengerId');
     const status = searchParams.get('status');
     const limit = parseInt(searchParams.get('limit') || '20', 10);
     const offset = parseInt(searchParams.get('offset') || '0', 10);
 
-    const where: Record<string, unknown> = {};
-
-    if (passengerId) {
-      where.passengerId = passengerId;
-    }
+    const where: Record<string, unknown> = { passengerId: userId };
 
     if (status) {
       where.status = status;
@@ -87,9 +90,20 @@ export async function GET(request: NextRequest) {
 // POST /api/mova/bookings
 export async function POST(request: NextRequest) {
   try {
+    const userId = request.headers.get('x-user-id');
+
+    if (!userId) {
+      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 401 });
+    }
+
     const body = await request.json();
+
+    const validated = validateBody(createBookingSchema, body);
+    if (!validated.success) {
+      return NextResponse.json({ success: false, error: validated.error }, { status: 400 });
+    }
+
     const {
-      passengerId,
       vehicleType,
       pickupAddress,
       pickupLat,
@@ -102,14 +116,6 @@ export async function POST(request: NextRequest) {
       scheduledFor,
       notes,
     } = body;
-
-    if (!passengerId || !pickupAddress || !pickupLat || !pickupLng || !pickupZone ||
-        !dropoffAddress || !dropoffLat || !dropoffLng || !dropoffZone || !scheduledFor) {
-      return NextResponse.json(
-        { success: false, error: 'Tous les champs obligatoires doivent être remplis' },
-        { status: 400 }
-      );
-    }
 
     // Validate vehicle type
     const validVehicleTypes = ['standard', 'premium', 'van'];
@@ -135,10 +141,10 @@ export async function POST(request: NextRequest) {
     // Estimate fare using the same logic as /api/mova/fare
     const estimatedFare = estimateBookingFare(pickupZone, dropoffZone, selectedVehicleType);
 
-    // Create booking
+    // Create booking — use userId from headers
     const booking = await db.booking.create({
       data: {
-        passengerId,
+        passengerId: userId,
         vehicleType: selectedVehicleType,
         pickupAddress,
         pickupLat,

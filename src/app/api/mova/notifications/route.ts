@@ -6,12 +6,18 @@ import { db } from '@/lib/db'
 // POST /api/mova/notifications — Create a new notification
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json()
-    const { userId, title, message, type, data } = body
+    const userId = request.headers.get('x-user-id')
 
-    if (!userId || !title || !message) {
+    if (!userId) {
+      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 401 })
+    }
+
+    const body = await request.json()
+    const { title, message, type, data } = body
+
+    if (!title || !message) {
       return NextResponse.json(
-        { success: false, error: 'userId, title et message sont requis' },
+        { success: false, error: 'title et message sont requis' },
         { status: 400 }
       )
     }
@@ -19,6 +25,7 @@ export async function POST(request: NextRequest) {
     const validTypes = ['ride', 'delivery', 'wallet', 'promo', 'system', 'safety']
     const notificationType = validTypes.includes(type) ? type : 'system'
 
+    // Use userId from headers — users can only create notifications for themselves
     const notification = await db.notification.create({
       data: {
         userId,
@@ -42,18 +49,16 @@ export async function POST(request: NextRequest) {
 // GET /api/mova/notifications?userId=xxx&status=unread&limit=20&offset=0
 export async function GET(request: NextRequest) {
   try {
+    const userId = request.headers.get('x-user-id')
+
+    if (!userId) {
+      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 401 })
+    }
+
     const { searchParams } = new URL(request.url)
-    const userId = searchParams.get('userId')
     const status = searchParams.get('status')
     const limit = parseInt(searchParams.get('limit') || '20', 10)
     const offset = parseInt(searchParams.get('offset') || '0', 10)
-
-    if (!userId) {
-      return NextResponse.json(
-        { success: false, error: 'userId est requis' },
-        { status: 400 }
-      )
-    }
 
     const where: Record<string, unknown> = { userId }
     if (status && ['unread', 'read', 'archived'].includes(status)) {

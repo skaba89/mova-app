@@ -176,11 +176,11 @@ export default function Home() {
     queueMicrotask(() => setMounted(true))
   }, [])
 
-  // Auto-redirect logic
+  // Auto-redirect logic + session restore
   useEffect(() => {
     if (!mounted) return
     if (currentView === 'auth' && user) {
-      setView(user.role === 'admin' ? 'admin' : user.role === 'driver' ? 'driver' : 'passenger')
+      setView(user.role === 'admin' ? 'admin' : user.role === 'driver' ? 'driver' : user.role === 'courier' ? 'delivery' : 'passenger')
     }
     if (currentView === 'landing' && !isAuthenticated) {
       setView('auth')

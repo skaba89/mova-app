@@ -60,99 +60,63 @@ function estimateMotoFare(pickupZone: string, dropoffZone: string) {
 
 export async function GET(request: NextRequest) {
   try {
+    const userId = request.headers.get('x-user-id');
+
+    if (!userId) {
+      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 401 });
+    }
+
     const { searchParams } = request.nextUrl;
     const status = searchParams.get('status');
-    const passengerId = searchParams.get('passengerId');
     const limit = parseInt(searchParams.get('limit') || '20', 10);
     const offset = parseInt(searchParams.get('offset') || '0', 10);
 
-    const where: Record<string, unknown> = {
-      vehicleType: 'moto',
-    };
+    const where: Record<string, unknown> = { passengerId: userId };
 
     if (status) {
       where.status = status;
     }
-    if (passengerId) {
-      where.passengerId = passengerId;
-    }
 
-    // Check if vehicleType column exists on Ride model
-    // Since schema doesn't have vehicleType, we query via vehicle relation
-    const hasVehicleTypeField = false; // Prisma schema has no vehicleType on Ride
+    // Look for moto vehicles linked to rides
+    const vehicleWhere: Record<string, unknown> = { ...(status ? { status } : {}), passengerId: userId };
 
-    let rides;
-    let total;
+    // Look for moto vehicles linked to rides
+    const motoVehicles = await db.vehicle.findMany({
+      where: { type: 'moto', isActive: true },
+      select: { id: true },
+    });
+    const motoVehicleIds = motoVehicles.map((v) => v.id);
 
-    if (hasVehicleTypeField) {
-      [rides, total] = await Promise.all([
-        db.ride.findMany({
-          where,
-          include: {
-            passenger: {
-              select: { id: true, name: true, phone: true, avatar: true, rating: true },
-            },
-            driver: {
-              select: {
-                id: true, name: true, phone: true, avatar: true, rating: true,
-                isOnline: true, zone: true,
-                vehicles: { where: { isActive: true } },
-              },
-            },
-            vehicle: true,
-            payments: true,
-          },
-          orderBy: { createdAt: 'desc' },
-          take: Math.min(limit, 100),
-          skip: offset,
-        }),
-        db.ride.count({ where }),
-      ]);
+    if (motoVehicleIds.length > 0) {
+      vehicleWhere.vehicleId = { in: motoVehicleIds };
     } else {
-      // Query rides that have a vehicle with type 'moto', or use passengerNote as tag
-      const vehicleWhere: Record<string, unknown> = { ...(status ? { status } : {}) };
-      if (passengerId) {
-        vehicleWhere.passengerId = passengerId;
-      }
-
-      // Look for moto vehicles linked to rides
-      const motoVehicles = await db.vehicle.findMany({
-        where: { type: 'moto', isActive: true },
-        select: { id: true },
-      });
-      const motoVehicleIds = motoVehicles.map((v) => v.id);
-
-      if (motoVehicleIds.length > 0) {
-        vehicleWhere.vehicleId = { in: motoVehicleIds };
-      } else {
-        // Fallback: if no moto vehicles, look for rides tagged in passengerNote
-        vehicleWhere.passengerNote = { contains: '[MOTO]' };
-      }
-
-      [rides, total] = await Promise.all([
-        db.ride.findMany({
-          where: vehicleWhere,
-          include: {
-            passenger: {
-              select: { id: true, name: true, phone: true, avatar: true, rating: true },
-            },
-            driver: {
-              select: {
-                id: true, name: true, phone: true, avatar: true, rating: true,
-                isOnline: true, zone: true,
-                vehicles: { where: { isActive: true } },
-              },
-            },
-            vehicle: true,
-            payments: true,
-          },
-          orderBy: { createdAt: 'desc' },
-          take: Math.min(limit, 100),
-          skip: offset,
-        }),
-        db.ride.count({ where: vehicleWhere }),
-      ]);
+      // Fallback: if no moto vehicles, look for rides tagged in passengerNote
+      vehicleWhere.passengerNote = { contains: '[MOTO]' };
     }
+
+    const [rides, total] = await Promise.all([
+      db.ride.findMany({
+        where: vehicleWhere,
+        include: {
+          passenger: {
+            select: { id: true, name: true, phone: true, avatar: true, rating: true },
+          },
+          driver: {
+            select: {
+              id: true, name: true, phone: true, avatar: true, rating: true,
+              isOnline: true, zone: true,
+              vehicles: { where: { isActive: true } },
+            },
+          },
+          vehicle: true,
+          payments: true,
+        },
+        orderBy: { createdAt: 'desc' },
+        take: Math.min(limit, 100),
+        skip: offset,
+      }),
+      db.ride.count({ where: vehicleWhere }),
+    ]);
 
     return NextResponse.json({ rides, total, vehicleType: 'moto' });
   } catch (error: unknown) {
@@ -168,9 +132,14 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    const userId = request.headers.get('x-user-id');
+
+    if (!userId) {
+      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 401 });
+    }
+
     const body = await request.json();
     const {
-      passengerId,
       pickupAddress,
       pickupLat,
       pickupLng,
@@ -185,9 +154,9 @@ export async function POST(request: NextRequest) {
       duration,
     } = body;
 
-    if (!passengerId || !pickupAddress || !dropoffAddress) {
+    if (!pickupAddress || !dropoffAddress) {
       return NextResponse.json(
-        { error: 'Champs requis manquants: passengerId, pickupAddress, dropoffAddress' },
+        { error: 'Champs requis manquants: pickupAddress, dropoffAddress' },
         { status: 400 }
       );
     }
@@ -212,9 +181,9 @@ export async function POST(request: NextRequest) {
       ? parseInt(duration, 10)
       : fareEstimate.duration || getDuration(distanceKm);
 
-    // Build ride data
+    // Build ride data — use userId from headers
     const rideData: Record<string, unknown> = {
-      passengerId,
+      passengerId: userId,
       pickupAddress,
       pickupLat: parseFloat(pickupLat) || 0,
       pickupLng: parseFloat(pickupLng) || 0,

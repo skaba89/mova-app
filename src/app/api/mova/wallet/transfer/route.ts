@@ -2,19 +2,29 @@ export const runtime = 'nodejs';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { validateBody } from '@/lib/validations';
+import { transferSchema } from '@/lib/validations';
 
 // POST /api/mova/wallet/transfer
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    const { fromUserId, toUserId, amount } = body;
+    const userId = request.headers.get('x-user-id');
 
-    if (!fromUserId || !toUserId || !amount) {
-      return NextResponse.json(
-        { success: false, error: 'L\'expéditeur, le destinataire et le montant sont requis' },
-        { status: 400 }
-      );
+    if (!userId) {
+      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 401 });
     }
+
+    const body = await request.json();
+
+    const validated = validateBody(transferSchema, body);
+    if (!validated.success) {
+      return NextResponse.json({ success: false, error: validated.error }, { status: 400 });
+    }
+
+    const { toUserId, amount } = body;
+
+    // Sender must be the authenticated user
+    const fromUserId = userId;
 
     if (fromUserId === toUserId) {
       return NextResponse.json(
