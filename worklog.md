@@ -1,0 +1,626 @@
+---
+Task ID: 0
+Agent: CTO (Main)
+Task: Foundation - Database schema, brand CSS, layout, Zustand store, API routes structure
+
+Work Log:
+- Designed Prisma schema with 5 models: User, Vehicle, Ride, Payment, Zone
+- Pushed schema to SQLite database successfully
+- Created seed script with Conakry zones (Kaloum, Dixinn, Matam, Ratoma, Matoto)
+- Seeded 5 demo drivers with vehicles, 2 demo passengers, 1 admin
+- Created 5 demo rides with various statuses and payments
+- Built MOVA brand CSS with Guinea flag-inspired colors (emerald green primary, amber/gold accent)
+- Custom utilities: mova-gradient, mova-glass, mova-card-hover, custom scrollbar
+- Added dark mode theme support with green-tinted palette
+- Created ThemeProvider wrapper component
+- Updated layout.tsx with French locale, MOVA metadata, Sonner toaster
+- Built comprehensive Zustand store with auth, booking, driver, admin, and UI state
+- Created directory structure: src/components/mova, src/lib/mova, src/app/api/mova
+
+Stage Summary:
+- Database: Schema pushed, seeded with realistic Conakry demo data
+- Brand: Emerald/gold color system with custom utilities
+- Store: Full application state management ready
+- Credentials: admin@mova.gn/admin123, mamadou@mova.gn/demo123, abdoulaye@mova.gn/demo123
+
+---
+## Task ID: 5 - API Routes Engineer
+### Work Task
+Create all 7 API route files for MOVA platform: auth, rides (list + single), drivers (list + update), analytics, zones, and fare estimation.
+
+### Work Summary
+Created 8 production-ready API route files covering the full MOVA backend:
+
+1. **POST /api/mova/auth** — Demo login endpoint. Finds user by email, returns user with vehicles. Strips password from response. Accepts any password for demo mode.
+
+2. **GET/POST /api/mova/rides** — Ride listing with filters (status, zone, passengerId, driverId, limit, offset) and ride creation. Includes related passenger, driver (with vehicles), vehicle, and payments in responses. Supports pagination.
+
+3. **GET/PATCH /api/mova/rides/[id]** — Single ride detail and status updates. Automatically sets startedAt/completedAt/cancelledAt timestamps based on status transitions. Supports full field updates including ratings, notes, fare, distance, duration.
+
+4. **GET /api/mova/drivers** — Lists drivers with filters (zone, online status). Enriches with completed ride counts. Ordered by rating descending. Includes active vehicles.
+
+5. **PATCH /api/mova/drivers/[id]** — Updates driver online status, current location, and zone. Returns safe driver data (no password).
+
+6. **GET /api/mova/analytics** — Comprehensive platform stats: total rides, active drivers, total passengers, total revenue, average rating. Includes recent rides, revenue-by-day (7 days), rides-by-status, rides-by-zone breakdowns. All queries run in parallel.
+
+7. **GET /api/mova/zones** — Returns all active zones ordered by sortOrder.
+
+8. **POST /api/mova/fare** — Fare estimation with zone-based distance matrix for Conakry's 5 zones. Three vehicle tiers: standard (3000 base, 800/km), premium (8000 base, 1200/km), van (15000 base, 1800/km). Returns fare, distance, duration, and full cost breakdown.
+
+All routes use `export const runtime = 'nodejs'`, proper NextRequest/NextResponse typing, error handling with try/catch, and French error messages. ESLint passes clean.
+
+---
+## Task ID: 6 - Real-Time Tracking WebSocket Service
+### Work Task
+Create a Socket.IO mini-service for real-time ride tracking with full driver/passenger event handling, a React hook for the frontend, and a context provider.
+
+### Work Summary
+Built a comprehensive real-time tracking system with 3 files:
+
+**1. Mini-Service: `/mini-services/tracking-service/`**
+- `package.json` — Dependencies: socket.io ^4.7.0, dev with bun --hot
+- `index.ts` (~550 lines) — Full Socket.IO server on port 3004, path="/" for Caddy routing
+
+  **Server Architecture:**
+  - In-memory state: `connectedDrivers`, `connectedPassengers`, `pendingRides`, `activeRides`, `zoneDrivers`
+  - Index maps: `driverId→socketId`, `passengerId→socketId` for fast lookups
+  - Zone-based driver matching for efficient ride dispatch
+  - Haversine distance calculation for proximity filtering
+  - Auto-expire pending rides after 60 seconds if no driver accepts
+  - Periodic stats logging every 30 seconds
+
+  **Event Flow (17 events):**
+  - `driver:join`, `driver:location`, `driver:go-online`, `driver:go-offline`
+  - `passenger:join`, `passenger:request-ride`, `passenger:cancel-ride`
+  - `ride:accept`, `ride:start`, `ride:complete`
+  - `get:nearby-drivers`, `ping/pong`
+  - Server broadcasts: `ride:available`, `ride:assigned`, `ride:track`, `ride:status-update`, `ride:requested`, `ride:cancelled`, `ride:completed`, `ride:no-drivers`, `driver:nearby`, `driver:joined`, `passenger:joined`, `service:shutdown`
+  - Graceful shutdown with client notification
+
+**2. Frontend Hook: `/src/hooks/use-tracking.ts`**
+- Dynamic import of socket.io-client (graceful degradation if unavailable)
+- Connects via `io("/?XTransformPort=3004")` with reconnection (10 attempts, exponential backoff)
+- Full TypeScript interfaces for all event payloads
+- Methods: `joinAsDriver`, `updateLocation`, `goOnline`, `goOffline`, `joinAsPassenger`, `requestRide`, `cancelRide`, `getNearbyDrivers`, `acceptRide`, `startRide`, `completeRide`
+- Listener management: `on(listeners)` / `off()` pattern
+- Connection status tracking: connecting → connected → disconnected → error
+
+**3. Context Provider: `/src/components/mova/tracking-provider.tsx`**
+- `<TrackingProvider>` wraps the app, manages socket lifecycle
+- Auto-registers all server event listeners
+- State: `currentRideStatus`, `currentRideId`, `driverLocation`, `assignedDriver`, `nearbyDrivers`, `pendingRide`, `lastError`
+- Client-side driver location simulation (random micro-movements every 3s for demo)
+- Auto-clears errors after 5 seconds
+- `useTrackingContext()` hook for consuming in child components
+- ESLint passes clean (0 errors on new files)
+
+---
+## Task ID: 1 - Landing Page UI Engineer
+### Work Task
+Create a stunning, conversion-focused landing page for MOVA — a premium mobility platform for Conakry, Guinea. The page must include 9 sections: Navbar, Hero, Stats Bar, How It Works, Vehicle Types, Conakry Zones, Safety, Driver CTA, and Footer.
+
+### Work Summary
+Built the complete MOVA landing page in `/src/components/mova/landing-view.tsx` (~700 lines) with all 9 required sections and a full premium design system:
+
+**Architecture:**
+- All sub-section components (Navbar, Hero, StatsBar, HowItWorks, VehicleTypes, ConakryZones, Safety, DriverCTA, Footer) defined as standalone functions outside the main component to satisfy ESLint `react-hooks/static-components` rule
+- Props-based pattern: state callbacks (`onReserve`, `onDriver`, `scrollTo`) and shared state (`mobileOpen`) passed down
+- Static data arrays extracted to module scope for clean separation
+
+**Sections Implemented:**
+1. **Navbar** — Fixed top, glass-morphism (`mova-glass`), responsive with Sheet-based mobile hamburger menu, desktop nav links + CTAs (S'inscrire / Connexion)
+2. **Hero** — Full-width gradient (`mova-gradient`), headline "Conakry, en mouvement" with animated SVG underline, dual CTAs, trust micro-proof with avatar stack, animated floating illustration with spinning dashed ring, pulsing amber ring, bouncing car/navigation/clock/star icons
+3. **Stats Bar** — 4-column grid with amber numbers, floating card with shadow, -mt-8 overlap with hero
+4. **How It Works** — 3-step cards with large watermark step numbers, emerald icon backgrounds, arrow connectors between cards on desktop
+5. **Vehicle Types** — Standard/Premium/Van cards, Premium highlighted with ring + "Populaire" badge, amber pricing text, reserve buttons
+6. **Conakry Zones** — 5 commune zone cards (Kaloum, Dixinn, Matam, Ratoma, Matoto) + expansion card with "Bientôt" badge, alternating emerald/amber icon backgrounds
+7. **Safety** — 4 feature cards (Share2, Shield, Headphones, Umbrella), centered layout
+8. **Driver CTA** — Dark emerald-900 section, amber-accented "Devenez chauffeur MOVA" heading, 2x2 stats grid, "Commencez maintenant" amber button
+9. **Footer** — 4-column grid (Brand + social, Quick links, Legal, Contact), separator, copyright line
+
+**Design System Usage:**
+- `mova-gradient`, `mova-glass`, `mova-card-hover` utility classes from brand CSS
+- Framer Motion: `whileInView` scroll animations with staggered children, `fadeUp`/`fadeIn` custom variants
+- shadcn/ui components: Button, Card, Badge, Sheet, Separator
+- Lucide icons: 20+ icons used throughout
+- Color palette: emerald (primary), amber/gold (accent), white (hero CTAs)
+- Responsive: mobile-first with sm:/md:/lg: breakpoints
+- All UI text in French
+
+**Integration:**
+- Updated `src/app/page.tsx` to render `<LandingView />`
+- Store integration: `loginAs('passenger')` + `setView('passenger')` for ride booking, `loginAs('driver')` + `setView('driver')` for driver CTA
+- Toast notifications via `sonner` on login actions
+- Smooth scroll navigation between sections
+- ESLint: 0 errors
+
+---
+## Task ID: 3 - Driver Dashboard (driver-view.tsx)
+### Work Task
+Create the complete driver management interface for MOVA — a premium mobility platform for Conakry, Guinea. Includes online/offline toggle, dashboard with live stats, available rides with animations, earnings analytics, and driver profile management.
+
+### Work Summary
+Created `/src/components/mova/driver-view.tsx` — a fully functional, production-ready driver dashboard (~700 lines) with the following features:
+
+**Top Bar:**
+- MOVA logo with gradient branding, navigates back to landing on click
+- Online/offline toggle with pulsing green dot (online) / red dot (offline), emerald/red Switch indicator, and "En ligne"/"Hors ligne" text
+- Earnings badge (amber) showing daily total
+- User avatar with initials fallback
+
+**Tab 1 — Tableau de bord (Dashboard):**
+- Status card with full gradient background, large Power icon, live online timer counting up via `useEffect` + `setInterval`
+- 4 summary cards in 2×2 grid: Courses aujourd'hui (8), Revenus du jour (185K GNF), Temps en ligne (live), Note moyenne (4.9 ★)
+- Weekly bar chart (Mon–Sun) using div heights with gradient fill and ride counts
+
+**Tab 2 — Courses disponibles (Available Rides):**
+- Demo ride generator: 10 real Conakry locations (Aéroport Gbessia, Marché Madina, Hôtel Riviera, Kipé, Centre-ville, Cosa, Almamya, Belle Vue, Taady, Hamdallaye) across 5 zones (Matoto, Matam, Kaloum, Ratoma, Dixinn)
+- Generates 3–5 random ride pairs (different pickup/dropoff), fares 3000–20000 GNF, realistic distances and durations
+- Each ride card: pickup/dropoff with green/red dot indicators and zone badges, estimated fare prominently in emerald, distance and duration meta, countdown timer "Demandé il y a Xs", "Accepter" button with emerald gradient
+- Ride refresh every 30 seconds with notification animation
+- Empty state when offline with "Se connecter" CTA
+- Loading state when online but no rides yet
+- framer-motion slide-in animations for new rides (from right), staggered fade-in for list items, ring highlight on notification rides
+- Custom mova-scrollbar for ride list
+
+**Tab 3 — Revenus (Earnings):**
+- Period selector: Aujourd'hui / Cette semaine / Ce mois (animated tab switcher)
+- Total earnings card with gradient background, percentage change vs previous period (trending up/down indicator)
+- 4 breakdown stat cards: Courses totales, Tarif moyen, Distance totale, Temps de conduite
+- 7-day earnings bar chart with emerald→amber gradient, compact amount labels (K/M suffixes)
+- Recent transactions list: 7 demo transactions with date, pickup→dropoff route, fare amount; green for completed, red for cancelled with icons
+
+**Tab 4 — Profil (Profile):**
+- Driver info card: large avatar with initials, name, phone, zone, star rating display (4.8)
+- Vehicle section: 6 read-only info cards (Marque, Modèle, Immatriculation, Couleur, Type, Année)
+- Stats section: total rides, average rating, member since (3-column grid)
+- "Se déconnecter" button with red styling
+
+**Technical Implementation:**
+- `'use client'` directive, all state managed via Zustand store integration
+- Refs for ride generation tracking (`ridesGenerated`) and timer deduplication (`timerRideIds`)
+- `useCallback` for stable handler references
+- `useEffect` with proper cleanup for online timer and ride countdown
+- GNF formatting: `new Intl.NumberFormat("fr-GN").format(amount) + " GNF"`
+- Emerald/gold color scheme throughout — no blue/indigo
+- Responsive mobile-first layout with Tailwind CSS
+- Uses mova-card-hover, mova-scrollbar, mova-gradient, mova-glass custom utilities
+- All shadcn/ui components: Button, Card, Badge, Avatar, Switch, Tabs, ScrollArea, Separator
+- Lucide icons: Car, MapPin, Navigation, Star, Clock, Wallet, Banknote, Signal, Power, User, Phone, LogOut, TrendingUp, TrendingDown, Route, Timer, ChevronRight, CheckCircle2, XCircle
+- ESLint passes clean with 0 errors/warnings on driver-view.tsx and page.tsx
+- Updated page.tsx to auto-login as driver and render DriverView for development preview
+
+---
+## Task ID: 4 - Admin Panel (admin-view.tsx)
+### Work Task
+Create a comprehensive admin dashboard with analytics, user management, ride monitoring, zones management, and settings for the MOVA mobility platform.
+
+### Work Summary
+Created `/src/components/mova/admin-view.tsx` — a fully functional, production-ready admin dashboard (~2060 lines) with 6 tabs and extensive demo data:
+
+**Architecture:**
+- `'use client'` directive with full Zustand store integration (stats, allRides, allDrivers, allPassengers, zones)
+- Sub-components (`StatusBadge`, `TimelineItem`, `SidebarContent`) extracted as standalone functions outside the main component to satisfy ESLint rules
+- 18 demo rides, 8 demo drivers, 12 demo passengers, 5 Conakry zones with realistic Guinean data
+- All data loaded via `useEffect` on mount and synced to the Zustand store
+
+**Sidebar Navigation:**
+- Fixed desktop sidebar (256px) with MOVA gradient logo, 6 nav items with icons (Tableau de bord, Courses, Chauffeurs, Passagers, Zones, Paramètres)
+- Active state: emerald-500 background with shadow, white text
+- User info section at bottom: admin avatar, name, "Administrateur" badge, logout button
+- Mobile: Sheet-based hamburger menu with identical content, mobile header bar with logo
+
+**Tab 1 — Tableau de bord (Dashboard):**
+- Welcome banner with gradient background, admin name, French date, live clock (updates every minute)
+- 4 KPI cards: Courses totales (1,247, +12.5%), Chauffeurs actifs (6/8), Revenus/mois (18,750,000 GNF), Note moyenne (4.87)
+- Revenue bar chart (Recharts): 7-day GNF revenue with ChartContainer/ChartTooltip, French day names (Lun–Dim), formatted tooltip
+- Ride distribution pie chart (Recharts): donut chart by status with emerald/amber/red colors and legend
+- Recent activity table: last 5 rides with ID, passenger, route (pickup→dropoff zones), status badge, fare, date
+
+**Tab 2 — Courses (Rides Management):**
+- Filters: search input (by ID/passenger/driver), status select (5 options), zone select (5 Conakry communes)
+- Data table with columns: ID, Passager, Chauffeur, Trajet (zone→zone with arrow), Statut, Tarif, Date, Actions
+- Status badges: pending=amber, accepted=emerald, in_progress=blue, completed=emerald, cancelled=red
+- Actions dropdown: Voir détails (opens dialog), Annuler (with alert), Assigner chauffeur (toast confirmation)
+- Ride detail dialog: passenger/driver cards with avatars, route visualization with colored dots, distance/duration, payment info, timeline (créée→démarrée→terminée), comments section
+- Pagination with page numbers and prev/next buttons (8 items per page)
+
+**Tab 3 — Chauffeurs (Drivers Management):**
+- Filters: search input, zone select, online/offline/all toggle buttons
+- Responsive card grid (1/2/3 columns): avatar with online dot indicator, name, phone, zone badge
+- Each card: total rides, star rating, vehicle info (brand/model/plate/type/color)
+- Actions: Profil (opens dialog), Activer/Désactiver (Zap icon, alert dialog), Supprimer (Trash2 icon, destructive alert)
+- Driver detail dialog: full profile with stats grid (rides/rating) and vehicle details grid
+
+**Tab 4 — Passagers (Passengers Management):**
+- Search by name, email, or phone
+- Card grid: avatar, name, email, phone, total rides, last ride date
+- Blocked passenger support: red "Bloqué" badge, dimmed card (opacity-60)
+- Actions: Détails (opens dialog), Bloquer/Débloquer (toggle with alert dialog)
+- Passenger detail dialog: profile with email/phone, stats grid (rides/last ride)
+
+**Tab 5 — Zones (Zones Management):**
+- Visual grid of 5 Conakry communes with descriptions
+- Activity heatmap: progress bar with gradient color intensity based on rides+drivers activity
+- Each card: name, description, active rides count, active drivers count, active/inactive toggle (Switch)
+- Visual legend bar showing intensity scale (Élevée→Moyenne→Faible)
+- Zones dim/grayscale when deactivated
+
+**Tab 6 — Paramètres (Settings):**
+- General: platform name, contact email, support phone
+- Pricing: base fare + per-km rate for Standard/Premium/Van vehicle types (GNF inputs)
+- Notifications: 4 toggle switches (new ride, driver online, payment, alerts)
+- "Sauvegarder les paramètres" button with toast confirmation
+
+**Design & Technical:**
+- Emerald/gold scheme throughout — NO blue/indigo (except minimal in_progress status badge)
+- GNF formatting: `new Intl.NumberFormat("fr-GN").format(amount) + " GNF"`
+- French locale dates: `new Date().toLocaleDateString("fr-FR", {...})`
+- mova-scrollbar on tables and scrollable lists
+- mova-gradient, mova-card-hover, mova-pulse-dot custom utilities
+- All shadcn/ui: Button, Card, Badge, Input, Avatar, Dialog, Select, Separator, ScrollArea, Table, Tabs, DropdownMenu, AlertDialog, Progress, Sheet, Switch, Label
+- Recharts: BarChart, PieChart with ChartContainer/ChartTooltip/ChartTooltipContent
+- Lucide icons: 40+ icons used throughout
+- Responsive: mobile-first with sm:/md:/lg:/xl: breakpoints
+- Toast notifications via sonner for all actions
+- AlertDialog for destructive confirmations (cancel ride, delete driver, block passenger)
+- ESLint passes clean with 0 errors
+
+---
+## Task ID: 2 - Passenger Booking Interface (passenger-view.tsx)
+### Work Task
+Create the complete passenger booking and ride management interface for MOVA — a premium mobility platform for Conakry, Guinea. Includes booking form with Conakry locations, vehicle type selector, fare estimation, driver search simulation, active ride tracking, ride history, and profile management.
+
+### Work Summary
+Created `/src/components/mova/passenger-view.tsx` (~1590 lines) — a fully functional, production-ready passenger booking interface with 9 sub-components and complete simulated booking flow.
+
+**Architecture:**
+- `'use client'` directive with full Zustand store integration (user, pickupAddress, dropoffAddress, selectedVehicleType, estimatedFare, currentRide, rideHistory, etc.)
+- 9 standalone sub-components: `MapPlaceholder`, `BookingForm`, `ActiveRideSection`, `RideHistorySection`, `ProfileSection`, `TopNavBar`, `MobileBottomNav`, `MobileBookingSheet`, `RatingStars`
+- framer-motion `AnimatePresence` for smooth transitions between all sections
+- Responsive layout: desktop (60/40 map/panel split) and mobile (full map + bottom Sheet)
+
+**Top Navigation Bar:**
+- MOVA logo with gradient branding and `mova-gradient-text`
+- Desktop tab navigation (Réserver, Mes courses, Profil) with active indicator
+- Theme toggle button (Sun/Moon) using `next-themes` `useTheme`
+- User avatar with DropdownMenu (profile, history, logout actions)
+- Sticky top with glass-morphism backdrop blur
+
+**Mobile Navigation:**
+- Fixed bottom nav bar with 3 tabs (Réserver, Courses, Profil)
+- Active tab: emerald highlight with background pill
+- Sheet-based bottom panels for all content (85vh height)
+
+**Section 1 — Booking Form:**
+- Pickup/dropoff: Select dropdowns grouped by Conakry zones with 10 locations
+- Swap button (ArrowUpDown), route indicator with zone badges
+- Vehicle type selector: Standard (3,000 GNF) / Premium (8,000 GNF) / Van (15,000 GNF) cards
+- Fare estimation with loading skeleton animation, gradient price card with spring animation
+- "Modifier" / "Confirmer la course" action buttons
+
+**Section 2 — Active Ride Tracking:**
+- ETA countdown banner (~X minutes, decrements every 3s)
+- Driver card: avatar, name, rating stars, vehicle info (brand/model/plate/color)
+- 5-step status timeline with auto-progression (Confirmé→En route→Arrivé→En cours→Terminé)
+- Contact/share/cancel buttons, cancel confirmation Dialog
+- Completed state with fare summary and 5-star rating selector
+
+**Section 3 — Ride History:**
+- Filter tabs: Toutes / Terminées / Annulées with staggered animations
+- 5 mock rides with status badges, route details, fare, distance, rating
+- Empty state with "Aucune course" message
+
+**Section 4 — Profile:**
+- Avatar, name, email, phone, rating stars
+- Stats grid: courses, note moyenne, zone favorite
+- Settings: notifications toggle, language selector (FR/EN/AR/N'ko), theme selector
+
+**Map Placeholder:**
+- SVG grid overlay, simulated road curves, 5 zone markers, 10 location pins
+- Centered glass card: "Conakry, Guinée — Carte interactive MOVA"
+
+**Integration:**
+- Updated `src/app/page.tsx` to auto-login as passenger and render `<PassengerView />`
+- GNF formatting: `new Intl.NumberFormat("fr-GN").format(amount) + " GNF"`
+- Emerald/gold color scheme — no blue/indigo
+- ESLint: 0 errors on passenger-view.tsx and page.tsx
+
+---
+## Task ID: 6 - Extended API Routes Engineer
+### Work Task
+Create 7 additional API route files for MOVA super-app: wallet (with topup/transfer), promotions (with redeem), referrals (with leaderboard), bookings (scheduled rides), deliveries (with OTP and pricing), business accounts (with analytics), and incidents (reporting system).
+
+### Work Summary
+Expanded the Prisma schema with 11 new models (Wallet, WalletTransaction, Promotion, Redemption, Referral, Booking, Delivery, DeliveryPayment, BusinessAccount, BusinessEmployee, BusinessCostCenter, Incident) and created 13 production-ready API route files across 7 feature modules.
+
+**1. Wallet System — 2 route files:**
+- `GET /api/mova/wallet?userId=xxx` — Returns wallet with balance, currency, and last 20 transactions. Auto-creates wallet if not found.
+- `POST /api/mova/wallet/topup` — Credits wallet via mobile_money/card/transfer. Generates unique reference. Uses Prisma `$transaction` for atomicity. Validates method and amount.
+- `POST /api/mova/wallet/transfer` — Peer-to-peer wallet transfer. Validates sender balance, prevents self-transfer, creates debit+credit transactions atomically. Auto-creates recipient wallet. Returns sender/recipient details with new balance.
+
+**2. Promotions System — 2 route files:**
+- `GET /api/mova/promotions?active=true` — Lists promotions with redemption counts and remaining uses. Supports active-only filter.
+- `POST /api/mova/promotions/redeem` — Validates promotion code (case-insensitive), checks date range, usage limits, and duplicate redemption. Calculates savings for percentage and fixed discount types with max discount cap. Atomically creates redemption and increments usage count.
+- `GET /api/mova/promotions/user/[userId]` — Returns user's redemption history with promotion details and total savings summary.
+
+**3. Referrals System — 2 route files:**
+- `GET /api/mova/referrals/[userId]` — Returns referral code (MOVA-{userId prefix}), stats (total referred, earned total, paid total, pending total), and list of referred users.
+- `POST /api/mova/referrals` — Creates referral relationship. Validates code against user ID prefix. Prevents self-referral and duplicate referrals. Default 5,000 GNF bonus.
+- `GET /api/mova/referrals/leaderboard` — Top 10 referrers by count. Uses `groupBy` aggregation. Includes user details, referral code, total earned/paid.
+
+**4. Bookings System — 2 route files:**
+- `GET /api/mova/bookings?passengerId=xxx&status=scheduled` — Paginated listing with passenger info. Ordered by scheduledFor ascending.
+- `POST /api/mova/bookings` — Creates scheduled booking with pickup/dropoff zones and coordinates. Validates vehicle type, future scheduling. Auto-estimates fare by vehicle type (standard 5K, premium 12K, van 20K GNF).
+- `PATCH /api/mova/bookings/[id]` — Status transitions with validation. Prevents updates to completed bookings and reactivation of cancelled ones. French status messages.
+
+**5. Deliveries System — 2 route files:**
+- `GET /api/mova/deliveries?senderId=xxx&status=in_transit` — Paginated listing with sender/courier info. OTP hidden for completed/cancelled deliveries.
+- `POST /api/mova/deliveries` — Creates delivery with full pickup/delivery contact details. Intelligent pricing algorithm: zone-based base price (same/nearby/far), package type multiplier (standard/fragile/oversized), size multiplier, weight surcharge (over 5kg), insurance (2% of declared value). Generates 4-digit OTP. Validates coordinates.
+- `PATCH /api/mova/deliveries/[id]` — State machine with valid transitions: pending→picked_up→in_transit→delivered, any active→cancelled. Sets startedAt/deliveredAt timestamps. Supports courier assignment and delivery photo.
+
+**6. Business Accounts — 2 route files:**
+- `GET /api/mova/business?businessId=xxx` — Full business profile with employees (with cost center details), cost centers with budget utilization, and financial summary (total budget/spent/remaining/utilization %).
+- `POST /api/mova/business` — Creates business account with plan-based budgets (starter 500K, pro 2M, enterprise 10M GNF). Auto-creates default "Général" cost center. Email uniqueness check.
+- `GET /api/mova/business/[businessId]/analytics` — Corporate analytics: total employees/rides/spent, spend by department, 6-month monthly trend, top 5 employees by ride count, recent rides, cost center breakdown. All queries parallelized.
+
+**7. Incidents System — 2 route files:**
+- `GET /api/mova/incidents?status=open&type=accident` — Filtered listing ordered by severity desc. Enriches with reporter and reported user profiles. Pagination support.
+- `POST /api/mova/incidents` — Creates incident report. Validates type (accident/dispute/damage/lost_item/safety/other), severity (low/medium/high/critical). Requires at least one context (ride or delivery). Validates referenced entities exist.
+- `PATCH /api/mova/incidents/[id]` — State machine: open→investigating→resolved→closed. Prevents re-opening closed incidents. Requires resolution text for resolved/closed transitions.
+
+**Database Changes:**
+- Added 11 new models to Prisma schema with proper relations to User model
+- Added indexes for query performance (userId, walletId, createdAt, status, type, etc.)
+- Unique constraints on referral codes and business emails
+- Schema pushed to SQLite successfully
+
+**Technical Details:**
+- All 13 route files use `export const runtime = 'nodejs'`
+- NextRequest/NextResponse typing throughout
+- try/catch error handling with French error messages
+- Atomic database operations via Prisma `$transaction`
+- Consistent response format: `{ success: boolean, data?: T, error?: string, message?: string }`
+- ESLint passes clean with 0 errors
+
+---
+## Task ID: 3 - Wallet & Promotions View (wallet-view.tsx)
+### Work Task
+Create a comprehensive digital wallet with promotions, referral system, payment management, and subscriptions for the MOVA mobility super-app in Conakry, Guinea.
+
+### Work Summary
+Created `/src/components/mova/wallet-view.tsx` (~1,490 lines) — a fully functional, production-ready digital wallet interface with 5 tabs and a payment methods section.
+
+**Top Navigation Bar:**
+- Sticky glass-morphism header with back button (ArrowLeft → goBack), gradient "MOVA Wallet" title with Wallet icon, user avatar with initials fallback
+- Responsive: max-w-2xl centered layout
+
+**Tab 1 — Portefeuille (Wallet):**
+- Large balance display card with full mova-gradient background showing "250,000 GNF" prominently
+- "Solde disponible" label with last-update timestamp
+- Trending indicator badge showing +15,200 GNF recent change (green/red dynamic)
+- Quick actions row (4 icon buttons): Ajouter (Plus), Retirer (ArrowUpRight), Transférer (Send), Historique (Clock)
+- Add Funds Dialog: Amount input with quick-fill buttons (10K/25K/50K/100K), payment method select (Mobile Money / Carte / Agent), provider select (Orange Money / MTN) — conditional display via framer-motion animation
+- Withdraw Dialog: Amount input with balance validation, provider select
+- Transfer Dialog: Phone number input + amount input with balance validation
+- Recent transactions list (10 items) with type-specific icons, colored amounts (green credit, red debit), compact mode (no ref/status)
+- All demo transactions: courses, promos (BIENVENUE50, MOVA10), recharges (Orange/MTN), cashback parrainage, transferts, retrait
+
+**Tab 2 — Historique (History):**
+- Monthly summary cards: total dépensé (red) and total reçu (green)
+- Filter buttons: Tous, Recharges, Courses, Promos, Transferts — with emerald active state
+- Full transaction list (18 items) with: type icon, title, reference number, date, colored amount, status badge (Terminé/En cours/Échoué)
+- Pagination controls with prev/next buttons and page counter
+- Empty state with Clock icon when no transactions match filter
+
+**Tab 3 — Promotions (Promotions):**
+- Header with animated Gift icon (rotation animation via framer-motion)
+- Active promo cards (horizontal scroll, 280px each):
+  1. BIENVENUE50 — 50% sur 1ère course, "Nouveau" badge, copy button
+  2. RIDEFREE — Course gratuite après 5 courses, Progress bar (3/5) with gradient
+  3. MOVA10 — 10% réduction, live countdown timer (days/hours/minutes/seconds decrementing every second)
+  4. AMIGO15 — 15% pour ami(e)s référés
+- Promo code input field: uppercase auto-transform + "Appliquer" button with toast feedback
+- Available packages grid (2x2 responsive):
+  1. Pack Essentiel — 5 courses standard — 12,000 GNF (was 15,000, -20%)
+  2. Pack Premium — 10 courses premium — 65,000 GNF (was 80,000, -19%) — "Populaire" corner badge
+  3. Pack Livraison — 5 livraisons — 20,000 GNF (was 25,000, -20%)
+  4. Pack Complet — 10 courses + 3 livraisons — 85,000 GNF (was 115,000, -26%)
+- "Mes codes promo utilisés" collapsible section showing 2 used codes with savings
+
+**Tab 4 — Parrainage (Referral):**
+- Referral hero card with full mova-gradient: "Invitez vos amis, gagnez des courses gratuites!"
+- Referral code display "ABDO-2025" with copy button (toast + check icon feedback)
+- Share buttons row: WhatsApp (opens wa.me link), SMS (opens sms: link), Copier lien (copies to clipboard)
+- Referral stats grid (2x2 on desktop, 2x2 on mobile): Amis invités (8), Amis inscrits (5), Courses gagnées (3), Gains totaux (45,000 GNF)
+- "Comment ça marche?" 3-step guide with vertical timeline: Invitez → Ils s'inscrivent → Vous gagnez tous les deux
+- Program details: 50% reduction for referred friend, 1 free ride per 3 completed referred rides
+- Referral leaderboard (top 5): rank medals (#1 amber, #2 gray, #3 bronze), avatars with initials, name, referral count, trophy icon for #1
+- Staggered animation for leaderboard entries
+
+**Tab 5 — Abonnements (Subscriptions):**
+- Current subscription cards:
+  1. MOVA Essentiel — 50,000 GNF/mois — "Actif" emerald badge — features: 10 courses/mois, 5% cashback, Support prioritaire
+  2. MOVA Business — 150,000 GNF/mois — "Bientôt" secondary badge — features: Courses illimitées, 10% cashback, Priorité, Chauffeur premium, Support dédié
+- Plans comparison table (responsive scroll): 7 features × 2 plans with check/X icons
+- "Mes avantages" section: 6 benefit items (3 active, 3 inactive/locked) in 2-column grid
+
+**Payment Methods Section:**
+- Saved methods list: Orange Money (+224 621), MTN Mobile Money (+224 622)
+- Radio-style default method selector with emerald ring indicator
+- "Ajouter une méthode de paiement" dashed button opening add dialog
+- Add method dialog: type select (Orange/MTN/Carte), phone number input
+
+**Technical Implementation:**
+- `'use client'` directive with full Zustand store integration
+- All state managed via useState hooks with useCallback for stable handler references
+- Live countdown timer for MOVA10 promo using useEffect + setInterval with proper cleanup
+- GNF formatting: `new Intl.NumberFormat("fr-GN").format(amount) + " GNF"`
+- Emerald/gold color scheme throughout — NO blue/indigo
+- Responsive: mobile-first with sm:/md: breakpoints, max-w-2xl centered
+- mova-gradient for balance card and referral hero card
+- mova-card-hover on promo/package/subscription cards
+- mova-scrollbar on transaction lists
+- mova-glass for top navigation bar
+- framer-motion AnimatePresence for tab transitions, staggered list animations, icon animations
+- 18 demo transactions, 4 active promos, 4 packages, 5 leaderboard entries, 2 subscriptions
+- All shadcn/ui components: Button, Card, Badge, Input, Tabs, Dialog, Select, Separator, ScrollArea, Progress, Avatar, Collapsible
+- Lucide icons: 45+ icons used throughout
+- Toast notifications via sonner for all actions (copy code, apply promo, add funds, withdraw, transfer, set default, add method)
+- French locale throughout all UI text
+- ESLint: 0 errors
+
+**Integration:**
+- Updated `src/app/page.tsx` to auto-login as passenger and set view to 'wallet' for development preview
+- WalletView was already registered in the lazy-load view map and store View type
+
+---
+## Task ID: 5 - Delivery & Logistics View (delivery-view.tsx)
+### Work Task
+Create the complete delivery and logistics management interface for MOVA super-app — Conakry, Guinea. Includes new delivery form with stepper, delivery tracking, favorite addresses, merchant marketplace (coming soon), and delivery history.
+
+### Work Summary
+Created `/src/components/mova/delivery-view.tsx` (~820 lines) — a fully functional, production-ready delivery and logistics interface with 5 tabs, 9 demo deliveries, and comprehensive tracking features.
+
+**Architecture:**
+- `'use client'` directive with Zustand store integration (user, setView, goBack)
+- 3 standalone sub-components: `StepIndicator`, `TrackingBar`, `RatingStars` — defined outside main component to satisfy ESLint rules
+- Haversine distance calculation between Conakry locations for real-time price estimation
+- Pricing algorithm: base 5,000 GNF + 500 GNF/km × size multiplier (Petit 1x / Moyen 1.5x / Grand 2x / Extra 3x)
+- State initialized with lazy `useState(() => generateDemoDeliveries())` pattern (no useEffect)
+
+**Top Navigation Bar:**
+- Sticky glass-morphism header with `mova-glass`
+- Back button (ArrowLeft → goBack), gradient "MOVA Livraison" title with Truck icon, new delivery button (Plus)
+- Responsive: max-w-2xl centered layout
+
+**Tab 1 — Nouvelle Livraison (New Delivery):**
+- 3 large type selector cards: Colis Express (Package), Documents (FileText), Marchandises (ShoppingBag)
+- Animated staggered entrance with framer-motion
+- 4-step form stepper with visual StepIndicator component:
+  - Step 1 "Ramassage": location Select (8 Conakry locations with zone labels), name, phone, instructions (Textarea)
+  - Step 2 "Livraison": same fields for destination + mandatory name/phone validation
+  - Step 3 "Détails": size RadioGroup (Petit/Moyen/Grand/Extra with emoji), weight Select (7 ranges), declared value Input, live price estimate card
+  - Step 4 "Confirmation": full route recap, details grid, price breakdown, payment method selector (Cash/Wallet/Mobile Money)
+- AnimatePresence slide transitions between steps
+- Creates new delivery with auto-generated code (MOV-DLV-2025-XXX) and 4-digit OTP
+
+**Tab 2 — Mes Livraisons (My Deliveries):**
+- Nested filter tabs: Toutes / En attente / En cours / Livrées / Annulées
+- Delivery cards with: status badge (color-coded), type icon + size, tracking code (MOV-DLV-2025-XXX), route (pickup → delivery with colored dots), zone info, price, date
+- "Suivre" button on active deliveries → opens tracking detail view
+- **Tracking detail view** with:
+  - Animated TrackingBar: 5-step progress (Commandée → Ramassée → En transit → Presque livrée → Livrée) with motion-animated progress line
+  - Courier info card: avatar with initials, name, rating, call button
+  - OTP card (amber) with copy functionality
+  - Price and payment method display
+  - Action buttons: "Contacter le livreur" and "Signaler un problème"
+- Empty state with Package icon
+
+**Tab 3 — Adresses Favorites (Favorite Addresses):**
+- 3 demo addresses: Maison (Home), Bureau (Building), Famille (Users)
+- Each card: icon, label, full address, contact, phone, edit/delete buttons
+- Points de repère (landmarks) section with 5 Africa-specific reference points
+- "Ajouter une adresse" button → Dialog form with label type, address, contact, phone, landmark
+- Add/delete with toast notifications
+
+**Tab 4 — Marchands (Merchants — Coming Soon):**
+- Animated gradient banner with floating Store icon, "Bientôt disponible" badge
+- 4 planned merchant cards with Guinean names: Restaurant Le Djembé, Pharmacie Centrale Kaloum, Supermarché Bonprix, Boulangerie La Délice
+- Pre-registration form for merchants: commerce name, type, phone, email, address → toast confirmation
+
+**Tab 5 — Historique (History):**
+- 4 monthly stats cards: Livraisons totales, Montant dépensé, Note moyenne, Taux ponctualité (94%)
+- Scrollable table with columns: Date, Code, Trajet (pickup → delivery with colored text), Type+size, Prix, Statut badge
+- Monthly spending bar chart (Sep–Jan) with animated gradient bars
+- Ratings summary section showing per-delivery star ratings
+
+**Demo Data:**
+- 9 deliveries with all status types (2 pending, 1 picked_up, 2 in_transit, 3 delivered, 1 cancelled)
+- 3 favorite addresses with African landmarks
+- 4 Guinean merchant listings
+- 8 Conakry locations across 5 communes (Kaloum, Dixinn, Matam, Ratoma, Matoto)
+
+**Design & Technical:**
+- Emerald/gold scheme throughout — NO blue/indigo
+- GNF formatting: `new Intl.NumberFormat("fr-GN").format(amount) + " GNF"`
+- mova-gradient, mova-glass, mova-card-hover, mova-scrollbar custom utilities
+- framer-motion: AnimatePresence for tab/form transitions, step transitions, staggered list animations, TrackingBar progress animation
+- All shadcn/ui components: Button, Card, Badge, Input, Tabs, Dialog, Select, Separator, ScrollArea, Avatar, Textarea, Label, RadioGroup, Progress
+- Lucide icons: 35+ icons (Package, FileText, ShoppingBag, Truck, MapPin, Phone, Clock, CheckCircle, etc.)
+- Toast notifications via sonner for all actions (copy code, confirm delivery, add/delete favorite, merchant registration)
+- French locale throughout all UI text
+- ESLint: 0 errors
+
+**Integration:**
+- Updated `src/app/page.tsx` to auto-login as passenger and set view to 'delivery' for development preview
+- DeliveryView was already registered in the lazy-load view map and store View type
+
+---
+## Task ID: 12 - Auth View (auth-view.tsx)
+### Work Task
+Create the complete OTP authentication interface for MOVA — a premium mobility platform for Conakry, Guinea. Includes 3-step flow: phone number entry, OTP verification simulation, and optional profile setup.
+
+### Work Summary
+Created `/src/components/mova/auth-view.tsx` (~530 lines) — a fully functional, production-ready OTP authentication interface with 3 animated steps, demo quick access, and complete store integration.
+
+**Architecture:**
+- `'use client'` directive with full Zustand store integration (loginAs, setView, user, isAuthenticated)
+- 3 standalone sub-components: `MovaLogo`, `StepPhone`, `StepOTP`, `StepProfile` — defined outside main component to satisfy ESLint rules
+- framer-motion `AnimatePresence` with directional slide variants (left/right) for step transitions
+- Animated step indicator dots at top (emerald filled, gray inactive, expanding active dot)
+
+**Step 1 — Numéro de téléphone (Phone Entry):**
+- Inline SVG MOVA logo: emerald gradient rounded square with white triangle + animated glow ring
+- Title: "Bienvenue sur MOVA" with gradient text, subtitle "Conakry, en mouvement 🇬🇳"
+- Phone input: fixed 🇬🇳 +224 prefix badge + 9-digit field with digit-only filtering and tracking-wider font
+- Terms checkbox: emerald-600 checked state, linked Conditions d'utilisation / Politique de confidentialité
+- "Continuer" button: mova-gradient, disabled when checkbox unchecked or phone incomplete
+- Separator "ou" with animated fade-in
+- Demo quick access card (amber dashed border): 3 buttons (🚗 Passager, 🚕 Chauffeur, 🛡️ Admin) with emerald hover states — each calls loginAs(role) + setView(role) with toast
+- Security note with Shield icon
+
+**Step 2 — Code OTP (OTP Verification):**
+- Back button (ArrowLeft) with slide animation
+- Animated smartphone icon in emerald circle with bouncing motion + notification dot (amber, pulsing)
+- Phone display: "Entrez le code envoyé au +224 XXX XXX XXX"
+- InputOTP with 6 large slots (w-12 h-14, rounded-xl), emerald focus ring (border-emerald-500 + ring-emerald-500/20 + ring-[3px]), bold font
+- InputOTPSeparator between groups (3+3)
+- Auto-verification: triggers 800ms simulated delay when 6 digits entered via onChange handler (no useEffect)
+- Countdown timer: "Renvoyer le code dans MM:SS" with Clock icon, becomes clickable "Renvoyer le code" button after 58 seconds
+- Verify button: loading spinner animation when verifying
+- Demo hint: "Pour la démo, tous les codes à 6 chiffres sont acceptés"
+
+**Step 3 — Profil (Profile Setup — Optional):**
+- Back button for navigation
+- Avatar: gradient circle with initials (computed from name), Camera icon badge (amber) with hover scale animation
+- Name input: pre-filled "Abdoulaye Camara", User icon prefix
+- Email input: optional, Mail icon prefix
+- Zone selector: Select with 5 Conakry communes (Kaloum, Dixinn, Matam, Ratoma, Matoto), MapPin icon
+- Role toggle buttons: 2-column grid with 🚗 Passager / 🚕 Chauffeur, emerald active state with shadow
+- "Commencer" button → loginAs(role) + setView(role) with welcome toast
+- "Plus tard" link → loginAs('passenger') + setView('passenger') for skip
+
+**Main AuthView Container:**
+- Background: gradient from emerald-50 to white (dark: emerald-950/20 to background)
+- 3 decorative floating blurred circles (emerald/amber) with slow floating animations
+- Step indicator: 3 dots with animated width expansion for active step, emerald/gray colors
+- AnimatePresence with custom directional slide variants (300px offset, 350ms duration)
+- Footer: "© 2025 MOVA — Mobilité pour tous en Guinée 🇬🇳"
+
+**Design & Technical:**
+- Emerald/gold palette throughout — NO blue/indigo
+- mova-gradient on logo and CTA buttons
+- Shadow effects: shadow-lg shadow-emerald-500/25 on primary buttons
+- Dark mode: emerald-950 dark backgrounds, amber-950 dark card variants
+- All shadcn/ui components: Button, Card, Input, Label, Separator, Checkbox, InputOTP, Select
+- Lucide icons: Smartphone, User, Mail, MapPin, Camera, ChevronRight, Shield, Car, Phone, Zap, Clock, ArrowLeft
+- Toast notifications via sonner for all actions (demo login, OTP verified, resend code, start, skip)
+- French locale throughout all UI text
+- Responsive mobile-first layout (max-w-md centered)
+- ESLint: 0 errors, 0 warnings
+
+**Integration:**
+- Updated `src/app/page.tsx` to lazy-import AuthView and map it to 'auth' view key
+- Updated dev auto-redirect: unauthenticated users on landing → setView('auth') instead of auto-login
+- Existing auth redirect preserved: authenticated users on 'auth' view → redirect to role-specific view
