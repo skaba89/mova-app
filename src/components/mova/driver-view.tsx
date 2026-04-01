@@ -4,6 +4,9 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { toast } from 'sonner'
 import { useAppStore, type Ride } from '@/lib/mova/store'
+import { EmptyState } from '@/components/mova/mova-empty-state'
+import { CardSkeleton, StatCardSkeleton } from '@/components/mova/mova-skeletons'
+import { PullToRefresh } from '@/components/mova/pull-to-refresh'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -32,6 +35,8 @@ import {
   ChevronRight,
   CheckCircle2,
   XCircle,
+  CarFront,
+  Radio,
 } from 'lucide-react'
 
 // ── Demo data ──────────────────────────────────────────────────────
@@ -630,25 +635,15 @@ export default function DriverView() {
                   transition={{ duration: 0.3 }}
                 >
                   <Card className="border-0 shadow-sm">
-                    <CardContent className="py-16 flex flex-col items-center justify-center text-center gap-4">
-                      <div className="w-20 h-20 rounded-full bg-muted flex items-center justify-center">
-                        <Signal className="w-10 h-10 text-muted-foreground" />
-                      </div>
-                      <div>
-                        <h3 className="text-lg font-semibold text-foreground">
-                          Vous êtes hors ligne
-                        </h3>
-                        <p className="text-sm text-muted-foreground mt-1">
-                          Connectez-vous pour voir les courses disponibles
-                        </p>
-                      </div>
-                      <Button
-                        onClick={handleToggleOnline}
-                        className="bg-emerald-600 hover:bg-emerald-700 text-white gap-2"
-                      >
-                        <Power className="w-4 h-4" />
-                        Se connecter
-                      </Button>
+                    <CardContent className="p-0">
+                      <EmptyState
+                        icon={Radio}
+                        title="Vous êtes hors ligne"
+                        description="Connectez-vous pour voir les courses disponibles"
+                        actionLabel="Se connecter"
+                        onAction={handleToggleOnline}
+                        variant="subtle"
+                      />
                     </CardContent>
                   </Card>
                 </motion.div>
@@ -660,18 +655,13 @@ export default function DriverView() {
                   exit={{ opacity: 0 }}
                 >
                   <Card className="border-0 shadow-sm">
-                    <CardContent className="py-16 flex flex-col items-center justify-center text-center gap-4">
-                      <div className="w-16 h-16 rounded-full bg-emerald-100 dark:bg-emerald-900/30 flex items-center justify-center">
-                        <Navigation className="w-8 h-8 text-emerald-600 dark:text-emerald-400 animate-pulse" />
-                      </div>
-                      <div>
-                        <h3 className="text-lg font-semibold">
-                          Recherche de courses...
-                        </h3>
-                        <p className="text-sm text-muted-foreground mt-1">
-                          Vous recevrez les demandes à proximité
-                        </p>
-                      </div>
+                    <CardContent className="p-0">
+                      <EmptyState
+                        icon={CarFront}
+                        title="Aucune course disponible pour le moment"
+                        description="Restez en ligne pour recevoir des demandes de course à proximité"
+                        variant="subtle"
+                      />
                     </CardContent>
                   </Card>
                 </motion.div>

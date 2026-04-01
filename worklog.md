@@ -624,3 +624,366 @@ Created `/src/components/mova/auth-view.tsx` (~530 lines) — a fully functional
 - Updated `src/app/page.tsx` to lazy-import AuthView and map it to 'auth' view key
 - Updated dev auto-redirect: unauthenticated users on landing → setView('auth') instead of auto-login
 - Existing auth redirect preserved: authenticated users on 'auth' view → redirect to role-specific view
+---
+## Task ID: 11c - Auth UX Improvements (Password Reset, Remember Me, Show/Hide, Strength)
+### Work Task
+Add password reset flow and improve auth UX in the MOVA authentication interface. Includes: password reset flow with OTP, remember me toggle with localStorage persistence, show/hide password toggle on signup, and real-time password strength indicator.
+
+### Work Summary
+Enhanced `/src/components/mova/auth-view.tsx` (~790 lines) with 4 major features while preserving all existing functionality:
+
+**1. Password Reset Flow (4 new steps):**
+- Added "Mot de passe oublié ?" link on the login phone step, positioned next to "Se souvenir de moi" checkbox
+- New step `STEP_FORGOT_PASSWORD`: phone number entry with animated KeyRound icon and emerald CTA "Envoyer le code"
+- Reused existing `StepOTP` component for forgot password verification (extended with optional `title`/`subtitle` props)
+- New step `STEP_FORGOT_NEW_PASSWORD`: new password + confirm password fields with real-time validation
+- New step `STEP_FORGOT_SUCCESS`: animated success screen with CheckCircle2 icon, sparkle effects, and "Se connecter" button
+- Step indicator dots switch to amber color during forgot password flow (3 sub-steps)
+- Full directional slide animations between all forgot password steps
+
+**2. Remember Me Toggle:**
+- Added "Se souvenir de moi" checkbox on the login phone step with emerald accent
+- Uses lazy `useState` initializers to read from `localStorage` on mount (SSR-safe with `typeof window` check)
+- Key: `mova-remember-phone` — saves/clears phone number based on checkbox state
+- Phone pre-filled and checkbox auto-checked when saved phone exists
+- Persists across sessions via localStorage
+
+**3. Show/Hide Password Toggle:**
+- Created reusable `PasswordInput` component with Eye/EyeOff toggle button
+- Lock icon prefix on password inputs for visual consistency
+- `type` toggles between "password" and "text" on click
+- `tabIndex={-1}` on toggle button to preserve form focus flow
+- Applied to: signup password field (StepProfile) and new password field (StepForgotNewPassword)
+
+**4. Password Strength Indicator:**
+- `checkPasswordStrength()` utility validates 5 requirements: min 8 chars, uppercase, lowercase, number, special char
+- 4-level color-coded strength: Faible (red), Moyen (orange), Fort (green), Très fort (emerald)
+- Animated 4-segment progress bar with color transitions
+- `RequirementItem` sub-component shows green check marks for met requirements
+- Integrated into `PasswordInput` via `showStrength` prop
+- Displayed in both StepProfile (signup) and StepForgotNewPassword (reset)
+- Password validation enforced: signup disabled until strength >= "Faible" with min length, reset disabled until passwords match
+
+**Architecture Changes:**
+- Step constants: `STEP_PHONE=0` through `STEP_FORGOT_SUCCESS=6` (7 total steps)
+- `isForgotFlow` flag hides main auth dots and shows amber forgot-flow dots
+- `forgotPhone` state separate from `loginPhone` state
+- `StepOTP` extended with optional `title`/`subtitle` props for context-aware messaging
+- All new components defined as standalone functions outside main AuthView component (ESLint compliance)
+- New Lucide icons: Eye, EyeOff, KeyRound, Lock
+- ESLint: 0 errors on auth-view.tsx
+- Pre-existing build error in corporate-view.tsx (Sms import) is unrelated
+
+**Files Modified:**
+- `/src/components/mova/auth-view.tsx` — complete rewrite with 4 new features
+
+---
+## Task ID: 11a - AI Assistant Integration Engineer
+### Work Task
+Wire the AI Assistant chat panel to a real LLM API. Create backend API route using z-ai-web-dev-sdk, API hooks for the frontend, and a floating assistant panel component with quick action buttons.
+
+### Work Summary
+Created a complete AI assistant chat system for the MOVA super-app with 3 new files and 1 modified file:
+
+**1. Backend API Route — `/src/app/api/mova/assistant/route.ts`:**
+- POST endpoint accepting `{ message, history }` body
+- Uses `z-ai-web-dev-sdk` `chat.completions.create()` to call the LLM
+- Comprehensive MOVA system prompt in French including:
+  - All services (VTC, Livraison, Wallet, Parrainage, Promotions)
+  - Pricing details for all 3 vehicle tiers (Standard/Premium/Van in GNF)
+  - 5 Conakry zones (Kaloum, Dixinn, Matam, Ratoma, Matoto)
+  - Safety features, driver onboarding process, contact info
+  - Response rules (French-only, emojis, concise, helpful)
+- Supports multi-turn conversation with last 10 messages of history
+- Temperature 0.7, max 800 tokens
+- Proper error handling with French error messages
+- `runtime = 'nodejs'` for z-ai-web-dev-sdk compatibility
+
+**2. API Hooks — `/src/lib/mova/api-hooks.ts` (appended):**
+- Added `useConversation()` hook alongside existing `useLoyalty()` hook
+- Exports `ChatMessage` interface and `useConversation` function
+- State: messages array, isLoading boolean, error string
+- `sendMessage(content)`: adds user message immediately, calls `/api/mova/assistant`, appends AI response
+- `clearConversation()`: resets to welcome message, aborts in-flight requests
+- AbortController support for cancelling stale requests
+- Error messages displayed inline in chat as AI messages
+- Added `useRef` to the existing React imports
+
+**3. Assistant Panel Component — `/src/components/mova/assistant-panel.tsx`:**
+- Floating chat panel with toggle button (bottom-right, z-60)
+- **Toggle button**: emerald gradient circle with MessageCircle icon + amber notification badge
+- **Header**: gradient header with Sparkles icon, "Assistant MOVA" title, online/typing status, clear button, close button
+- **Messages**: ScrollArea with auto-scroll to bottom on new messages
+  - User messages: right-aligned, emerald-600 background, white text
+  - AI messages: left-aligned, muted background, with Sparkles avatar
+  - framer-motion fade-in animation on each message
+- **Typing indicator**: 3 bouncing emerald dots with staggered animation
+- **Quick action buttons** (2×2 grid, shown only on initial state):
+  - "Comment réserver une course ?" (Car icon)
+  - "Tarifs et zones disponibles" (MapPin icon)
+  - "Devenir chauffeur" (UserPlus icon)
+  - "Contacter le support" (Headphones icon)
+- **Input area**: text input with emerald gradient send button, Enter to send, disabled during loading
+- Spring animations for open/close transitions
+- mova-scrollbar for message list
+- Responsive: full-width on mobile with margin, 400px on desktop
+
+**4. Hub View Integration — `/src/components/mova/hub-view.tsx`:**
+- Added `<AssistantPanel />` import and render before the mobile bottom nav
+- Floating panel sits on top of all hub content with proper z-index
+
+**Technical Details:**
+- All new code passes ESLint with 0 errors
+- French UI strings throughout
+- Emerald/gold MOVA brand colors
+- framer-motion for animations
+- shadcn/ui components: Button, ScrollArea, Separator
+- Lucide icons: MessageCircle, X, Send, RotateCcw, Sparkles, Car, MapPin, UserPlus, Headphones, Loader2
+
+**Files Created:**
+- `/src/app/api/mova/assistant/route.ts`
+- `/src/components/mova/assistant-panel.tsx`
+
+**Files Modified:**
+- `/src/lib/mova/api-hooks.ts` — appended useConversation hook
+- `/src/components/mova/hub-view.tsx` — added AssistantPanel import + render
+
+---
+## Task ID: 11e - Third-Party Booking, Ride Preferences & History Filters
+### Work Task
+Wire third-party booking (book for someone else), ride preferences (persisted to localStorage), and enhanced ride history filters with time-based filtering and counts in the passenger view.
+
+### Work Summary
+Modified `/src/components/mova/passenger-view.tsx` with three major feature additions:
+
+**1. Ride Preferences System (localStorage persistence)**
+- Added `RidePreferences` interface with 5 preference categories: Climatisation (AC/Fenêtre), Musique (Calme/Aucune/Animée), Conversation (Silence/Bavard/Modéré), Cigarette (Non fumeur/Fumeur), Animaux (Animaux OK/Pas d'animaux)
+- Created `loadPreferences()` / `savePreferences()` helper functions reading/writing `mova_preferences` localStorage key
+- Created `buildPreferencesNotes()` to serialize non-default preferences into booking note strings
+- Added `PreferencesSection` component with pill-style toggle buttons for each preference, emerald highlight for active selection, reset button, and toast feedback on change
+- Preferences loaded via lazy `useState` initializer (SSR-safe), changes dispatched via custom `mova:preferences-changed` event for cross-component reactivity
+
+**2. Third-Party Booking Section**
+- Added collapsible "Réserver pour quelqu'un d'autre" section in the booking form (below estimate button)
+- Amber-themed card with name and phone Input fields
+- `handleThirdPartyBooking` validates inputs (name required, phone ≥ 8 chars, addresses selected)
+- Creates booking via `POST /api/mova/bookings` with third-party passenger info and preferences in notes
+- On success: adds ride to local `rideHistory` via Zustand, shows toast with passenger name + route + fare
+- Handles loading state (Loader2 spinner), error states, and form reset after submission
+- Both regular and third-party bookings now include preference notes via `buildPreferencesNotes()`
+
+**3. Preference Chips in Booking Form**
+- Added "Vos préférences" section in the booking form showing non-default preferences as emerald Badge chips
+- Shows "Préférences par défaut (modifiables dans le profil)" text when all are default
+- Dynamically reflects changes made in Profile preferences via custom event listener in PassengerView
+
+**4. Enhanced Ride History Filters**
+- Replaced Tabs component with pill-style filter chips: "Toutes", "Cette semaine", "Ce mois", "Annulées"
+- Each chip shows count badge (computed from displayHistory)
+- Time-based filters use `Date` comparison: start of week (Sunday) and start of month
+- Added `passengerNote` display in ride cards (shown in amber italic when present — for third-party booking details)
+- Existing booking flow preserved (rides added to history on confirm and third-party booking)
+
+**5. Profile Section Enhancement**
+- Integrated `PreferencesSection` component between stats and settings sections
+
+**Technical Details:**
+- Added Lucide icons: `UserPlus`, `Settings`, `Thermometer`, `Music`, `MessageSquare`, `Cigarette`, `PawPrint`
+- `PreferencesKey` type for type-safe preference key iteration
+- `preferenceOptions` record mapping keys to icons, labels, and choices arrays
+- BookingForm now accepts `preferences: RidePreferences` prop
+- PassengerView loads preferences on mount, listens for custom events, passes to BookingForm
+- ESLint: 0 errors on passenger-view.tsx
+- Build: passes successfully
+---
+## Task ID: 11d - UI Polish Engineer
+### Work Task
+Improve UI polish with better loading states, transitions, and empty states across MOVA super-app views.
+
+### Work Summary
+
+**1. Created 3 Reusable Components:**
+
+**`/src/components/mova/mova-empty-state.tsx`** — Consistent empty state component:
+- Accepts `icon`, `title`, `description`, `actionLabel`, `onAction`, `variant` props
+- 3 variants: `default` (circle bg), `subtle` (lighter bg), `gradient` (mova-gradient with decorative rings)
+- Animated entrance with framer-motion (opacity + y transform)
+- CTA button with delayed entrance animation
+- Used Lucide icons exclusively (not emojis)
+
+**`/src/components/mova/mova-skeletons.tsx`** — Consistent skeleton loaders:
+- `CardSkeleton` — Card with avatar + text bars + action
+- `TableRowSkeleton` / `TableSkeleton` — Table header + rows
+- `ListItemSkeleton` — Avatar + text bars
+- `StatCardSkeleton` / `StatGridSkeleton` — KPI card grid
+- `ContentBlockSkeleton` — Generic content block
+- All use Tailwind `animate-pulse` for consistency
+
+**`/src/components/mova/pull-to-refresh.tsx`** — Refresh indicator:
+- `PullToRefresh` component with animated "Mise à jour..." text + spinning RefreshCw icon
+- `usePullToRefresh` hook for touch-based pull-to-refresh behavior
+- Height-based AnimatePresence animation (0 → 44px → 0)
+
+**2. Updated Views with Better Empty States:**
+
+- **Passenger view** (`passenger-view.tsx`): Ride history empty state uses `CarFront` icon with gradient variant, "Aucune course pour le moment" + "Réservez votre première course !" CTA. Added `PullToRefresh` wrapper + `CardSkeleton` loading state for ride history.
+
+- **Driver view** (`driver-view.tsx`): Offline state uses `Radio` icon with "Se connecter" CTA. Online-without-rides uses `CarFront` icon with "Restez en ligne pour recevoir des demandes" message.
+
+- **Delivery view** (`delivery-view.tsx`): Empty delivery list uses `PackageSearch` icon with "Créez une livraison" CTA that navigates to new delivery form.
+
+- **Admin view** (`admin-view.tsx`): All 3 empty table states (rides, drivers, passengers) use `Filter`, `UserCheck`, `Users` icons respectively with "Aucune donnée disponible" / "Les données apparaîtront ici" subtitle.
+
+**3. Improved Page Transitions (`page.tsx`):**
+- Changed transition duration from 300ms to 200ms `ease-in-out`
+- Reduced y-transform from 8px to 6px for subtler motion
+- Enhanced `ViewLoader` skeleton with more realistic layout (nav bar + stat cards + content blocks)
+
+**4. Bug Fix:**
+- Fixed `corporate-view.tsx` — replaced non-existent `Sms` Lucide icon import with `MessageCircle`
+
+**Technical Details:**
+- All UI strings in French
+- ESLint: 0 errors
+- Build: passes successfully
+
+---
+## Task ID: 11f - Corporate View Analytics Enhancement
+### Work Task
+Improve corporate view analytics with real charts derived from demo data. Replace hardcoded recharts visualizations with computed, div-based/SVG charts. Add new analytics sections (Top Spenders, Booking Status Donut).
+
+### Work Summary
+Enhanced `/src/components/mova/corporate-view.tsx` (1721→1882 lines) with 4 major improvements to the corporate dashboard analytics:
+
+**1. Real Monthly Spend Chart (SVG Line Chart)**
+- Replaced recharts `BarChart` with a custom SVG line chart featuring:
+  - Smooth polyline with area gradient fill (emerald tones)
+  - Data point circles with white stroke at each month
+  - Amount labels above each point (formatted with `fmtShort`)
+  - Month labels below each point
+  - Horizontal grid lines for reference
+  - **Trend arrow badge** comparing last month vs previous month (e.g., "+12% vs mois préc." or "-8% vs mois préc.") with green/red color coding and TrendingUp/TrendingDown icons
+- Data derived from `MONTHLY_SPEND` constant (invoice-based data), computed via `useMemo`
+
+**2. Real Booking Status Donut Chart (SVG Ring)**
+- Added a new "Répartition par statut" card replacing the old Department Breakdown in the first charts row:
+  - SVG ring chart using `stroke-dasharray`/`stroke-dashoffset` on circle segments
+  - Color-coded segments: Planifiée (#f59e0b amber), En cours (#10b981 emerald), Terminée (#64748b gray), Annulée (#ef4444 red)
+  - Center text showing total count + "courses" label
+  - Legend below with colored dots, status names, counts, and percentages
+  - Computed via `useMemo` with fallback logic:
+    - **Primary**: Fetches `ridesByStatus` from `/api/mova/analytics` endpoint on mount
+    - **Fallback**: Computes from `DEMO_BOOKINGS` array status distribution
+
+**3. Real Top 5 Spenders**
+- Added a new "Top 5 dépenseurs" card in a second charts row:
+  - Ranked list (#1 amber, #2 gray, #3 bronze, #4-5 muted)
+  - Each entry: rank badge, avatar with initials, name, department, ride count, total amount
+  - Derived from `DEMO_EMPLOYEES` sorted by `totalSpent` descending
+  - "Ce mois" badge in header
+  - Hover highlight on rows
+
+**4. Real Budget by Cost Center (Div-Based Bars)**
+- Replaced recharts `BarChart` in CostCentersTab with div-based horizontal bars:
+  - Each cost center shows: name, used/budget amounts with percentage
+  - **Color coding**: `bg-emerald-500` (<80%), `bg-amber-500` (80-100%), `bg-red-500` (>100%)
+  - Percentage label centered on bar with `mix-blend-difference`
+  - Smooth transition animation on bar width
+  - Derived directly from `DEMO_COST_CENTERS` data
+
+**Dashboard Layout Changes:**
+- Row 1: Monthly Spend SVG line chart (2/3 width) + Status Donut (1/3 width)
+- Row 2: Top 5 Spenders (1/2) + Department Breakdown (1/2) — moved from Row 1
+- Row 3: Recent Activity (unchanged)
+
+**Technical Details:**
+- Removed unused `spendChartConfig` and `budgetChartConfig` objects
+- Added `useEffect` for API fetch, `useState` for API status data, `useMemo` for computed analytics
+- All charts are pure Tailwind CSS + inline SVG — no external chart library needed
+- Kept recharts imports for InvoicesTab (which still uses BarChart)
+- All UI text in French
+- Fixed ESLint `react-hooks/immutability` error by using `reduce` instead of mutable `let` variable in SVG segment computation
+- ESLint: 0 errors
+- Build: ✓ Compiled successfully
+
+**Key file modified:** `/src/components/mova/corporate-view.tsx`
+
+---
+## Task ID: 11b - Loyalty Panel API Integration
+### Work Task
+Connect the loyalty panel to real API endpoints. Create loyalty API route with tier logic, useLoyalty hook, loyalty-panel component, loyalty notification on ride completion, and loyalty mini-card in hub view.
+
+### Work Summary
+
+**1. Database — Prisma Schema (2 new models):**
+- Added `LoyaltyAccount` model: userId (unique), points, tier (bronze/argent/or/platine), totalEarned, totalSpent, ridesCount, memberSince, with one-to-one relation to User
+- Added `LoyaltyTransaction` model: loyaltyAccountId, type (earn/spend/bonus/adjustment), points, description, referenceType, referenceId, with many-to-one relation to LoyaltyAccount
+- Added `loyaltyAccount` relation to User model
+- Schema pushed to SQLite successfully
+
+**2. API Route — `/api/mova/loyalty/route.ts`:**
+- **GET** `/api/mova/loyalty?userId=xxx` — Returns full loyalty data:
+  - Auto-creates LoyaltyAccount if not found
+  - Recomputes tier based on current points (Bronze 0, Argent 500, Or 2000, Platine 5000)
+  - Returns tier benefits, progress to next tier with percentage, all tiers overview, recent 10 transactions
+- **POST** `/api/mova/loyalty` — Earn/spend loyalty points:
+  - Validates action (earn/spend/bonus/adjustment) and points
+  - Applies tier multiplier (Bronze 1x, Argent 1.5x, Or 2x, Platine 3x) for earning
+  - Checks sufficient balance for spending
+  - Auto-upgrades tier when thresholds are crossed
+  - Atomic transaction: creates LoyaltyTransaction + updates LoyaltyAccount
+  - Returns tier upgrade notification if tier changed
+- Consistent response format with French error messages
+
+**3. API Hook — `/src/lib/mova/api-hooks.ts`:**
+- `useLoyalty(userId)` hook with full TypeScript types:
+  - Fetches loyalty data on mount, returns `{ data, isLoading, error, refetch, earnPoints }`
+  - `earnPoints(points, description, referenceType, referenceId)` — POST to API and auto-refresh
+  - Graceful fallback to mock data (1250 pts, Argent tier) on network error
+  - All types exported: LoyaltyData, LoyaltyTier, LoyaltyProgress, LoyaltyTransaction, LoyaltyEarnResult
+
+**4. Loyalty Panel — `/src/components/mova/loyalty-panel.tsx`:**
+- Full-featured loyalty panel connected to `useLoyalty` API hook (~280 lines):
+  - **Tier Hero Card**: Gradient background showing points, tier badge, member since, quick stats (earned/courses/dépensés)
+  - **Progress to Next Tier**: Progress bar with percentage, points remaining, next tier name
+  - **Max Tier Message**: Shown when Platine level achieved
+  - **Tier Benefits**: Checkmark list of current tier benefits
+  - **All Tiers Overview**: 4 tier cards (Bronze/Argent/Or/Platine) with active/unlocked/locked states, icons (Trophy/Award/Star/Crown), minimum points
+  - **Recent Transactions**: Scrollable list with earn/spend icons, colored amounts, dates
+  - **Demo Earn Button**: "Simuler +25 points (démo)" for testing
+  - **Loading Skeleton**: Full skeleton UI while data loads
+  - Fallback indicator when mock data is used
+
+**5. Loyalty Notification — `passenger-view.tsx`:**
+- Added `loyaltyNotified` ref to prevent duplicate notifications
+- When `rideStatus === 4` (ride completed), fires POST to `/api/mova/loyalty`:
+  - Calculates points based on fare: `Math.max(5, Math.round(fare / 1000))`
+  - Shows toast: "+X points gagnés !" with balance or tier upgrade notification
+  - Fallback toast on network error
+- Added `user` to ActiveRideSection's Zustand destructuring
+
+**6. Hub View Loyalty Card — `hub-view.tsx`:**
+- Added `LoyaltyCard` component (standalone function, defined before HubView)
+- Compact loyalty mini-card with:
+  - Left: gradient section with Flame icon, points count
+  - Right: tier badge, progress bar to next tier, percentage
+  - Placed between offers carousel and recent activity sections
+- Added imports: `Progress` from shadcn/ui, `useLoyalty` from api-hooks, `Flame` from lucide-react
+
+**7. Bug Fix — `corporate-view.tsx`:**
+- Fixed pre-existing build error: `Sms` export not found in lucide-react
+- Removed unused `Sms` import (the property names `notifSms` remain unchanged)
+
+**Build & Lint:**
+- `npx next build` — ✅ All routes compiled successfully, `/api/mova/loyalty` route registered
+- `npm run lint` — ✅ 0 errors
+- Dev server: GET / returns 200 successfully
+
+**Files Created/Modified:**
+- Created: `src/app/api/mova/loyalty/route.ts`
+- Created: `src/lib/mova/api-hooks.ts`
+- Created: `src/components/mova/loyalty-panel.tsx`
+- Modified: `prisma/schema.prisma` (+2 models, +1 relation)
+- Modified: `src/components/mova/passenger-view.tsx` (+loyalty notification)
+- Modified: `src/components/mova/hub-view.tsx` (+loyalty mini card)
+- Modified: `src/components/mova/corporate-view.tsx` (bug fix)

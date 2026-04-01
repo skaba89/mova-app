@@ -98,7 +98,7 @@ import {
   Building,
   ShieldCheck,
   Bell,
-  Sms,
+  MessageCircle,
   Copy,
   ExternalLink,
 } from 'lucide-react'
@@ -260,15 +260,6 @@ const NAV_ITEMS = [
   { key: 'costcenters', label: 'Centres de coûts', icon: Building2 },
   { key: 'settings', label: 'Paramètres', icon: Settings },
 ]
-
-const spendChartConfig = {
-  amount: { label: 'Dépenses', color: 'oklch(0.696 0.17 162.48)' },
-}
-
-const budgetChartConfig = {
-  budget: { label: 'Budget', color: 'oklch(0.828 0.189 84.429)' },
-  used: { label: 'Utilisé', color: 'oklch(0.696 0.17 162.48)' },
-}
 
 const invoiceChartConfig = {
   total: { label: 'Montant TTC', color: 'oklch(0.696 0.17 162.48)' },
@@ -555,7 +546,50 @@ export default function CorporateView() {
 // TAB 1 — DASHBOARD
 // ══════════════════════════════════════════════════════
 function DashboardTab() {
+  const [apiStatus, setApiStatus] = useState<Array<{ status: string; count: number }> | null>(null)
   const budgetPct = Math.round((4250000 / 6000000) * 100)
+
+  // Fetch real booking status from analytics API
+  useEffect(() => {
+    fetch('/api/mova/analytics')
+      .then(r => r.ok ? r.json() : null)
+      .then(json => { if (json?.ridesByStatus?.length) setApiStatus(json.ridesByStatus) })
+      .catch(() => { /* fallback to computed demo data */ })
+  }, [])
+
+  // Monthly spend derived from invoice data with trend
+  const monthlySpend = useMemo(() => {
+    const data = MONTHLY_SPEND
+    const trend = data.length >= 2
+      ? Math.round(((data[data.length - 1].amount - data[data.length - 2].amount) / data[data.length - 2].amount) * 100)
+      : 0
+    return { data, trend, isUp: trend >= 0 }
+  }, [])
+
+  // Top spenders derived from employee booking data
+  const topSpenders = useMemo(() =>
+    [...DEMO_EMPLOYEES]
+      .filter(e => e.status === 'actif' && e.totalSpent > 0)
+      .sort((a, b) => b.totalSpent - a.totalSpent)
+      .slice(0, 5)
+      .map((e, i) => ({ rank: i + 1, name: e.name, department: e.department, total: e.totalSpent, rides: e.monthlyRides })),
+  [])
+
+  // Booking status: API data if available, else computed from demo bookings
+  const statusData = useMemo(() => {
+    if (apiStatus && apiStatus.length > 0) {
+      const total = apiStatus.reduce((s, r) => s + r.count, 0)
+      const cm: Record<string, string> = { pending: '#f59e0b', scheduled: '#f59e0b', accepted: '#10b981', in_progress: '#10b981', completed: '#64748b', cancelled: '#ef4444' }
+      const lm: Record<string, string> = { pending: 'En attente', scheduled: 'Planifiée', accepted: 'Confirmée', in_progress: 'En cours', completed: 'Terminée', cancelled: 'Annulée' }
+      return { items: apiStatus.map(r => ({ status: lm[r.status] || r.status, count: r.count, percentage: total > 0 ? Math.round((r.count / total) * 100) : 0, color: cm[r.status] || '#6b7280' })), total }
+    }
+    const counts: Record<string, number> = {}
+    DEMO_BOOKINGS.forEach(b => { counts[b.status] = (counts[b.status] || 0) + 1 })
+    const total = DEMO_BOOKINGS.length
+    const cm: Record<string, string> = { 'Planifiée': '#f59e0b', 'En cours': '#10b981', 'Terminée': '#64748b', 'Annulée': '#ef4444' }
+    return { items: Object.entries(counts).map(([status, count]) => ({ status, count, percentage: total > 0 ? Math.round((count / total) * 100) : 0, color: cm[status] || '#6b7280' })), total }
+  }, [apiStatus])
+
   return (
     <div className="space-y-6">
       {/* Company Banner */}
@@ -667,20 +701,137 @@ function DashboardTab() {
 
       {/* Charts Row */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Monthly Spend Chart */}
+        {/* Monthly Spend — SVG Line Chart */}
         <Card className="lg:col-span-2">
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Dépenses mensuelles</CardTitle>
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-base">Dépenses mensuelles</CardTitle>
+              <div className={`flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full ${
+                monthlySpend.isUp ? 'text-emerald-700 bg-emerald-50 dark:text-emerald-400 dark:bg-emerald-950/50' : 'text-red-700 bg-red-50 dark:text-red-400 dark:bg-red-950/50'
+              }`}>
+                {monthlySpend.isUp ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
+                {monthlySpend.isUp ? '+' : ''}{monthlySpend.trend}% vs mois préc.
+              </div>
+            </div>
           </CardHeader>
           <CardContent>
-            <ChartContainer config={spendChartConfig} className="h-[280px] w-full">
-              <BarChart data={MONTHLY_SPEND} margin={{ top: 5, right: 10, left: 10, bottom: 5 }}>
-                <XAxis dataKey="month" axisLine={false} tickLine={false} />
-                <YAxis axisLine={false} tickLine={false} tickFormatter={(v) => fmtShort(v)} />
-                <ChartTooltip content={<ChartTooltipContent formatter={(v) => fmt(Number(v))} />} />
-                <Bar dataKey="amount" radius={[6, 6, 0, 0]} fill="oklch(0.696 0.17 162.48)" />
-              </BarChart>
-            </ChartContainer>
+            {(() => {
+              const data = monthlySpend.data
+              const n = data.length
+              const maxVal = Math.max(...data.map(d => d.amount))
+              const minVal = Math.min(...data.map(d => d.amount))
+              const range = maxVal - minVal || 1
+              const vw = 500, vh = 200, pT = 15, pB = 30
+              const cH = vh - pT - pB
+              const pts = data.map((d, i) => ({
+                x: n > 1 ? (i / (n - 1)) * vw : vw / 2,
+                y: pT + cH - ((d.amount - minVal) / range) * cH,
+                ...d,
+              }))
+              const linePath = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x},${p.y}`).join(' ')
+              const areaPath = `${linePath} L${pts[pts.length - 1].x},${pT + cH} L${pts[0].x},${pT + cH} Z`
+              return (
+                <svg viewBox={`0 0 ${vw} ${vh}`} className="w-full h-auto">
+                  <defs>
+                    <linearGradient id="spendAreaFill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#10b981" stopOpacity="0.18" />
+                      <stop offset="100%" stopColor="#10b981" stopOpacity="0.01" />
+                    </linearGradient>
+                  </defs>
+                  {[0, 1, 2, 3].map(i => (
+                    <line key={i} x1="0" y1={pT + (i / 3) * cH} x2={vw} y2={pT + (i / 3) * cH} stroke="currentColor" strokeWidth="0.5" className="text-border/40" />
+                  ))}
+                  <path d={areaPath} fill="url(#spendAreaFill)" />
+                  <path d={linePath} fill="none" stroke="#10b981" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+                  {pts.map((p, i) => (
+                    <g key={i}>
+                      <circle cx={p.x} cy={p.y} r="5" fill="#10b981" stroke="white" strokeWidth="2.5" className="drop-shadow-sm" />
+                      <text x={p.x} y={p.y - 12} textAnchor="middle" className="fill-foreground" style={{ fontSize: '9px', fontWeight: 600 }}>{fmtShort(p.amount)}</text>
+                      <text x={p.x} y={vh - 8} textAnchor="middle" className="fill-muted-foreground" style={{ fontSize: '11px' }}>{p.month}</text>
+                    </g>
+                  ))}
+                </svg>
+              )
+            })()}
+          </CardContent>
+        </Card>
+
+        {/* Booking Status Donut */}
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base">Répartition par statut</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col items-center">
+            <svg width="140" height="140" viewBox="0 0 140 140" role="img" aria-label="Répartition des courses par statut">
+              <circle cx="70" cy="70" r="52" fill="none" stroke="currentColor" strokeWidth="14" className="text-muted/20" />
+              {(() => {
+                const circ = 2 * Math.PI * 52
+                const segments = statusData.items.reduce<Array<{ seg: number; off: number; color: string }>>((acc, item) => {
+                  const seg = statusData.total > 0 ? (item.count / statusData.total) * circ : 0
+                  const off = acc.length > 0 ? acc[acc.length - 1].off + acc[acc.length - 1].seg : 0
+                  acc.push({ seg, off, color: item.color })
+                  return acc
+                }, [])
+                return segments.map((s, i) => (
+                  <circle key={i} cx="70" cy="70" r="52" fill="none" stroke={s.color} strokeWidth="14"
+                    strokeDasharray={`${s.seg} ${circ - s.seg}`} strokeDashoffset={-s.off}
+                    transform="rotate(-90 70 70)" strokeLinecap="round" />
+                ))
+              })()}
+              <text x="70" y="63" textAnchor="middle" dominantBaseline="central" className="fill-foreground" style={{ fontSize: '24px', fontWeight: 700 }}>{statusData.total}</text>
+              <text x="70" y="84" textAnchor="middle" dominantBaseline="central" className="fill-muted-foreground" style={{ fontSize: '10px' }}>courses</text>
+            </svg>
+            <div className="mt-4 w-full space-y-2.5">
+              {statusData.items.map(item => (
+                <div key={item.status} className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <div className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
+                    <span className="text-sm text-muted-foreground">{item.status}</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-sm font-semibold">{item.count}</span>
+                    <span className="text-xs text-muted-foreground">{item.percentage}%</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Top Spenders + Department Breakdown */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Top 5 Spenders */}
+        <Card>
+          <CardHeader className="pb-2">
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-base">Top 5 dépenseurs</CardTitle>
+              <Badge variant="outline" className="text-xs">Ce mois</Badge>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {topSpenders.map(sp => (
+              <div key={sp.rank} className="flex items-center gap-3 p-2 rounded-lg hover:bg-muted/40 transition-colors">
+                <div className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 ${
+                  sp.rank === 1 ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400'
+                  : sp.rank === 2 ? 'bg-gray-200 text-gray-600 dark:bg-gray-800 dark:text-gray-400'
+                  : sp.rank === 3 ? 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400'
+                  : 'bg-muted text-muted-foreground'
+                }`}>
+                  {sp.rank}
+                </div>
+                <Avatar className="h-8 w-8 shrink-0">
+                  <AvatarFallback className="text-[10px] bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400">
+                    {sp.name.split(' ').map(n => n[0]).join('')}
+                  </AvatarFallback>
+                </Avatar>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium truncate">{sp.name}</p>
+                  <p className="text-[10px] text-muted-foreground">{sp.department} · {sp.rides} courses</p>
+                </div>
+                <span className="text-sm font-bold shrink-0">{fmtShort(sp.total)}</span>
+              </div>
+            ))}
           </CardContent>
         </Card>
 
@@ -1373,12 +1524,6 @@ function InvoiceDetailDialog({ invoice, onClose }: { invoice: Invoice | null; on
 // TAB 5 — COST CENTERS
 // ══════════════════════════════════════════════════════
 function CostCentersTab() {
-  const budgetChartData = DEMO_COST_CENTERS.map((cc) => ({
-    name: cc.name.split(' ').slice(-1)[0],
-    budget: cc.budget,
-    used: cc.used,
-  }))
-
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -1391,21 +1536,37 @@ function CostCentersTab() {
         </Button>
       </div>
 
-      {/* Budget Allocation Chart */}
+      {/* Budget Allocation — Div-Based Bars */}
       <Card>
         <CardHeader className="pb-2">
           <CardTitle className="text-base">Allocation budgétaire</CardTitle>
         </CardHeader>
-        <CardContent>
-          <ChartContainer config={budgetChartConfig} className="h-[250px] w-full">
-            <BarChart data={budgetChartData} margin={{ top: 5, right: 10, left: 10, bottom: 5 }}>
-              <XAxis dataKey="name" axisLine={false} tickLine={false} />
-              <YAxis axisLine={false} tickLine={false} tickFormatter={(v) => fmtShort(v)} />
-              <ChartTooltip content={<ChartTooltipContent formatter={(v, name) => `${fmt(Number(v))} (${name === 'budget' ? 'Budget' : 'Utilisé'})`} />} />
-              <Bar dataKey="budget" radius={[4, 4, 0, 0]} fill="oklch(0.828 0.189 84.429)" opacity={0.4} />
-              <Bar dataKey="used" radius={[4, 4, 0, 0]} fill="oklch(0.696 0.17 162.48)" />
-            </BarChart>
-          </ChartContainer>
+        <CardContent className="space-y-5">
+          {DEMO_COST_CENTERS.map((cc) => {
+            const pct = cc.budget > 0 ? Math.round((cc.used / cc.budget) * 100) : 0
+            const barColor = pct >= 100 ? 'bg-red-500' : pct >= 80 ? 'bg-amber-500' : 'bg-emerald-500'
+            return (
+              <div key={cc.id} className="space-y-2">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="font-medium">{cc.name}</span>
+                  <span className="text-muted-foreground">{fmt(cc.used)} / {fmt(cc.budget)} ({pct}%)</span>
+                </div>
+                <div className="relative h-7 bg-muted rounded-lg overflow-hidden">
+                  {/* Budget background */}
+                  <div className="absolute inset-y-0 left-0 right-0 bg-muted rounded-lg" />
+                  {/* Used foreground */}
+                  <div
+                    className={`absolute inset-y-0 left-0 rounded-lg transition-all duration-500 ${barColor}`}
+                    style={{ width: `${Math.min(pct, 100)}%` }}
+                  />
+                  {/* Percentage label */}
+                  <span className="absolute inset-0 flex items-center justify-center text-xs font-bold text-white mix-blend-difference">
+                    {pct}%
+                  </span>
+                </div>
+              </div>
+            )
+          })}
         </CardContent>
       </Card>
 
@@ -1643,7 +1804,7 @@ function SettingsTab({
           </div>
           <div className="flex items-center justify-between p-3 rounded-lg border border-border/50">
             <div className="flex items-center gap-3">
-              <Sms className="w-4 h-4 text-muted-foreground" />
+              <MessageCircle className="w-4 h-4 text-muted-foreground" />
               <div>
                 <p className="text-sm font-medium">Notifications par SMS</p>
                 <p className="text-xs text-muted-foreground">Recevoir les alertes par SMS</p>

@@ -57,13 +57,41 @@ function LoadingScreen() {
 function ViewLoader() {
   return (
     <div className="min-h-screen p-4 md:p-8 space-y-4">
-      <Skeleton className="h-16 w-64 rounded-xl" />
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Skeleton className="h-32 rounded-xl" />
-        <Skeleton className="h-32 rounded-xl" />
-        <Skeleton className="h-32 rounded-xl" />
+      <div className="flex items-center gap-3">
+        <Skeleton className="h-10 w-10 rounded-xl" />
+        <div className="space-y-2">
+          <Skeleton className="h-5 w-32 rounded-lg" />
+          <Skeleton className="h-3 w-20 rounded-md" />
+        </div>
       </div>
-      <Skeleton className="h-96 rounded-xl" />
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="rounded-xl border bg-card p-5 space-y-3">
+          <Skeleton className="h-10 w-10 rounded-xl" />
+          <Skeleton className="h-6 w-24" />
+          <Skeleton className="h-3 w-32" />
+        </div>
+        <div className="rounded-xl border bg-card p-5 space-y-3">
+          <Skeleton className="h-10 w-10 rounded-xl" />
+          <Skeleton className="h-6 w-24" />
+          <Skeleton className="h-3 w-32" />
+        </div>
+        <div className="rounded-xl border bg-card p-5 space-y-3">
+          <Skeleton className="h-10 w-10 rounded-xl" />
+          <Skeleton className="h-6 w-24" />
+          <Skeleton className="h-3 w-32" />
+        </div>
+      </div>
+      <div className="rounded-xl border bg-card p-6 space-y-3">
+        <Skeleton className="h-5 w-48" />
+        <Skeleton className="h-4 w-full" />
+        <Skeleton className="h-4 w-5/6" />
+        <Skeleton className="h-4 w-4/6" />
+        <Skeleton className="h-32 w-full rounded-lg" />
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <Skeleton className="h-48 rounded-xl" />
+        <Skeleton className="h-48 rounded-xl" />
+      </div>
     </div>
   )
 }
@@ -111,10 +139,10 @@ export default function Home() {
     <AnimatePresence mode="wait">
       <motion.div
         key={currentView}
-        initial={{ opacity: 0, y: 8 }}
+        initial={{ opacity: 0, y: 6 }}
         animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: -8 }}
-        transition={{ duration: 0.3, ease: 'easeInOut' }}
+        exit={{ opacity: 0, y: -6 }}
+        transition={{ duration: 0.2, ease: 'easeInOut' }}
         className="min-h-screen"
       >
         <Suspense fallback={<ViewLoader />}>

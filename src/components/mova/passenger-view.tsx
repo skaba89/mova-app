@@ -6,6 +6,9 @@ import { motion, AnimatePresence } from "framer-motion"
 import { toast } from "sonner"
 
 import { useAppStore, type Ride } from "@/lib/mova/store"
+import { EmptyState } from "@/components/mova/mova-empty-state"
+import { CardSkeleton, ListItemSkeleton } from "@/components/mova/mova-skeletons"
+import { PullToRefresh, usePullToRefresh } from "@/components/mova/pull-to-refresh"
 
 // UI Components
 import { Button } from "@/components/ui/button"
@@ -89,7 +92,61 @@ import {
   CircleAlert,
   MoveRight,
   Menu,
+  UserPlus,
+  Settings,
+  Thermometer,
+  Music,
+  MessageSquare,
+  Cigarette,
+  PawPrint,
+  CarFront,
 } from "lucide-react"
+
+// ─── Ride Preferences ───────────────────────────────────────────────────────
+
+interface RidePreferences {
+  temperature: string   // "AC" | "Fenêtre"
+  music: string         // "Calme" | "Aucune" | "Animée"
+  conversation: string  // "Silence" | "Bavard" | "Modéré"
+  smoking: string       // "Non fumeur" | "Fumeur"
+  pet: string           // "Animaux OK" | "Pas d'animaux"
+}
+
+const defaultPreferences: RidePreferences = {
+  temperature: "AC",
+  music: "Aucune",
+  conversation: "Modéré",
+  smoking: "Non fumeur",
+  pet: "Pas d'animaux",
+}
+
+const PREFERENCES_KEY = "mova_preferences"
+
+function loadPreferences(): RidePreferences {
+  if (typeof window === "undefined") return defaultPreferences
+  try {
+    const stored = localStorage.getItem(PREFERENCES_KEY)
+    if (stored) return { ...defaultPreferences, ...JSON.parse(stored) }
+  } catch {
+    // ignore parse errors
+  }
+  return defaultPreferences
+}
+
+function savePreferences(prefs: RidePreferences) {
+  if (typeof window === "undefined") return
+  localStorage.setItem(PREFERENCES_KEY, JSON.stringify(prefs))
+}
+
+function buildPreferencesNotes(prefs: RidePreferences): string {
+  const parts: string[] = []
+  if (prefs.temperature !== "AC") parts.push(`Clim: ${prefs.temperature}`)
+  if (prefs.music !== "Aucune") parts.push(`Musique: ${prefs.music}`)
+  if (prefs.conversation !== "Modéré") parts.push(`Conversation: ${prefs.conversation}`)
+  if (prefs.smoking !== "Non fumeur") parts.push(`${prefs.smoking}`)
+  if (prefs.pet !== "Pas d'animaux") parts.push(`${prefs.pet}`)
+  return parts.length > 0 ? `Préférences: ${parts.join(" | ")}` : ""
+}
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -414,6 +471,16 @@ function MapPlaceholder() {
 
 type BookingPhase = "form" | "estimating" | "estimated" | "searching" | "active"
 
+type PreferencesKey = keyof RidePreferences
+
+const preferenceOptions: Record<PreferencesKey, { icon: React.ReactNode; label: string; choices: string[] }> = {
+  temperature: { icon: <Thermometer className="size-4" />, label: "Climatisation", choices: ["AC", "Fenêtre"] },
+  music: { icon: <Music className="size-4" />, label: "Musique", choices: ["Calme", "Aucune", "Animée"] },
+  conversation: { icon: <MessageSquare className="size-4" />, label: "Conversation", choices: ["Silence", "Bavard", "Modéré"] },
+  smoking: { icon: <Cigarette className="size-4" />, label: "Cigarette", choices: ["Non fumeur", "Fumeur"] },
+  pet: { icon: <PawPrint className="size-4" />, label: "Animaux", choices: ["Animaux OK", "Pas d'animaux"] },
+}
+
 // ─── Rating Stars ─────────────────────────────────────────────────────────────
 
 function RatingStars({ rating, size = "sm" }: { rating: number; size?: "sm" | "md" }) {
@@ -434,6 +501,96 @@ function RatingStars({ rating, size = "sm" }: { rating: number; size?: "sm" | "m
   )
 }
 
+// ─── Preferences Section (Profile) ────────────────────────────────────────────
+
+function PreferencesSection() {
+  const [prefs, setPrefs] = useState<RidePreferences>(() => {
+    if (typeof window === "undefined") return defaultPreferences
+    return loadPreferences()
+  })
+  const [mounted, setMounted] = useState(false)
+
+  useEffect(() => {
+    requestAnimationFrame(() => setMounted(true))
+  }, [])
+
+  const handleChange = useCallback((key: PreferencesKey, value: string) => {
+    setPrefs((prev) => {
+      const next = { ...prev, [key]: value }
+      savePreferences(next)
+      // Dispatch custom event to notify PassengerView of changes
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("mova:preferences-changed"))
+      }
+      return next
+    })
+    toast.success("Préférence mise à jour")
+  }, [])
+
+  const handleReset = useCallback(() => {
+    savePreferences(defaultPreferences)
+    setPrefs(defaultPreferences)
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("mova:preferences-changed"))
+    }
+    toast.success("Préférences réinitialisées")
+  }, [])
+
+  if (!mounted) {
+    return (
+      <div className="flex items-center justify-center py-12">
+        <Loader2 className="size-6 animate-spin text-emerald-500" />
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <div className="space-y-0.5">
+          <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
+            <Settings className="size-4 text-emerald-500" />
+            Préférences de course
+          </h3>
+          <p className="text-[10px] text-muted-foreground">Vos choix seront partagés avec le chauffeur</p>
+        </div>
+        <Button variant="ghost" size="sm" className="text-xs text-muted-foreground h-7" onClick={handleReset}>
+          Réinitialiser
+        </Button>
+      </div>
+
+      <div className="space-y-3">
+        {(Object.keys(preferenceOptions) as PreferencesKey[]).map((key) => {
+          const opt = preferenceOptions[key]
+          return (
+            <div key={key} className="space-y-1.5">
+              <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                <span className="text-emerald-600 dark:text-emerald-400">{opt.icon}</span>
+                {opt.label}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {opt.choices.map((choice) => (
+                  <button
+                    key={choice}
+                    onClick={() => handleChange(key, choice)}
+                    className={`px-3 py-1 rounded-full text-xs font-medium transition-all duration-200 ${
+                      prefs[key] === choice
+                        ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300 ring-1 ring-emerald-300 dark:ring-emerald-700"
+                        : "bg-muted text-muted-foreground hover:bg-muted/80"
+                    }`}
+                  >
+                    {choice}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 // ─── Booking Form Section ────────────────────────────────────────────────────
 
 function BookingForm({
@@ -441,11 +598,13 @@ function BookingForm({
   setPhase,
   estimatedFare,
   setFareResult,
+  preferences,
 }: {
   phase: BookingPhase
   setPhase: (p: BookingPhase) => void
   estimatedFare: { fare: number; distance: number; duration: number } | null
   setFareResult: (f: { fare: number; distance: number; duration: number }) => void
+  preferences: RidePreferences
 }) {
   const {
     pickupAddress,
@@ -457,7 +616,16 @@ function BookingForm({
     setEstimatedFare,
     setCurrentRide,
     setIsLoading,
+    rideHistory,
+    setRideHistory,
+    user,
   } = useAppStore()
+
+  // Third-party booking state
+  const [showThirdParty, setShowThirdParty] = useState(false)
+  const [thirdPartyName, setThirdPartyName] = useState("")
+  const [thirdPartyPhone, setThirdPartyPhone] = useState("")
+  const [thirdPartySubmitting, setThirdPartySubmitting] = useState(false)
 
   const selectedPickup = locations.find((l) => l.name === pickupAddress)
   const selectedDropoff = locations.find((l) => l.name === dropoffAddress)
@@ -490,10 +658,11 @@ function BookingForm({
     setPhase("searching")
 
     setTimeout(() => {
+      const prefNotes = buildPreferencesNotes(preferences)
       const newRide: Ride = {
         id: `ride-${Date.now()}`,
         status: "in_progress",
-        passengerId: "demo",
+        passengerId: user?.id || "demo",
         driverId: mockDriver.id,
         pickupAddress: pickupAddress,
         pickupLat: selectedPickup.lat,
@@ -507,6 +676,7 @@ function BookingForm({
         actualFare: null,
         distance: estimatedFare.distance,
         duration: estimatedFare.duration,
+        passengerNote: prefNotes || undefined,
         startedAt: new Date().toISOString(),
         createdAt: new Date().toISOString(),
         vehicle: {
@@ -529,10 +699,91 @@ function BookingForm({
         },
       }
       setCurrentRide(newRide)
+      setRideHistory([newRide, ...rideHistory])
       setIsLoading(false)
       setPhase("active")
       toast.success("🚗 Chauffeur trouvé ! Votre course est en cours.")
     }, 3000)
+  }
+
+  const handleThirdPartyBooking = async () => {
+    if (!thirdPartyName.trim()) {
+      toast.error("Veuillez saisir le nom du passager.")
+      return
+    }
+    if (!thirdPartyPhone.trim() || thirdPartyPhone.length < 8) {
+      toast.error("Veuillez saisir un numéro de téléphone valide.")
+      return
+    }
+    if (!estimatedFare || !selectedPickup || !selectedDropoff) {
+      toast.error("Veuillez d'abord estimer le tarif.")
+      return
+    }
+
+    setThirdPartySubmitting(true)
+    try {
+      const prefNotes = buildPreferencesNotes(preferences)
+      const notes = `Réservé pour: ${thirdPartyName.trim()}, Tél: ${thirdPartyPhone.trim()}${prefNotes ? ` | ${prefNotes}` : ""}`
+
+      const res = await fetch("/api/mova/bookings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          passengerId: user?.id || "demo",
+          vehicleType: selectedVehicleType,
+          pickupAddress,
+          pickupLat: selectedPickup.lat,
+          pickupLng: selectedPickup.lng,
+          pickupZone: selectedPickup.zone,
+          dropoffAddress,
+          dropoffLat: selectedDropoff.lat,
+          dropoffLng: selectedDropoff.lng,
+          dropoffZone: selectedDropoff.zone,
+          scheduledFor: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
+          notes,
+        }),
+      })
+      const data = await res.json()
+
+      if (!data.success) {
+        toast.error(data.error || "Erreur lors de la réservation.")
+        setThirdPartySubmitting(false)
+        return
+      }
+
+      // Add to local ride history
+      const historyRide: Ride = {
+        id: data.data.id || `ride-${Date.now()}`,
+        status: "pending",
+        passengerId: user?.id || "demo",
+        pickupAddress,
+        pickupLat: selectedPickup.lat,
+        pickupLng: selectedPickup.lng,
+        pickupZone: selectedPickup.zone,
+        dropoffAddress,
+        dropoffLat: selectedDropoff.lat,
+        dropoffLng: selectedDropoff.lng,
+        dropoffZone: selectedDropoff.zone,
+        estimatedFare: estimatedFare.fare,
+        passengerNote: notes,
+        createdAt: new Date().toISOString(),
+      }
+      setRideHistory([historyRide, ...rideHistory])
+
+      toast.success(`✅ Course réservée pour ${thirdPartyName.trim()} !`, {
+        description: `${pickupAddress} → ${dropoffAddress} — ${formatGNF(estimatedFare.fare)}`,
+        duration: 5000,
+      })
+
+      // Reset third-party form
+      setShowThirdParty(false)
+      setThirdPartyName("")
+      setThirdPartyPhone("")
+    } catch {
+      toast.error("Erreur de connexion. Veuillez réessayer.")
+    } finally {
+      setThirdPartySubmitting(false)
+    }
   }
 
   const handleSwap = () => {
@@ -698,6 +949,32 @@ function BookingForm({
             </div>
           </div>
 
+          {/* Current Preferences Chips */}
+          <div className="space-y-1.5">
+            <Label className="text-xs font-medium flex items-center gap-1.5">
+              <Settings className="size-3 text-muted-foreground" />
+              Vos préférences
+            </Label>
+            <div className="flex flex-wrap gap-1.5">
+              {(Object.keys(preferenceOptions) as PreferencesKey[]).map((key) => {
+                const val = preferences[key]
+                const isDefault = val === defaultPreferences[key]
+                return isDefault ? null : (
+                  <Badge
+                    key={key}
+                    variant="secondary"
+                    className="text-[10px] px-2 py-0.5 bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800"
+                  >
+                    {preferenceOptions[key].label}: {val}
+                  </Badge>
+                )
+              })}
+              {Object.keys(preferences).every((key) => preferences[key as PreferencesKey] === defaultPreferences[key as PreferencesKey]) && (
+                <span className="text-[10px] text-muted-foreground">Préférences par défaut (modifiables dans le profil)</span>
+              )}
+            </div>
+          </div>
+
           {/* Estimate Button */}
           <Button
             className="w-full mova-gradient text-white font-semibold h-11 shadow-lg"
@@ -707,6 +984,70 @@ function BookingForm({
             <Route className="size-4 mr-2" />
             Estimer le tarif
           </Button>
+
+          {/* Third-Party Booking Toggle */}
+          <div className="space-y-3">
+            <button
+              onClick={() => setShowThirdParty(!showThirdParty)}
+              className="flex items-center gap-2 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors w-full"
+            >
+              <UserPlus className="size-3.5" />
+              <span>Réserver pour quelqu'un d'autre</span>
+              <ChevronRight className={`size-3 ml-auto transition-transform ${showThirdParty ? "rotate-90" : ""}`} />
+            </button>
+
+            <AnimatePresence>
+              {showThirdParty && (
+                <motion.div
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: "auto" }}
+                  exit={{ opacity: 0, height: 0 }}
+                  className="overflow-hidden"
+                >
+                  <Card className="border-amber-200 dark:border-amber-800 bg-amber-50/50 dark:bg-amber-950/20">
+                    <CardContent className="p-3.5 space-y-3">
+                      <p className="text-xs font-medium text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
+                        <UserPlus className="size-3.5" />
+                        Informations du passager
+                      </p>
+                      <div className="space-y-2">
+                        <div className="space-y-1">
+                          <Label className="text-[10px] font-medium">Nom complet</Label>
+                          <Input
+                            placeholder="Ex: Aminata Diallo"
+                            value={thirdPartyName}
+                            onChange={(e) => setThirdPartyName(e.target.value)}
+                            className="h-9 text-sm"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <Label className="text-[10px] font-medium">Téléphone</Label>
+                          <Input
+                            placeholder="Ex: +224 6XX XX XX XX"
+                            value={thirdPartyPhone}
+                            onChange={(e) => setThirdPartyPhone(e.target.value)}
+                            className="h-9 text-sm"
+                          />
+                        </div>
+                        <Button
+                          className="w-full h-9 text-sm bg-amber-500 hover:bg-amber-600 text-white"
+                          onClick={handleThirdPartyBooking}
+                          disabled={thirdPartySubmitting || !pickupAddress || !dropoffAddress}
+                        >
+                          {thirdPartySubmitting ? (
+                            <Loader2 className="size-3.5 animate-spin mr-1.5" />
+                          ) : (
+                            <Check className="size-3.5 mr-1.5" />
+                          )}
+                          Réserver pour {thirdPartyName.trim() || "un tiers"}
+                        </Button>
+                      </div>
+                    </CardContent>
+                  </Card>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
         </motion.div>
       )}
 
@@ -895,7 +1236,7 @@ function BookingForm({
 // ─── Active Ride Section ──────────────────────────────────────────────────────
 
 function ActiveRideSection({ onReset }: { onReset: () => void }) {
-  const { currentRide } = useAppStore()
+  const { currentRide, user } = useAppStore()
   const [eta, setEta] = useState(12)
   const [rideStatus, setRideStatus] = useState(0)
   const [showCancelDialog, setShowCancelDialog] = useState(false)
@@ -944,6 +1285,47 @@ function ActiveRideSection({ onReset }: { onReset: () => void }) {
       return () => clearTimeout(timer)
     }
   }, [rideStatus])
+
+  // Loyalty points on ride completion
+  const loyaltyNotified = useRef(false)
+  useEffect(() => {
+    if (rideStatus === 4 && !loyaltyNotified.current && currentRide) {
+      loyaltyNotified.current = true
+      const fare = currentRide.estimatedFare || currentRide.actualFare || 5000
+      const points = Math.max(5, Math.round(fare / 1000))
+      // Fire-and-forget: earn loyalty points via API
+      fetch('/api/mova/loyalty', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId: user?.id || 'demo',
+          action: 'earn',
+          points,
+          description: `Course ${currentRide.pickupAddress} → ${currentRide.dropoffAddress}`,
+          referenceType: 'ride',
+          referenceId: currentRide.id,
+        }),
+      })
+        .then((res) => res.json())
+        .then((json) => {
+          if (json.success && json.data) {
+            toast.success(`${json.data.message}`, {
+              description: json.data.tierUpgraded
+                ? `Nouveau niveau : ${json.data.newTierLabel}`
+                : `Solde : ${json.data.newBalance.toLocaleString('fr-FR')} pts`,
+              duration: 5000,
+            })
+          }
+        })
+        .catch(() => {
+          // Fallback toast
+          toast.success(`+${points} points gagnés !`, {
+            description: 'Programme fidélité MOVA',
+            duration: 4000,
+          })
+        })
+    }
+  }, [rideStatus, currentRide, user])
 
   const handleContactDriver = () => {
     toast.info(`📞 Appel en cours vers ${mockDriver.name}...`)
@@ -1219,6 +1601,7 @@ function ActiveRideSection({ onReset }: { onReset: () => void }) {
 function RideHistorySection() {
   const { rideHistory, setRideHistory } = useAppStore()
   const [filter, setFilter] = useState("all")
+  const [isLoadingHistory, setIsLoadingHistory] = useState(false)
 
   // Initialize history with mock data if empty
   useEffect(() => {
@@ -1229,13 +1612,52 @@ function RideHistorySection() {
 
   const displayHistory = rideHistory.length > 0 ? rideHistory : mockHistory
 
+  const now = new Date()
+  const startOfWeek = new Date(now)
+  startOfWeek.setDate(now.getDate() - now.getDay())
+  startOfWeek.setHours(0, 0, 0, 0)
+  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1)
+
   const filteredRides = displayHistory.filter((ride) => {
-    if (filter === "all") return true
-    if (filter === "completed") return ride.status === "completed"
-    if (filter === "cancelled") return ride.status === "cancelled"
-    if (filter === "in_progress") return ride.status === "in_progress"
-    return true
+    const rideDate = new Date(ride.createdAt)
+    switch (filter) {
+      case "all":
+        return true
+      case "completed":
+        return ride.status === "completed"
+      case "cancelled":
+        return ride.status === "cancelled"
+      case "week":
+        return rideDate >= startOfWeek
+      case "month":
+        return rideDate >= startOfMonth
+      default:
+        return true
+    }
   })
+
+  // Compute counts per filter
+  const filterCounts = {
+    all: displayHistory.length,
+    week: displayHistory.filter((r) => new Date(r.createdAt) >= startOfWeek).length,
+    month: displayHistory.filter((r) => new Date(r.createdAt) >= startOfMonth).length,
+    cancelled: displayHistory.filter((r) => r.status === "cancelled").length,
+  }
+
+  const filterChips = [
+    { id: "all", label: "Toutes" },
+    { id: "week", label: "Cette semaine" },
+    { id: "month", label: "Ce mois" },
+    { id: "cancelled", label: "Annulées" },
+  ] as const
+
+  const handleRefresh = useCallback(() => {
+    setIsLoadingHistory(true)
+    setTimeout(() => {
+      setIsLoadingHistory(false)
+      toast.success("Historique mis à jour")
+    }, 1200)
+  }, [])
 
   return (
     <motion.div
@@ -1249,87 +1671,116 @@ function RideHistorySection() {
         <p className="text-xs text-muted-foreground">Historique de vos trajets</p>
       </div>
 
-      {/* Filter Tabs */}
-      <Tabs value={filter} onValueChange={setFilter}>
-        <TabsList className="w-full grid grid-cols-3">
-          <TabsTrigger value="all">Toutes</TabsTrigger>
-          <TabsTrigger value="completed">Terminées</TabsTrigger>
-          <TabsTrigger value="cancelled">Annulées</TabsTrigger>
-        </TabsList>
-      </Tabs>
+      {/* Filter Chips with Counts */}
+      <div className="flex flex-wrap gap-2">
+        {filterChips.map((chip) => {
+          const count = filterCounts[chip.id] ?? 0
+          const isActive = filter === chip.id
+          return (
+            <button
+              key={chip.id}
+              onClick={() => setFilter(chip.id)}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-all duration-200 ${
+                isActive
+                  ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300 ring-1 ring-emerald-300 dark:ring-emerald-700"
+                  : "bg-muted text-muted-foreground hover:bg-muted/80"
+              }`}
+            >
+              {chip.label}
+              <span className={`text-[10px] min-w-[16px] text-center px-1 py-0 rounded-full ${
+                isActive
+                  ? "bg-emerald-200 dark:bg-emerald-800 text-emerald-800 dark:text-emerald-200"
+                  : "bg-background text-muted-foreground"
+              }`}>
+                {count}
+              </span>
+            </button>
+          )
+        })}
+      </div>
 
       {/* Ride List */}
-      <ScrollArea className="max-h-[calc(100vh-18rem)]">
-        {filteredRides.length === 0 ? (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            className="flex flex-col items-center justify-center py-16 space-y-3"
-          >
-            <div className="size-16 rounded-full bg-muted flex items-center justify-center">
-              <Car className="size-7 text-muted-foreground" />
+      <PullToRefresh isRefreshing={isLoadingHistory} onRefresh={handleRefresh}>
+        <ScrollArea className="max-h-[calc(100vh-18rem)]">
+          {isLoadingHistory ? (
+            <div className="space-y-3 pb-2">
+              <CardSkeleton />
+              <CardSkeleton />
+              <CardSkeleton />
             </div>
-            <p className="font-medium text-muted-foreground">Aucune course</p>
-            <p className="text-xs text-muted-foreground/70">Vos courses apparaîtront ici</p>
-          </motion.div>
-        ) : (
-          <div className="space-y-2.5 pb-2">
-            <AnimatePresence>
-              {filteredRides.map((ride, index) => {
-                const statusConf = getStatusConfig(ride.status)
-                return (
-                  <motion.div
-                    key={ride.id}
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, x: -20 }}
-                    transition={{ delay: index * 0.05 }}
-                  >
-                    <Card className="mova-card-hover overflow-hidden">
-                      <CardContent className="p-3.5 space-y-2.5">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex-1 min-w-0 space-y-1.5">
-                            <div className="flex items-center gap-2">
-                              <span className="text-xs text-muted-foreground">
-                                {formatDate(ride.createdAt)}
-                              </span>
-                              <Badge className={`text-[10px] px-1.5 py-0 border-0 ${statusConf.color}`}>
-                                {statusConf.label}
-                              </Badge>
-                            </div>
-                            <div className="flex items-center gap-1.5 text-sm">
-                              <MapPin className="size-3.5 text-emerald-500 shrink-0" />
-                              <span className="truncate font-medium">{ride.pickupAddress}</span>
-                            </div>
-                            <div className="flex items-center gap-1.5 text-sm ml-3">
-                              <MoveRight className="size-3 text-muted-foreground shrink-0" />
-                              <span className="truncate text-muted-foreground">{ride.dropoffAddress}</span>
-                            </div>
-                          </div>
-                          <div className="text-right shrink-0">
-                            <p className="text-sm font-bold text-foreground">
-                              {ride.actualFare ? formatGNF(ride.actualFare) : formatGNF(ride.estimatedFare)}
-                            </p>
-                            {ride.distance && (
-                              <p className="text-[10px] text-muted-foreground mt-0.5">{ride.distance} km</p>
-                            )}
-                            {ride.passengerRating && (
-                              <div className="flex items-center gap-0.5 justify-end mt-0.5">
-                                <Star className="size-2.5 fill-amber-400 text-amber-400" />
-                                <span className="text-[10px] font-medium">{ride.passengerRating}</span>
+          ) : filteredRides.length === 0 ? (
+            <EmptyState
+              icon={CarFront}
+              title="Aucune course pour le moment"
+              description="Vos courses apparaîtront ici après votre premier trajet"
+              actionLabel="Réservez votre première course !"
+              onAction={() => setFilter("all")}
+              variant="gradient"
+            />
+          ) : (
+            <div className="space-y-2.5 pb-2">
+              <AnimatePresence>
+                {filteredRides.map((ride, index) => {
+                  const statusConf = getStatusConfig(ride.status)
+                  return (
+                    <motion.div
+                      key={ride.id}
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, x: -20 }}
+                      transition={{ delay: index * 0.05 }}
+                    >
+                      <Card className="mova-card-hover overflow-hidden">
+                        <CardContent className="p-3.5 space-y-2.5">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex-1 min-w-0 space-y-1.5">
+                              <div className="flex items-center gap-2">
+                                <span className="text-xs text-muted-foreground">
+                                  {formatDate(ride.createdAt)}
+                                </span>
+                                <Badge className={`text-[10px] px-1.5 py-0 border-0 ${statusConf.color}`}>
+                                  {statusConf.label}
+                                </Badge>
                               </div>
-                            )}
+                              <div className="flex items-center gap-1.5 text-sm">
+                                <MapPin className="size-3.5 text-emerald-500 shrink-0" />
+                                <span className="truncate font-medium">{ride.pickupAddress}</span>
+                              </div>
+                              <div className="flex items-center gap-1.5 text-sm ml-3">
+                                <MoveRight className="size-3 text-muted-foreground shrink-0" />
+                                <span className="truncate text-muted-foreground">{ride.dropoffAddress}</span>
+                              </div>
+                              {ride.passengerNote && (
+                                <p className="text-[10px] text-amber-600 dark:text-amber-400 truncate italic">
+                                  {ride.passengerNote}
+                                </p>
+                              )}
+                            </div>
+                            <div className="text-right shrink-0">
+                              <p className="text-sm font-bold text-foreground">
+                                {ride.actualFare ? formatGNF(ride.actualFare) : formatGNF(ride.estimatedFare)}
+                              </p>
+                              {ride.distance && (
+                                <p className="text-[10px] text-muted-foreground mt-0.5">{ride.distance} km</p>
+                              )}
+                              {ride.passengerRating && (
+                                <div className="flex items-center gap-0.5 justify-end mt-0.5">
+                                  <Star className="size-2.5 fill-amber-400 text-amber-400" />
+                                  <span className="text-[10px] font-medium">{ride.passengerRating}</span>
+                                </div>
+                              )}
+                            </div>
                           </div>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  </motion.div>
-                )
-              })}
-            </AnimatePresence>
-          </div>
-        )}
-      </ScrollArea>
+                        </CardContent>
+                      </Card>
+                    </motion.div>
+                  )
+                })}
+              </AnimatePresence>
+            </div>
+          )}
+        </ScrollArea>
+      </PullToRefresh>
     </motion.div>
   )
 }
@@ -1404,6 +1855,11 @@ function ProfileSection() {
           </CardContent>
         </Card>
       </div>
+
+      <Separator />
+
+      {/* Ride Preferences */}
+      <PreferencesSection />
 
       <Separator />
 
@@ -1705,6 +2161,12 @@ export default function PassengerView() {
     duration: number
   } | null>(null)
   const [isMobile, setIsMobile] = useState(false)
+  const [preferences, setPreferences] = useState<RidePreferences>(defaultPreferences)
+
+  // Load preferences on mount
+  useEffect(() => {
+    setPreferences(loadPreferences())
+  }, [])
 
   // Detect mobile
   useEffect(() => {
@@ -1727,11 +2189,19 @@ export default function PassengerView() {
     }
   }, [activeTab])
 
+  // Listen for preference changes via custom event
+  useEffect(() => {
+    const handler = () => setPreferences(loadPreferences())
+    window.addEventListener("mova:preferences-changed", handler)
+    return () => window.removeEventListener("mova:preferences-changed", handler)
+  }, [])
+
   const bookingFormProps = {
     phase: bookingPhase,
     setPhase: setBookingPhase,
     estimatedFare: fareResult,
     setFareResult,
+    preferences,
   }
 
   // Mobile Layout: Full map + bottom sheet

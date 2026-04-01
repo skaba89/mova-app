@@ -50,6 +50,9 @@ model User {
 
   // B2B / CORPORATE
   businessEmployees BusinessEmployee[] @relation("BusinessEmployees")
+
+  // LOYALTY
+  loyaltyAccount     LoyaltyAccount?
 }
 
 model Vehicle {
@@ -356,6 +359,35 @@ model BusinessCostCenter {
   isActive    Boolean  @default(true)
   createdAt   DateTime @default(now())
   business    BusinessAccount @relation(fields: [businessId], references: [id])
+}
+
+// ============ LOYALTY ============
+
+model LoyaltyAccount {
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  points        Int      @default(0)
+  tier          String   @default("bronze") // bronze, argent, or, platine
+  totalEarned   Int      @default(0)
+  totalSpent    Int      @default(0)
+  ridesCount    Int      @default(0)
+  memberSince   DateTime @default(now())
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions  LoyaltyTransaction[]
+}
+
+model LoyaltyTransaction {
+  id            String   @id @default(cuid())
+  loyaltyAccountId String
+  type          String   // earn, spend, bonus, adjustment
+  points        Int      // positive for earning, negative for spending
+  description   String
+  referenceType String?  // ride, delivery, promotion, referral
+  referenceId   String?
+  createdAt     DateTime @default(now())
+  loyaltyAccount LoyaltyAccount @relation(fields: [loyaltyAccountId], references: [id], onDelete: Cascade)
 }
 
 // ============ INCIDENTS ============

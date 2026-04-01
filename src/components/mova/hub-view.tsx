@@ -7,14 +7,68 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent } from '@/components/ui/card'
+import { Progress } from '@/components/ui/progress'
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area'
+import { useLoyalty } from '@/lib/mova/api-hooks'
 import {
   Car, Bike, Package, Users, MapPinned, Calendar,
   Wallet, Gift, UserPlus, Building2, GraduationCap,
   Headphones, Home, Building, Bell, Shield, MapPin,
   ChevronRight, Clock, ArrowRight, Star, Zap,
-  Truck, Plane, Phone, CreditCard
+  Truck, Plane, Phone, CreditCard, Flame
 } from 'lucide-react'
+import AssistantPanel from '@/components/mova/assistant-panel'
+
+// ─── Loyalty Mini Card (for hub) ──────────────────────────────────────
+
+function LoyaltyCard() {
+  const { user } = useAppStore()
+  const { data, isLoading } = useLoyalty(user?.id || null)
+
+  if (isLoading || !data) return null
+
+  return (
+    <Card className="overflow-hidden border-0 shadow-lg cursor-pointer hover:shadow-xl transition-shadow"
+      onClick={() => toast.info(`${data.points.toLocaleString('fr-FR')} points — Niveau ${data.tierLabel}`)}
+    >
+      <CardContent className="p-0">
+        <div className="flex items-center">
+          {/* Left: gradient section */}
+          <div className="mova-gradient px-4 py-4 flex flex-col items-center justify-center min-w-[90px]">
+            <Flame className="h-5 w-5 text-amber-300 mb-1" />
+            <span className="text-2xl font-black text-white leading-none">{data.points.toLocaleString('fr-FR')}</span>
+            <span className="text-[10px] text-white/70 mt-0.5">points</span>
+          </div>
+          {/* Right: info */}
+          <div className="flex-1 p-3 min-w-0">
+            <div className="flex items-center gap-2 mb-1">
+              <Badge
+                className="text-[10px] font-bold px-2 py-0 border-0"
+                style={{ backgroundColor: `${data.tierColor}20`, color: data.tierColor }}
+              >
+                {data.tierLabel}
+              </Badge>
+              <span className="text-xs text-muted-foreground">Niveau fidélité</span>
+            </div>
+            {data.progressToNext && (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="text-muted-foreground">Prochain : {data.nextTier}</span>
+                  <span className="font-semibold text-emerald-600">{data.progressToNext.percentage}%</span>
+                </div>
+                <Progress value={data.progressToNext.percentage} className="h-1.5" />
+              </div>
+            )}
+            {!data.progressToNext && (
+              <p className="text-xs text-amber-600 dark:text-amber-400 font-medium">Niveau maximum !</p>
+            )}
+          </div>
+          <ChevronRight className="h-4 w-4 text-muted-foreground mr-3 flex-shrink-0" />
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
 
 interface ServiceItem {
   id: string
@@ -226,6 +280,11 @@ export default function HubView() {
           </ScrollArea>
         </motion.section>
 
+        {/* LOYALTY CARD */}
+        <motion.section initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.25 }}>
+          <LoyaltyCard />
+        </motion.section>
+
         {/* RECENT ACTIVITY */}
         <motion.section initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}>
           <div className="flex items-center justify-between mb-3">
@@ -307,6 +366,9 @@ export default function HubView() {
           </div>
         </motion.section>
       </main>
+
+      {/* AI ASSISTANT FLOATING PANEL */}
+      <AssistantPanel />
 
       {/* MOBILE BOTTOM NAV */}
       <nav className="fixed bottom-0 left-0 right-0 sm:hidden mova-glass border-t border-border/50 z-50">

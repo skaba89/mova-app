@@ -2,6 +2,8 @@
 
 import { useEffect, useState, useMemo } from "react"
 import { useAppStore, type Ride, type Zone } from "@/lib/mova/store"
+import { EmptyState } from "@/components/mova/mova-empty-state"
+import { TableSkeleton, StatGridSkeleton } from "@/components/mova/mova-skeletons"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 
@@ -1024,8 +1026,13 @@ export default function AdminView() {
                         <TableBody>
                           {pagedRides.length === 0 ? (
                             <TableRow>
-                              <TableCell colSpan={8} className="text-center py-12 text-muted-foreground text-sm">
-                                Aucune course trouvée
+                              <TableCell colSpan={8} className="p-0">
+                                <EmptyState
+                                  icon={Filter}
+                                  title="Aucune donnée disponible"
+                                  description="Les données apparaîtront ici"
+                                  variant="subtle"
+                                />
                               </TableCell>
                             </TableRow>
                           ) : (
@@ -1185,11 +1192,18 @@ export default function AdminView() {
                 {/* Driver cards */}
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
                   {filteredDrivers.length === 0 ? (
-                    <Card className="col-span-full">
-                      <CardContent className="py-12 text-center text-muted-foreground text-sm">
-                        Aucun chauffeur trouvé
-                      </CardContent>
-                    </Card>
+                    <div className="col-span-full">
+                      <Card className="border-0 shadow-sm">
+                        <CardContent className="p-0">
+                          <EmptyState
+                            icon={UserCheck}
+                            title="Aucun chauffeur trouvé"
+                            description="Les données des chauffeurs apparaîtront ici"
+                            variant="subtle"
+                          />
+                        </CardContent>
+                      </Card>
+                    </div>
                   ) : (
                     filteredDrivers.map((driver) => (
                       <Card key={driver.id} className="mova-card-hover">
@@ -1329,11 +1343,18 @@ export default function AdminView() {
                 {/* Passenger cards */}
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
                   {filteredPassengers.length === 0 ? (
-                    <Card className="col-span-full">
-                      <CardContent className="py-12 text-center text-muted-foreground text-sm">
-                        Aucun passager trouvé
-                      </CardContent>
-                    </Card>
+                    <div className="col-span-full">
+                      <Card className="border-0 shadow-sm">
+                        <CardContent className="p-0">
+                          <EmptyState
+                            icon={Users}
+                            title="Aucun passager trouvé"
+                            description="Les données des passagers apparaîtront ici"
+                            variant="subtle"
+                          />
+                        </CardContent>
+                      </Card>
+                    </div>
                   ) : (
                     filteredPassengers.map((passenger) => (
                       <Card key={passenger.id} className={cn("mova-card-hover", passenger.isBlocked && "opacity-60")}>

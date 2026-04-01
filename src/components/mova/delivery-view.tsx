@@ -3,6 +3,9 @@
 import { useState, useCallback, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useAppStore } from '@/lib/mova/store'
+import { EmptyState } from '@/components/mova/mova-empty-state'
+import { CardSkeleton } from '@/components/mova/mova-skeletons'
+import { PullToRefresh } from '@/components/mova/pull-to-refresh'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -24,7 +27,7 @@ import {
   Building, Users, Edit, Trash2, ChevronRight, ChevronLeft, Star,
   Store, UtensilsCrossed, Pill, ShoppingBasket, Croissant, Circle,
   CircleDot, CircleCheck, Wallet, Banknote, Smartphone, Navigation,
-  MessageSquare, ShieldAlert, X, Eye
+  MessageSquare, ShieldAlert, X, Eye, PackageSearch
 } from 'lucide-react'
 
 // ── Constants ──────────────────────────────────────────────
@@ -1086,10 +1089,14 @@ export default function DeliveryView() {
                               </motion.div>
                             ))}
                             {filteredByStatus(status).length === 0 && (
-                              <div className="text-center py-12">
-                                <Package className="w-12 h-12 text-muted-foreground/30 mx-auto mb-3" />
-                                <p className="text-sm text-muted-foreground">Aucune livraison trouvée</p>
-                              </div>
+                              <EmptyState
+                                icon={PackageSearch}
+                                title="Aucune livraison"
+                                description="Créez une première livraison pour commencer"
+                                actionLabel="Créer une livraison"
+                                onAction={() => { resetForm(); setActiveTab("new") }}
+                                variant="subtle"
+                              />
                             )}
                           </div>
                         </ScrollArea>

@@ -31,7 +31,21 @@ import {
   Zap,
   Clock,
   ArrowLeft,
+  Eye,
+  EyeOff,
+  KeyRound,
+  CheckCircle2,
+  Lock,
 } from 'lucide-react'
+
+// ─── Step Constants ──────────────────────────────────────────────────────────
+const STEP_PHONE = 0
+const STEP_OTP = 1
+const STEP_PROFILE = 2
+const STEP_FORGOT_PASSWORD = 3
+const STEP_FORGOT_OTP = 4
+const STEP_FORGOT_NEW_PASSWORD = 5
+const STEP_FORGOT_SUCCESS = 6
 
 // ─── Animation Variants ──────────────────────────────────────────────────────
 const slideVariants = {
@@ -63,6 +77,138 @@ const COMMUNES = [
   { value: 'ratoma', label: 'Ratoma' },
   { value: 'matoto', label: 'Matoto' },
 ]
+
+// ─── Password Strength Utility ───────────────────────────────────────────────
+interface PasswordStrength {
+  score: number
+  label: string
+  color: string
+  bgColor: string
+  requirements: {
+    length: boolean
+    uppercase: boolean
+    lowercase: boolean
+    number: boolean
+    special: boolean
+  }
+}
+
+function checkPasswordStrength(password: string): PasswordStrength {
+  const requirements = {
+    length: password.length >= 8,
+    uppercase: /[A-Z]/.test(password),
+    lowercase: /[a-z]/.test(password),
+    number: /[0-9]/.test(password),
+    special: /[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?`~]/.test(password),
+  }
+
+  const metCount = Object.values(requirements).filter(Boolean).length
+
+  if (metCount <= 1 || password.length === 0) {
+    return { score: 0, label: 'Faible', color: 'text-red-500', bgColor: 'bg-red-500', requirements }
+  }
+  if (metCount === 2) {
+    return { score: 1, label: 'Moyen', color: 'text-orange-500', bgColor: 'bg-orange-500', requirements }
+  }
+  if (metCount === 3) {
+    return { score: 2, label: 'Fort', color: 'text-green-500', bgColor: 'bg-green-500', requirements }
+  }
+  return { score: 3, label: 'Très fort', color: 'text-emerald-500', bgColor: 'bg-emerald-500', requirements }
+}
+
+// ─── Password Requirement Item ────────────────────────────────────────────────
+function RequirementItem({ met, label }: { met: boolean; label: string }) {
+  return (
+    <div className="flex items-center gap-1.5 text-xs">
+      <CheckCircle2
+        className={`w-3 h-3 shrink-0 transition-colors duration-200 ${
+          met ? 'text-emerald-500' : 'text-muted-foreground/40'
+        }`}
+      />
+      <span className={met ? 'text-muted-foreground' : 'text-muted-foreground/60'}>
+        {label}
+      </span>
+    </div>
+  )
+}
+
+// ─── Password Input Component (with show/hide toggle) ────────────────────────
+function PasswordInput({
+  id,
+  label,
+  value,
+  onChange,
+  placeholder,
+  showStrength = false,
+}: {
+  id: string
+  label: string
+  value: string
+  onChange: (value: string) => void
+  placeholder?: string
+  showStrength?: boolean
+}) {
+  const [visible, setVisible] = useState(false)
+  const strength = showStrength ? checkPasswordStrength(value) : null
+
+  return (
+    <div className="space-y-2">
+      <Label htmlFor={id} className="text-sm font-medium">
+        {label}
+      </Label>
+      <div className="relative">
+        <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+        <Input
+          id={id}
+          type={visible ? 'text' : 'password'}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder}
+          className="pl-10 pr-10 h-11"
+        />
+        <button
+          type="button"
+          onClick={() => setVisible(!visible)}
+          className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+          tabIndex={-1}
+          aria-label={visible ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+        >
+          {visible ? (
+            <EyeOff className="w-4 h-4" />
+          ) : (
+            <Eye className="w-4 h-4" />
+          )}
+        </button>
+      </div>
+      {showStrength && strength && (
+        <div className="space-y-2 mt-2">
+          {/* Strength bar */}
+          <div className="flex gap-1">
+            {[0, 1, 2, 3].map((i) => (
+              <div
+                key={i}
+                className={`h-1.5 flex-1 rounded-full transition-all duration-300 ${
+                  i <= strength.score ? strength.bgColor : 'bg-muted'
+                }`}
+              />
+            ))}
+            <span className={`text-xs font-medium ml-2 ${strength.color}`}>
+              {strength.label}
+            </span>
+          </div>
+          {/* Requirements list */}
+          <div className="grid grid-cols-2 gap-x-3 gap-y-0.5">
+            <RequirementItem met={strength.requirements.length} label="Min. 8 caractères" />
+            <RequirementItem met={strength.requirements.uppercase} label="Majuscule" />
+            <RequirementItem met={strength.requirements.lowercase} label="Minuscule" />
+            <RequirementItem met={strength.requirements.number} label="Chiffre" />
+            <RequirementItem met={strength.requirements.special} label="Caractère spécial" />
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
 
 // ─── MOVA Logo SVG ───────────────────────────────────────────────────────────
 function MovaLogo({ size = 80 }: { size?: number }) {
@@ -113,11 +259,28 @@ function MovaLogo({ size = 80 }: { size?: number }) {
 // ─── Step 1: Phone Number ────────────────────────────────────────────────────
 function StepPhone({
   onNext,
+  onForgotPassword,
 }: {
-  onNext: (phone: string) => void
+  onNext: (phone: string, remember: boolean) => void
+  onForgotPassword: () => void
 }) {
-  const [phone, setPhone] = useState('')
+  const [phone, setPhone] = useState(() => {
+    if (typeof window === 'undefined') return ''
+    try {
+      return localStorage.getItem('mova-remember-phone') || ''
+    } catch {
+      return ''
+    }
+  })
   const [accepted, setAccepted] = useState(false)
+  const [rememberMe, setRememberMe] = useState(() => {
+    if (typeof window === 'undefined') return false
+    try {
+      return !!localStorage.getItem('mova-remember-phone')
+    } catch {
+      return false
+    }
+  })
   const loginAs = useAppStore((s) => s.loginAs)
   const setView = useAppStore((s) => s.setView)
 
@@ -125,8 +288,18 @@ function StepPhone({
 
   const handleContinue = useCallback(() => {
     if (!isValid) return
-    onNext(`+224${phone}`)
-  }, [isValid, phone, onNext])
+    // Save or clear phone from localStorage based on remember me
+    try {
+      if (rememberMe) {
+        localStorage.setItem('mova-remember-phone', phone)
+      } else {
+        localStorage.removeItem('mova-remember-phone')
+      }
+    } catch {
+      // localStorage not available
+    }
+    onNext(`+224${phone}`, rememberMe)
+  }, [isValid, phone, rememberMe, onNext])
 
   const handleDemoLogin = useCallback(
     (role: 'passenger' | 'driver' | 'admin') => {
@@ -191,6 +364,31 @@ function StepPhone({
               <p className="text-xs text-muted-foreground">
                 Entrez votre numéro guinéen (9 chiffres)
               </p>
+            </div>
+
+            {/* Remember me + Forgot password row */}
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id="remember"
+                  checked={rememberMe}
+                  onCheckedChange={(checked) => setRememberMe(checked === true)}
+                  className="data-[state=checked]:bg-emerald-600 data-[state=checked]:border-emerald-600"
+                />
+                <Label
+                  htmlFor="remember"
+                  className="text-xs text-muted-foreground cursor-pointer select-none"
+                >
+                  Se souvenir de moi
+                </Label>
+              </div>
+              <Button
+                variant="link"
+                onClick={onForgotPassword}
+                className="text-xs text-emerald-600 hover:text-emerald-700 font-medium p-0 h-auto"
+              >
+                Mot de passe oublié ?
+              </Button>
             </div>
 
             {/* Terms checkbox */}
@@ -302,10 +500,14 @@ function StepOTP({
   phone,
   onVerified,
   onBack,
+  title,
+  subtitle,
 }: {
   phone: string
   onVerified: () => void
   onBack: () => void
+  title?: string
+  subtitle?: string
 }) {
   const [otp, setOtp] = useState('')
   const [countdown, setCountdown] = useState(58)
@@ -321,7 +523,7 @@ function StepOTP({
     return () => clearInterval(timer)
   }, [countdown])
 
-  // Auto-verify when 6 digits entered (called from InputOTP onChange)
+  // Auto-verify when 6 digits entered
   const handleOtpChange = useCallback((value: string) => {
     setOtp(value)
     if (value.length === 6) {
@@ -411,11 +613,15 @@ function StepOTP({
       {/* Text */}
       <motion.div className="text-center mb-8" variants={fadeUp} transition={{ delay: 0.2 }}>
         <h2 className="text-xl font-bold text-foreground">
-          Vérification OTP
+          {title || 'Vérification OTP'}
         </h2>
         <p className="text-sm text-muted-foreground mt-2">
-          Entrez le code envoyé au{' '}
-          <span className="font-semibold text-foreground">{phone}</span>
+          {subtitle || (
+            <>
+              Entrez le code envoyé au{' '}
+              <span className="font-semibold text-foreground">{phone}</span>
+            </>
+          )}
         </p>
       </motion.div>
 
@@ -509,11 +715,16 @@ function StepProfile({
 }) {
   const [name, setName] = useState('Abdoulaye Camara')
   const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
   const [zone, setZone] = useState('kaloum')
   const [role, setRole] = useState<'passenger' | 'driver'>('passenger')
 
   const loginAs = useAppStore((s) => s.loginAs)
   const setView = useAppStore((s) => s.setView)
+
+  const strength = checkPasswordStrength(password)
+  const isPasswordValid = strength.requirements.length
+  const canSubmit = name.trim() && isPasswordValid
 
   const handleStart = useCallback(() => {
     loginAs(role)
@@ -610,6 +821,16 @@ function StepProfile({
               </div>
             </div>
 
+            {/* Password */}
+            <PasswordInput
+              id="signup-password"
+              label="Mot de passe"
+              value={password}
+              onChange={setPassword}
+              placeholder="Créez un mot de passe"
+              showStrength
+            />
+
             {/* Zone */}
             <div className="space-y-2">
               <Label className="text-sm font-medium">
@@ -670,7 +891,7 @@ function StepProfile({
             {/* Start button */}
             <Button
               onClick={handleStart}
-              disabled={!name.trim()}
+              disabled={!canSubmit}
               className="w-full h-12 text-base font-semibold mova-gradient text-white shadow-lg shadow-emerald-500/25 hover:shadow-emerald-500/40 transition-all duration-300 disabled:opacity-50 disabled:shadow-none"
             >
               Commencer
@@ -694,11 +915,340 @@ function StepProfile({
   )
 }
 
+// ─── Step: Forgot Password (Phone Entry) ─────────────────────────────────────
+function StepForgotPassword({
+  onNext,
+  onBack,
+}: {
+  onNext: (phone: string) => void
+  onBack: () => void
+}) {
+  const [phone, setPhone] = useState('')
+
+  const isValid = phone.length === 9
+
+  const handleContinue = useCallback(() => {
+    if (!isValid) return
+    onNext(`+224${phone}`)
+    toast.info('Code de vérification envoyé !')
+  }, [isValid, phone, onNext])
+
+  return (
+    <motion.div
+      className="w-full max-w-md mx-auto px-4"
+      variants={fadeUp}
+      initial="initial"
+      animate="animate"
+      exit="exit"
+      transition={{ duration: 0.4 }}
+    >
+      {/* Back button */}
+      <motion.div
+        className="mb-6"
+        initial={{ opacity: 0, x: -20 }}
+        animate={{ opacity: 1, x: 0 }}
+        transition={{ delay: 0.1 }}
+      >
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={onBack}
+          className="text-muted-foreground hover:text-foreground -ml-2"
+        >
+          <ArrowLeft className="w-4 h-4 mr-1" />
+          Retour à la connexion
+        </Button>
+      </motion.div>
+
+      {/* Key icon */}
+      <motion.div
+        className="flex justify-center mb-6"
+        initial={{ scale: 0.5, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        transition={{ delay: 0.15, type: 'spring', stiffness: 200 }}
+      >
+        <div className="w-20 h-20 rounded-full bg-amber-100 dark:bg-amber-950 flex items-center justify-center">
+          <motion.div
+            animate={{ rotate: [0, -10, 10, -10, 0] }}
+            transition={{ duration: 2, repeat: Infinity, ease: 'easeInOut' }}
+          >
+            <KeyRound className="w-10 h-10 text-amber-600" />
+          </motion.div>
+        </div>
+      </motion.div>
+
+      {/* Title */}
+      <motion.div className="text-center mb-8" variants={fadeUp} transition={{ delay: 0.2 }}>
+        <h2 className="text-xl font-bold text-foreground">
+          Mot de passe oublié ?
+        </h2>
+        <p className="text-sm text-muted-foreground mt-2">
+          Entrez votre numéro de téléphone pour recevoir un code de vérification
+        </p>
+      </motion.div>
+
+      {/* Phone Input Card */}
+      <motion.div variants={fadeUp} transition={{ delay: 0.3 }}>
+        <Card className="border-0 shadow-md bg-card/80 backdrop-blur-sm">
+          <CardContent className="p-6 space-y-5">
+            {/* Phone field */}
+            <div className="space-y-2">
+              <Label htmlFor="forgot-phone" className="text-sm font-medium">
+                Numéro de téléphone
+              </Label>
+              <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5 px-3 h-11 rounded-lg bg-muted border border-input text-sm font-medium text-muted-foreground shrink-0">
+                  <span className="text-base">🇬🇳</span>
+                  <span>+224</span>
+                </div>
+                <Input
+                  id="forgot-phone"
+                  type="tel"
+                  placeholder="661 000 010"
+                  maxLength={9}
+                  value={phone}
+                  onChange={(e) => {
+                    const digits = e.target.value.replace(/\D/g, '')
+                    setPhone(digits.slice(0, 9))
+                  }}
+                  className="flex-1 h-11 text-base tracking-wider"
+                />
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Entrez votre numéro guinéen (9 chiffres)
+              </p>
+            </div>
+
+            {/* Continue button */}
+            <Button
+              onClick={handleContinue}
+              disabled={!isValid}
+              className="w-full h-12 text-base font-semibold mova-gradient text-white shadow-lg shadow-emerald-500/25 hover:shadow-emerald-500/40 transition-all duration-300 disabled:opacity-50 disabled:shadow-none"
+            >
+              Envoyer le code
+              <ChevronRight className="ml-2 w-5 h-5" />
+            </Button>
+          </CardContent>
+        </Card>
+      </motion.div>
+
+      {/* Security note */}
+      <motion.p
+        className="text-center text-xs text-muted-foreground mt-6 flex items-center justify-center gap-1"
+        variants={fadeUp}
+        transition={{ delay: 0.4 }}
+      >
+        <Shield className="w-3 h-3" />
+        Code de vérification envoyé par SMS
+      </motion.p>
+    </motion.div>
+  )
+}
+
+// ─── Step: Forgot Password — New Password ─────────────────────────────────────
+function StepForgotNewPassword({
+  onBack,
+  onSuccess,
+}: {
+  onBack: () => void
+  onSuccess: () => void
+}) {
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+
+  const strength = checkPasswordStrength(newPassword)
+  const isPasswordValid = strength.requirements.length
+  const passwordsMatch = newPassword.length > 0 && newPassword === confirmPassword
+  const canSubmit = isPasswordValid && passwordsMatch
+
+  const handleSubmit = useCallback(() => {
+    if (!canSubmit) return
+    toast.success('Mot de passe mis à jour avec succès !')
+    onSuccess()
+  }, [canSubmit, onSuccess])
+
+  return (
+    <motion.div
+      className="w-full max-w-md mx-auto px-4"
+      variants={fadeUp}
+      initial="initial"
+      animate="animate"
+      exit="exit"
+      transition={{ duration: 0.4 }}
+    >
+      {/* Back button */}
+      <motion.div
+        className="mb-6"
+        initial={{ opacity: 0, x: -20 }}
+        animate={{ opacity: 1, x: 0 }}
+        transition={{ delay: 0.1 }}
+      >
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={onBack}
+          className="text-muted-foreground hover:text-foreground -ml-2"
+        >
+          <ArrowLeft className="w-4 h-4 mr-1" />
+          Retour
+        </Button>
+      </motion.div>
+
+      {/* Lock icon */}
+      <motion.div
+        className="flex justify-center mb-6"
+        initial={{ scale: 0.5, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        transition={{ delay: 0.15, type: 'spring', stiffness: 200 }}
+      >
+        <div className="w-20 h-20 rounded-full bg-emerald-100 dark:bg-emerald-950 flex items-center justify-center">
+          <motion.div
+            animate={{ y: [0, -4, 0] }}
+            transition={{ duration: 1.5, repeat: Infinity, ease: 'easeInOut' }}
+          >
+            <Lock className="w-10 h-10 text-emerald-600" />
+          </motion.div>
+        </div>
+      </motion.div>
+
+      {/* Title */}
+      <motion.div className="text-center mb-8" variants={fadeUp} transition={{ delay: 0.2 }}>
+        <h2 className="text-xl font-bold text-foreground">
+          Nouveau mot de passe
+        </h2>
+        <p className="text-sm text-muted-foreground mt-2">
+          Créez un mot de passe sécurisé pour votre compte
+        </p>
+      </motion.div>
+
+      {/* Password Form Card */}
+      <motion.div variants={fadeUp} transition={{ delay: 0.3 }}>
+        <Card className="border-0 shadow-md bg-card/80 backdrop-blur-sm">
+          <CardContent className="p-6 space-y-5">
+            {/* New password */}
+            <PasswordInput
+              id="new-password"
+              label="Nouveau mot de passe"
+              value={newPassword}
+              onChange={setNewPassword}
+              placeholder="Entrez un nouveau mot de passe"
+              showStrength
+            />
+
+            {/* Confirm password */}
+            <div className="space-y-2">
+              <Label htmlFor="confirm-password" className="text-sm font-medium">
+                Confirmer le mot de passe
+              </Label>
+              <div className="relative">
+                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                <Input
+                  id="confirm-password"
+                  type="password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Confirmez votre mot de passe"
+                  className="pl-10 h-11"
+                />
+              </div>
+              {confirmPassword.length > 0 && (
+                <p className={`text-xs flex items-center gap-1 ${passwordsMatch ? 'text-emerald-500' : 'text-red-500'}`}>
+                  <CheckCircle2 className="w-3 h-3" />
+                  {passwordsMatch ? 'Les mots de passe correspondent' : 'Les mots de passe ne correspondent pas'}
+                </p>
+              )}
+            </div>
+
+            {/* Submit button */}
+            <Button
+              onClick={handleSubmit}
+              disabled={!canSubmit}
+              className="w-full h-12 text-base font-semibold mova-gradient text-white shadow-lg shadow-emerald-500/25 hover:shadow-emerald-500/40 transition-all duration-300 disabled:opacity-50 disabled:shadow-none"
+            >
+              Réinitialiser le mot de passe
+              <Shield className="ml-2 w-5 h-5" />
+            </Button>
+          </CardContent>
+        </Card>
+      </motion.div>
+    </motion.div>
+  )
+}
+
+// ─── Step: Forgot Password — Success ──────────────────────────────────────────
+function StepForgotSuccess({
+  onGoToLogin,
+}: {
+  onGoToLogin: () => void
+}) {
+  return (
+    <motion.div
+      className="w-full max-w-md mx-auto px-4"
+      variants={fadeUp}
+      initial="initial"
+      animate="animate"
+      exit="exit"
+      transition={{ duration: 0.4 }}
+    >
+      {/* Success icon */}
+      <motion.div
+        className="flex justify-center mb-8"
+        initial={{ scale: 0, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        transition={{ delay: 0.2, type: 'spring', stiffness: 200, damping: 12 }}
+      >
+        <div className="relative">
+          <motion.div
+            animate={{ scale: [1, 1.1, 1] }}
+            transition={{ duration: 2, repeat: Infinity, ease: 'easeInOut' }}
+            className="w-24 h-24 rounded-full bg-emerald-100 dark:bg-emerald-950 flex items-center justify-center"
+          >
+            <CheckCircle2 className="w-14 h-14 text-emerald-500" />
+          </motion.div>
+          {/* Sparkle effects */}
+          <motion.div
+            animate={{ scale: [0, 1.2, 0], opacity: [0, 0.8, 0] }}
+            transition={{ duration: 1.5, repeat: Infinity, delay: 0.3 }}
+            className="absolute -top-2 -right-2 w-4 h-4 rounded-full bg-amber-400"
+          />
+          <motion.div
+            animate={{ scale: [0, 1, 0], opacity: [0, 0.6, 0] }}
+            transition={{ duration: 1.5, repeat: Infinity, delay: 0.8 }}
+            className="absolute -bottom-1 -left-3 w-3 h-3 rounded-full bg-emerald-400"
+          />
+        </div>
+      </motion.div>
+
+      {/* Text */}
+      <motion.div className="text-center mb-8" variants={fadeUp} transition={{ delay: 0.3 }}>
+        <h2 className="text-2xl font-bold text-foreground">
+          Mot de passe réinitialisé !
+        </h2>
+        <p className="text-sm text-muted-foreground mt-3 max-w-xs mx-auto leading-relaxed">
+          Votre mot de passe a été mis à jour avec succès. Vous pouvez maintenant vous connecter avec votre nouveau mot de passe.
+        </p>
+      </motion.div>
+
+      {/* Go to login button */}
+      <motion.div variants={fadeUp} transition={{ delay: 0.4 }}>
+        <Button
+          onClick={onGoToLogin}
+          className="w-full h-12 text-base font-semibold mova-gradient text-white shadow-lg shadow-emerald-500/25 hover:shadow-emerald-500/40 transition-all duration-300"
+        >
+          Se connecter
+          <ChevronRight className="ml-2 w-5 h-5" />
+        </Button>
+      </motion.div>
+    </motion.div>
+  )
+}
+
 // ─── Main Auth View ──────────────────────────────────────────────────────────
 export default function AuthView() {
-  const [step, setStep] = useState(0) // 0: phone, 1: otp, 2: profile
+  const [step, setStep] = useState(STEP_PHONE)
   const [direction, setDirection] = useState(1)
   const [phone, setPhone] = useState('')
+  const [forgotPhone, setForgotPhone] = useState('')
 
   const goForward = useCallback(() => setDirection(1), [])
   const goBackward = useCallback(() => setDirection(-1), [])
@@ -710,6 +1260,20 @@ export default function AuthView() {
     },
     [step]
   )
+
+  // Determine if we're in the forgot password flow (hide step dots)
+  const isForgotFlow = step >= STEP_FORGOT_PASSWORD && step <= STEP_FORGOT_SUCCESS
+
+  // Forgot password sub-step dots (3 steps: phone → otp → new password)
+  const forgotSubStep = isForgotFlow
+    ? step === STEP_FORGOT_PASSWORD
+      ? 0
+      : step === STEP_FORGOT_OTP
+        ? 1
+        : step === STEP_FORGOT_NEW_PASSWORD
+          ? 2
+          : 3
+    : -1
 
   return (
     <div className="min-h-screen relative overflow-hidden">
@@ -738,17 +1302,33 @@ export default function AuthView() {
       {/* Step indicator dots */}
       <div className="relative z-10">
         <div className="flex justify-center gap-2 pt-6 pb-2">
-          {[0, 1, 2].map((i) => (
-            <motion.div
-              key={i}
-              animate={{
-                width: i === step ? 32 : 8,
-                backgroundColor: i <= step ? '#10b981' : '#d1d5db',
-              }}
-              transition={{ duration: 0.3, ease: 'easeInOut' }}
-              className="h-2 rounded-full"
-            />
-          ))}
+          {!isForgotFlow ? (
+            /* Main auth flow dots (3 steps) */
+            [0, 1, 2].map((i) => (
+              <motion.div
+                key={i}
+                animate={{
+                  width: i === step ? 32 : 8,
+                  backgroundColor: i <= step ? '#10b981' : '#d1d5db',
+                }}
+                transition={{ duration: 0.3, ease: 'easeInOut' }}
+                className="h-2 rounded-full"
+              />
+            ))
+          ) : (
+            /* Forgot password flow dots (3 steps) */
+            [0, 1, 2].map((i) => (
+              <motion.div
+                key={`forgot-${i}`}
+                animate={{
+                  width: i === forgotSubStep ? 32 : 8,
+                  backgroundColor: i <= forgotSubStep ? '#f59e0b' : '#d1d5db',
+                }}
+                transition={{ duration: 0.3, ease: 'easeInOut' }}
+                className="h-2 rounded-full"
+              />
+            ))
+          )}
         </div>
       </div>
 
@@ -756,7 +1336,8 @@ export default function AuthView() {
       <div className="relative z-10 flex items-start justify-center min-h-[calc(100vh-60px)]">
         <div className="w-full py-4 flex items-center justify-center" style={{ minHeight: 'calc(100vh - 60px)' }}>
           <AnimatePresence mode="wait" custom={direction}>
-            {step === 0 && (
+            {/* Step 0: Phone (Login) */}
+            {step === STEP_PHONE && (
               <motion.div
                 key="step-phone"
                 custom={direction}
@@ -768,16 +1349,21 @@ export default function AuthView() {
                 className="w-full"
               >
                 <StepPhone
-                  onNext={(p) => {
+                  onNext={(p, _remember) => {
                     setPhone(p)
                     goForward()
-                    setStep(1)
+                    setStep(STEP_OTP)
+                  }}
+                  onForgotPassword={() => {
+                    goForward()
+                    setStep(STEP_FORGOT_PASSWORD)
                   }}
                 />
               </motion.div>
             )}
 
-            {step === 1 && (
+            {/* Step 1: OTP (Login) */}
+            {step === STEP_OTP && (
               <motion.div
                 key="step-otp"
                 custom={direction}
@@ -792,17 +1378,18 @@ export default function AuthView() {
                   phone={phone}
                   onVerified={() => {
                     goForward()
-                    setStep(2)
+                    setStep(STEP_PROFILE)
                   }}
                   onBack={() => {
                     goBackward()
-                    setStep(0)
+                    setStep(STEP_PHONE)
                   }}
                 />
               </motion.div>
             )}
 
-            {step === 2 && (
+            {/* Step 2: Profile Setup */}
+            {step === STEP_PROFILE && (
               <motion.div
                 key="step-profile"
                 custom={direction}
@@ -816,7 +1403,107 @@ export default function AuthView() {
                 <StepProfile
                   onBack={() => {
                     goBackward()
-                    setStep(1)
+                    setStep(STEP_OTP)
+                  }}
+                />
+              </motion.div>
+            )}
+
+            {/* Step 3: Forgot Password — Phone Entry */}
+            {step === STEP_FORGOT_PASSWORD && (
+              <motion.div
+                key="step-forgot-phone"
+                custom={direction}
+                variants={slideVariants}
+                initial="enter"
+                animate="center"
+                exit="exit"
+                transition={{ duration: 0.35, ease: 'easeInOut' }}
+                className="w-full"
+              >
+                <StepForgotPassword
+                  onNext={(p) => {
+                    setForgotPhone(p)
+                    goForward()
+                    setStep(STEP_FORGOT_OTP)
+                  }}
+                  onBack={() => {
+                    goBackward()
+                    setStep(STEP_PHONE)
+                  }}
+                />
+              </motion.div>
+            )}
+
+            {/* Step 4: Forgot Password — OTP Verification */}
+            {step === STEP_FORGOT_OTP && (
+              <motion.div
+                key="step-forgot-otp"
+                custom={direction}
+                variants={slideVariants}
+                initial="enter"
+                animate="center"
+                exit="exit"
+                transition={{ duration: 0.35, ease: 'easeInOut' }}
+                className="w-full"
+              >
+                <StepOTP
+                  phone={forgotPhone}
+                  onVerified={() => {
+                    goForward()
+                    setStep(STEP_FORGOT_NEW_PASSWORD)
+                  }}
+                  onBack={() => {
+                    goBackward()
+                    setStep(STEP_FORGOT_PASSWORD)
+                  }}
+                  title="Vérification de code"
+                  subtitle="Code de vérification envoyé pour réinitialiser votre mot de passe"
+                />
+              </motion.div>
+            )}
+
+            {/* Step 5: Forgot Password — New Password */}
+            {step === STEP_FORGOT_NEW_PASSWORD && (
+              <motion.div
+                key="step-forgot-new-password"
+                custom={direction}
+                variants={slideVariants}
+                initial="enter"
+                animate="center"
+                exit="exit"
+                transition={{ duration: 0.35, ease: 'easeInOut' }}
+                className="w-full"
+              >
+                <StepForgotNewPassword
+                  onBack={() => {
+                    goBackward()
+                    setStep(STEP_FORGOT_OTP)
+                  }}
+                  onSuccess={() => {
+                    goForward()
+                    setStep(STEP_FORGOT_SUCCESS)
+                  }}
+                />
+              </motion.div>
+            )}
+
+            {/* Step 6: Forgot Password — Success */}
+            {step === STEP_FORGOT_SUCCESS && (
+              <motion.div
+                key="step-forgot-success"
+                custom={direction}
+                variants={slideVariants}
+                initial="enter"
+                animate="center"
+                exit="exit"
+                transition={{ duration: 0.35, ease: 'easeInOut' }}
+                className="w-full"
+              >
+                <StepForgotSuccess
+                  onGoToLogin={() => {
+                    goBackward()
+                    setStep(STEP_PHONE)
                   }}
                 />
               </motion.div>
