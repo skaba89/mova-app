@@ -64,7 +64,7 @@ jobs:
 
       # Step 1: Set up Docker Buildx for improved build capabilities
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       # Step 2: Build the Docker image (no push, just validation)
       # Uses multi-stage Dockerfile: oven/bun:1 builder → node:20-slim production
