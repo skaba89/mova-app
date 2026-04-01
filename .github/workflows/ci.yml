@@ -26,7 +26,7 @@ jobs:
     steps:
       # Step 1: Check out repository code
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       # Step 2: Install Bun runtime (latest v1.x stable)
       - name: Setup Bun
@@ -60,7 +60,7 @@ jobs:
     needs: lint
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       # Step 1: Set up Docker Buildx for improved build capabilities
       - name: Set up Docker Buildx
@@ -97,7 +97,7 @@ jobs:
     needs: docker-build
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       # Step 1: Start the full stack with docker-compose
       # The entrypoint.sh runs prisma db push before starting the server,
