@@ -1,9 +1,8 @@
 'use client'
 
-import { useEffect, useState, useRef, lazy, Suspense } from 'react'
+import { useEffect, useState, useRef, useCallback, lazy, Suspense } from 'react'
 import { useAppStore, type View } from '@/lib/mova/store'
 import { Skeleton } from '@/components/ui/skeleton'
-import { motion, AnimatePresence } from 'framer-motion'
 
 // Lazy load all views for performance
 const LandingView = lazy(() => import('@/components/mova/landing-view'))
@@ -16,40 +15,80 @@ const WalletView = lazy(() => import('@/components/mova/wallet-view'))
 const CorporateView = lazy(() => import('@/components/mova/corporate-view'))
 const DeliveryView = lazy(() => import('@/components/mova/delivery-view'))
 
+/* ─── CSS keyframe animations (replaces framer-motion) ─── */
+function MovaAnimations() {
+  return (
+    <style>{`
+      /* Loading screen: outer container fade + scale in */
+      @keyframes mova-loading-enter {
+        from { opacity: 0; transform: scale(0.8); }
+        to   { opacity: 1; transform: scale(1); }
+      }
+      .mova-loading-enter {
+        animation: mova-loading-enter 0.5s ease-out both;
+      }
+
+      /* Logo spinner */
+      @keyframes mova-spin {
+        from { transform: rotate(0deg); }
+        to   { transform: rotate(360deg); }
+      }
+      .mova-spin {
+        animation: mova-spin 2s linear infinite;
+      }
+
+      /* Loading dots: staggered pulse */
+      @keyframes mova-dot-pulse {
+        0%, 100% { opacity: 0.3; }
+        50%      { opacity: 1; }
+      }
+      .mova-dot-pulse-0 { animation: mova-dot-pulse 1s ease-in-out infinite 0s; }
+      .mova-dot-pulse-1 { animation: mova-dot-pulse 1s ease-in-out infinite 0.2s; }
+      .mova-dot-pulse-2 { animation: mova-dot-pulse 1s ease-in-out infinite 0.4s; }
+
+      /* View transitions */
+      @keyframes mova-view-enter {
+        from { opacity: 0; transform: translateY(6px); }
+        to   { opacity: 1; transform: translateY(0); }
+      }
+      @keyframes mova-view-exit {
+        from { opacity: 1; transform: translateY(0); }
+        to   { opacity: 0; transform: translateY(-6px); }
+      }
+      .mova-view-enter {
+        animation: mova-view-enter 0.2s ease-in-out both;
+      }
+      .mova-view-exit {
+        animation: mova-view-exit 0.2s ease-in-out both;
+      }
+    `}</style>
+  )
+}
+
 function LoadingScreen() {
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-background">
-      <motion.div
-        initial={{ opacity: 0, scale: 0.8 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ duration: 0.5 }}
-        className="flex flex-col items-center gap-6"
-      >
-        <motion.div
-          animate={{ rotate: 360 }}
-          transition={{ duration: 2, repeat: Infinity, ease: 'linear' }}
-          className="w-16 h-16 rounded-2xl mova-gradient flex items-center justify-center"
-        >
+      <MovaAnimations />
+      <div className="flex flex-col items-center gap-6 mova-loading-enter">
+        <div className="w-16 h-16 rounded-2xl mova-gradient flex items-center justify-center mova-spin">
           <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
             <path d="M6 22L16 6L26 22H6Z" fill="white" fillOpacity="0.9" />
             <circle cx="16" cy="20" r="3" fill="white" />
           </svg>
-        </motion.div>
+        </div>
         <div className="text-center">
           <h1 className="text-2xl font-bold mova-gradient-text">MOVA</h1>
           <p className="text-sm text-muted-foreground mt-1">Conakry, en mouvement</p>
         </div>
         <div className="flex gap-1">
           {[0, 1, 2].map((i) => (
-            <motion.div
+            <div
               key={i}
-              className="w-2 h-2 rounded-full bg-emerald-500"
-              animate={{ opacity: [0.3, 1, 0.3] }}
-              transition={{ duration: 1, repeat: Infinity, delay: i * 0.2 }}
+              className={`w-2 h-2 rounded-full bg-emerald-500 mova-dot-pulse-${i}`}
             />
           ))}
         </div>
-      </motion.div>
+      </div>
     </div>
   )
 }
@@ -111,6 +150,10 @@ export default function Home() {
   const { currentView, isAuthenticated, user, setView, loginAs } = useAppStore()
   const [mounted, setMounted] = useState(false)
 
+  // View transition state — replaces AnimatePresence mode="wait"
+  const [displayView, setDisplayView] = useState<View>(currentView)
+  const [isExiting, setIsExiting] = useState(false)
+
   const mountRef = useRef(false)
   useEffect(() => {
     if (mountRef.current) return
@@ -131,24 +174,50 @@ export default function Home() {
     }
   }, [currentView, user, mounted, setView, isAuthenticated, loginAs])
 
+  // CSS-based view transition: exit old → swap → enter new
+  const transitionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const handleViewTransition = useCallback((nextView: View) => {
+    if (nextView === displayView) return
+
+    // Phase 1: play exit animation
+    setIsExiting(true)
+
+    // Phase 2: after exit completes, swap the view and play enter animation
+    if (transitionTimerRef.current) clearTimeout(transitionTimerRef.current)
+    transitionTimerRef.current = setTimeout(() => {
+      setDisplayView(nextView)
+      setIsExiting(false)
+      transitionTimerRef.current = null
+    }, 200) // matches original exit duration
+  }, [displayView])
+
+  useEffect(() => {
+    // Use queueMicrotask to avoid synchronous setState-in-effect lint rule
+    queueMicrotask(() => handleViewTransition(currentView))
+    return () => {
+      if (transitionTimerRef.current) {
+        clearTimeout(transitionTimerRef.current)
+        transitionTimerRef.current = null
+      }
+    }
+  }, [currentView, handleViewTransition])
+
   if (!mounted) return <LoadingScreen />
 
-  const ActiveView = viewComponents[currentView] || LandingView
+  const ActiveView = viewComponents[displayView] || LandingView
 
   return (
-    <AnimatePresence mode="wait">
-      <motion.div
-        key={currentView}
-        initial={{ opacity: 0, y: 6 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: -6 }}
-        transition={{ duration: 0.2, ease: 'easeInOut' }}
-        className="min-h-screen"
+    <>
+      <MovaAnimations />
+      <div
+        key={displayView}
+        className={`min-h-screen ${isExiting ? 'mova-view-exit' : 'mova-view-enter'}`}
       >
         <Suspense fallback={<ViewLoader />}>
           <ActiveView />
         </Suspense>
-      </motion.div>
-    </AnimatePresence>
+      </div>
+    </>
   )
 }

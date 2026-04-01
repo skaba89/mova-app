@@ -1,14 +1,27 @@
 "use client"
 
-import React, { useState, useEffect, useCallback, useRef } from "react"
+import React, { useState, useEffect, useCallback, useRef, useMemo } from "react"
+import dynamic from "next/dynamic"
 import { useTheme } from "next-themes"
 import { motion, AnimatePresence } from "framer-motion"
 import { toast } from "sonner"
+
+// Leaflet map — dynamic import to avoid SSR issues
+const MovaMap = dynamic(() => import("./mova-map"), { ssr: false, loading: () => (
+  <div className="h-full w-full bg-gradient-to-br from-emerald-50 via-emerald-100/50 to-amber-50 dark:from-emerald-950/50 dark:via-emerald-900/30 dark:to-amber-950/30 flex items-center justify-center">
+    <div className="text-center space-y-2">
+      <div className="size-8 rounded-full border-2 border-emerald-300 dark:border-emerald-700 border-t-emerald-500 animate-spin mx-auto" />
+      <p className="text-xs text-muted-foreground">Chargement de la carte...</p>
+    </div>
+  </div>
+)})
 
 import { useAppStore, type Ride } from "@/lib/mova/store"
 import { EmptyState } from "@/components/mova/mova-empty-state"
 import { CardSkeleton, ListItemSkeleton } from "@/components/mova/mova-skeletons"
 import { PullToRefresh, usePullToRefresh } from "@/components/mova/pull-to-refresh"
+import { fetchFare, createRide, createBooking } from "@/lib/mova/api"
+import type { FareEstimate } from "@/lib/mova/api"
 
 // UI Components
 import { Button } from "@/components/ui/button"
@@ -85,7 +98,7 @@ import {
   Loader2,
   Timer,
   TrendingUp,
-  Map,
+
   Waypoints,
   CircleDot,
   CircleCheckBig,
@@ -158,16 +171,16 @@ interface Location {
 }
 
 const locations: Location[] = [
-  { name: "Aéroport Gbessia", zone: "Matoto", lat: 9.5808, lng: -13.6105 },
-  { name: "Marché Madina", zone: "Matam", lat: 9.5560, lng: -13.6700 },
-  { name: "Hôtel Riviera", zone: "Kaloum", lat: 9.5045, lng: -13.7220 },
-  { name: "Palais du Peuple", zone: "Dixinn", lat: 9.5380, lng: -13.6950 },
-  { name: "Centre-ville Kaloum", zone: "Kaloum", lat: 9.5090, lng: -13.7120 },
-  { name: "Kipé", zone: "Ratoma", lat: 9.5700, lng: -13.6200 },
-  { name: "Cosa", zone: "Matoto", lat: 9.5920, lng: -13.5700 },
-  { name: "Belle Vue", zone: "Matam", lat: 9.5500, lng: -13.6500 },
-  { name: "Corniche Nord", zone: "Dixinn", lat: 9.5450, lng: -13.7050 },
-  { name: "Université Gammal", zone: "Ratoma", lat: 9.5600, lng: -13.5900 },
+  { name: "Aéroport Gbessia", zone: "Matoto", lat: 9.5088, lng: -13.7142 },
+  { name: "Marché Madina", zone: "Matam", lat: 9.5430, lng: -13.6821 },
+  { name: "Hôtel Riviera", zone: "Kaloum", lat: 9.6350, lng: -13.6280 },
+  { name: "Kipé", zone: "Ratoma", lat: 9.6070, lng: -13.6230 },
+  { name: "Centre-ville Kaloum", zone: "Kaloum", lat: 9.5092, lng: -13.7122 },
+  { name: "Cosa", zone: "Matoto", lat: 9.5850, lng: -13.6500 },
+  { name: "Almamya", zone: "Matam", lat: 9.5580, lng: -13.6670 },
+  { name: "Belle Vue", zone: "Matam", lat: 9.5950, lng: -13.6340 },
+  { name: "Taady", zone: "Dixinn", lat: 9.5700, lng: -13.6550 },
+  { name: "Hamdallaye", zone: "Ratoma", lat: 9.6100, lng: -13.6170 },
 ]
 
 interface VehicleOption {
@@ -223,12 +236,12 @@ const mockHistory: Ride[] = [
     passengerId: "demo",
     driverId: "driver-001",
     pickupAddress: "Aéroport Gbessia",
-    pickupLat: 9.5808,
-    pickupLng: -13.6105,
+    pickupLat: 9.5088,
+    pickupLng: -13.7142,
     pickupZone: "Matoto",
     dropoffAddress: "Centre-ville Kaloum",
-    dropoffLat: 9.509,
-    dropoffLng: -13.712,
+    dropoffLat: 9.5092,
+    dropoffLng: -13.7122,
     dropoffZone: "Kaloum",
     estimatedFare: 15000,
     actualFare: 14200,
@@ -246,12 +259,12 @@ const mockHistory: Ride[] = [
     passengerId: "demo",
     driverId: "driver-002",
     pickupAddress: "Kipé",
-    pickupLat: 9.57,
-    pickupLng: -13.62,
+    pickupLat: 9.6070,
+    pickupLng: -13.6230,
     pickupZone: "Ratoma",
     dropoffAddress: "Marché Madina",
-    dropoffLat: 9.556,
-    dropoffLng: -13.67,
+    dropoffLat: 9.5430,
+    dropoffLng: -13.6821,
     dropoffZone: "Matam",
     estimatedFare: 8000,
     actualFare: 7800,
@@ -269,12 +282,12 @@ const mockHistory: Ride[] = [
     passengerId: "demo",
     driverId: null,
     pickupAddress: "Belle Vue",
-    pickupLat: 9.55,
-    pickupLng: -13.65,
+    pickupLat: 9.5950,
+    pickupLng: -13.6340,
     pickupZone: "Matam",
-    dropoffAddress: "Palais du Peuple",
-    dropoffLat: 9.538,
-    dropoffLng: -13.695,
+    dropoffAddress: "Taady",
+    dropoffLat: 9.57,
+    dropoffLng: -13.655,
     dropoffZone: "Dixinn",
     estimatedFare: 6000,
     actualFare: null,
@@ -291,12 +304,12 @@ const mockHistory: Ride[] = [
     passengerId: "demo",
     driverId: "driver-001",
     pickupAddress: "Hôtel Riviera",
-    pickupLat: 9.5045,
-    pickupLng: -13.722,
+    pickupLat: 9.6350,
+    pickupLng: -13.6280,
     pickupZone: "Kaloum",
-    dropoffAddress: "Université Gammal",
-    dropoffLat: 9.56,
-    dropoffLng: -13.59,
+    dropoffAddress: "Hamdallaye",
+    dropoffLat: 9.61,
+    dropoffLng: -13.617,
     dropoffZone: "Ratoma",
     estimatedFare: 12000,
     actualFare: 11500,
@@ -314,12 +327,12 @@ const mockHistory: Ride[] = [
     passengerId: "demo",
     driverId: "driver-003",
     pickupAddress: "Cosa",
-    pickupLat: 9.592,
-    pickupLng: -13.57,
+    pickupLat: 9.5850,
+    pickupLng: -13.6500,
     pickupZone: "Matoto",
-    dropoffAddress: "Corniche Nord",
-    dropoffLat: 9.545,
-    dropoffLng: -13.705,
+    dropoffAddress: "Taady",
+    dropoffLat: 9.57,
+    dropoffLng: -13.655,
     dropoffZone: "Dixinn",
     estimatedFare: 18000,
     actualFare: null,
@@ -338,7 +351,7 @@ function formatGNF(amount: number): string {
   return new Intl.NumberFormat("fr-GN").format(amount) + " GNF"
 }
 
-function estimateFare(
+function estimateFareLocal(
   pickupZone: string,
   dropoffZone: string,
   type: "standard" | "premium" | "van"
@@ -391,81 +404,7 @@ function getInitials(name: string): string {
     .slice(0, 2)
 }
 
-// ─── Map Placeholder ─────────────────────────────────────────────────────────
 
-function MapPlaceholder() {
-  return (
-    <div className="relative h-full w-full bg-gradient-to-br from-emerald-50 via-emerald-100/50 to-amber-50 dark:from-emerald-950/50 dark:via-emerald-900/30 dark:to-amber-950/30 overflow-hidden">
-      {/* Grid lines to simulate map */}
-      <svg className="absolute inset-0 w-full h-full opacity-[0.12]" xmlns="http://www.w3.org/2000/svg">
-        <defs>
-          <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
-            <path d="M 40 0 L 0 0 0 40" fill="none" stroke="currentColor" strokeWidth="0.5" />
-          </pattern>
-        </defs>
-        <rect width="100%" height="100%" fill="url(#grid)" />
-      </svg>
-
-      {/* Simulated road lines */}
-      <svg className="absolute inset-0 w-full h-full opacity-[0.15]" viewBox="0 0 800 600">
-        <path d="M 100 100 Q 300 200 400 300 T 700 500" fill="none" stroke="currentColor" strokeWidth="3" />
-        <path d="M 50 400 Q 250 300 500 250 T 750 100" fill="none" stroke="currentColor" strokeWidth="2" />
-        <path d="M 200 50 Q 300 300 350 400 T 300 580" fill="none" stroke="currentColor" strokeWidth="2" />
-        <path d="M 600 50 Q 550 200 500 350 T 450 550" fill="none" stroke="currentColor" strokeWidth="2" />
-        <circle cx="400" cy="300" r="150" fill="none" stroke="currentColor" strokeWidth="1" strokeDasharray="8 4" />
-      </svg>
-
-      {/* Conakry zone markers */}
-      {[
-        { name: "Kaloum", x: "30%", y: "60%", size: "lg" },
-        { name: "Dixinn", x: "40%", y: "45%", size: "md" },
-        { name: "Matam", x: "45%", y: "55%", size: "md" },
-        { name: "Ratoma", x: "55%", y: "35%", size: "lg" },
-        { name: "Matoto", x: "70%", y: "25%", size: "lg" },
-      ].map((zone) => (
-        <div
-          key={zone.name}
-          className="absolute flex flex-col items-center gap-1"
-          style={{ left: zone.x, top: zone.y, transform: "translate(-50%, -50%)" }}
-        >
-          <div className={`rounded-full mova-pulse-dot ${zone.size === "lg" ? "size-3 bg-emerald-500" : "size-2 bg-amber-500"}`} />
-          <span className="text-[10px] font-medium text-emerald-700 dark:text-emerald-300 bg-background/80 dark:bg-background/60 px-1.5 py-0.5 rounded-full shadow-sm">
-            {zone.name}
-          </span>
-        </div>
-      ))}
-
-      {/* Location markers */}
-      {locations.map((loc, i) => {
-        const x = ((loc.lng + 13.75) / 0.2) * 100
-        const y = ((9.6 - loc.lat) / 0.12) * 100
-        return (
-          <div
-            key={loc.name}
-            className="absolute flex flex-col items-center"
-            style={{ left: `${Math.max(5, Math.min(95, x))}%`, top: `${Math.max(5, Math.min(95, y))}%`, transform: "translate(-50%, -50%)" }}
-          >
-            <MapPin className="size-3 text-emerald-600 dark:text-emerald-400" />
-          </div>
-        )
-      })}
-
-      {/* Center label */}
-      <div className="absolute inset-0 flex items-center justify-center">
-        <div className="mova-glass rounded-2xl px-6 py-4 text-center shadow-lg">
-          <Map className="size-8 text-emerald-600 dark:text-emerald-400 mx-auto mb-2" />
-          <p className="text-sm font-semibold text-foreground">Conakry, Guinée</p>
-          <p className="text-xs text-muted-foreground mt-1">Carte interactive MOVA</p>
-        </div>
-      </div>
-
-      {/* MOVA watermark */}
-      <div className="absolute bottom-4 left-4 mova-glass rounded-lg px-3 py-2 shadow-sm">
-        <p className="text-xs font-bold mova-gradient-text">MOVA</p>
-      </div>
-    </div>
-  )
-}
 
 // ─── Booking Flow Phases ──────────────────────────────────────────────────────
 
@@ -630,7 +569,7 @@ function BookingForm({
   const selectedPickup = locations.find((l) => l.name === pickupAddress)
   const selectedDropoff = locations.find((l) => l.name === dropoffAddress)
 
-  const handleEstimate = () => {
+  const handleEstimate = async () => {
     if (!pickupAddress || !dropoffAddress) {
       toast.error("Veuillez sélectionner les adresses de départ et d'arrivée.")
       return
@@ -641,26 +580,79 @@ function BookingForm({
     }
 
     setPhase("estimating")
-    setTimeout(() => {
-      const result = estimateFare(
+
+    // Try real API first, fallback to local estimate
+    try {
+      const { data, error } = await fetchFare(
         selectedPickup?.zone || "",
         selectedDropoff?.zone || "",
         selectedVehicleType
       )
-      setFareResult(result)
-      setEstimatedFare(result.fare)
-      setPhase("estimated")
-    }, 1500)
+      if (error) {
+        console.warn("Fare API error, using local estimate:", error)
+      }
+      if (data) {
+        const result = {
+          fare: data.fare,
+          distance: data.distance,
+          duration: data.duration,
+        }
+        setFareResult(result)
+        setEstimatedFare(result.fare)
+        setPhase("estimated")
+        return
+      }
+    } catch {
+      console.warn("Fare API failed, using local estimate")
+    }
+
+    // Fallback to local estimate
+    const result = estimateFareLocal(
+      selectedPickup?.zone || "",
+      selectedDropoff?.zone || "",
+      selectedVehicleType
+    )
+    setFareResult(result)
+    setEstimatedFare(result.fare)
+    setPhase("estimated")
   }
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
     if (!estimatedFare || !selectedPickup || !selectedDropoff) return
     setPhase("searching")
 
-    setTimeout(() => {
-      const prefNotes = buildPreferencesNotes(preferences)
+    const prefNotes = buildPreferencesNotes(preferences)
+
+    try {
+      // Create ride via API
+      const { data, error } = await createRide({
+        passengerId: user?.id || "demo",
+        pickupAddress: pickupAddress,
+        pickupLat: selectedPickup.lat,
+        pickupLng: selectedPickup.lng,
+        pickupZone: selectedPickup.zone,
+        dropoffAddress: dropoffAddress,
+        dropoffLat: selectedDropoff.lat,
+        dropoffLng: selectedDropoff.lng,
+        dropoffZone: selectedDropoff.zone,
+        estimatedFare: estimatedFare.fare,
+        vehicleType: selectedVehicleType,
+        passengerNote: prefNotes || undefined,
+        distance: estimatedFare.distance,
+        duration: estimatedFare.duration,
+      })
+
+      if (error) {
+        toast.error("Erreur lors de la réservation : " + error)
+        setPhase("estimated")
+        return
+      }
+
+      // Build local ride object for UI display
       const newRide: Ride = {
-        id: `ride-${Date.now()}`,
+        id: (data as Record<string, unknown>)?.ride
+          ? ((data as Record<string, unknown>).ride as Record<string, unknown>).id as string
+          : `ride-${Date.now()}`,
         status: "in_progress",
         passengerId: user?.id || "demo",
         driverId: mockDriver.id,
@@ -703,7 +695,10 @@ function BookingForm({
       setIsLoading(false)
       setPhase("active")
       toast.success("🚗 Chauffeur trouvé ! Votre course est en cours.")
-    }, 3000)
+    } catch {
+      toast.error("Erreur de connexion. Veuillez réessayer.")
+      setPhase("estimated")
+    }
   }
 
   const handleThirdPartyBooking = async () => {
@@ -2196,6 +2191,56 @@ export default function PassengerView() {
     return () => window.removeEventListener("mova:preferences-changed", handler)
   }, [])
 
+  // Map coordinates from store
+  const { pickupAddress, dropoffAddress, currentRide } = useAppStore()
+
+  // Resolve location coords from address name
+  const pickupCoord = useMemo(() => {
+    const addr = bookingPhase === "active" && currentRide
+      ? currentRide.pickupAddress
+      : pickupAddress
+    const loc = locations.find((l) => l.name === addr)
+    return loc ? { lat: loc.lat, lng: loc.lng, name: loc.name } : null
+  }, [pickupAddress, currentRide, bookingPhase])
+
+  const dropoffCoord = useMemo(() => {
+    const addr = bookingPhase === "active" && currentRide
+      ? currentRide.dropoffAddress
+      : dropoffAddress
+    const loc = locations.find((l) => l.name === addr)
+    return loc ? { lat: loc.lat, lng: loc.lng, name: loc.name } : null
+  }, [dropoffAddress, currentRide, bookingPhase])
+
+  // Simulated driver location (near pickup when active)
+  const driverCoord = useMemo(() => {
+    if (bookingPhase !== "active" || !pickupCoord) return null
+    // Simulate driver a bit away from pickup
+    return {
+      lat: pickupCoord.lat + (Math.random() - 0.5) * 0.008,
+      lng: pickupCoord.lng + (Math.random() - 0.5) * 0.008,
+    }
+  }, [bookingPhase, pickupCoord])
+
+  // Simulated nearby drivers (when searching or on map)
+  const nearbyDriversList = useMemo(() => {
+    const center = pickupCoord || { lat: 9.6412, lng: -13.5784 }
+    if (bookingPhase === "form") {
+      return Array.from({ length: 6 }, (_, i) => ({
+        id: `nearby-${i}`,
+        lat: center.lat + (Math.random() - 0.5) * 0.02,
+        lng: center.lng + (Math.random() - 0.5) * 0.02,
+      }))
+    }
+    if (bookingPhase === "searching") {
+      return Array.from({ length: 4 }, (_, i) => ({
+        id: `nearby-${i}`,
+        lat: center.lat + (Math.random() - 0.5) * 0.015,
+        lng: center.lng + (Math.random() - 0.5) * 0.015,
+      }))
+    }
+    return null
+  }, [bookingPhase, pickupCoord])
+
   const bookingFormProps = {
     phase: bookingPhase,
     setPhase: setBookingPhase,
@@ -2212,7 +2257,7 @@ export default function PassengerView() {
 
         {/* Map takes full space */}
         <div className="flex-1 relative">
-          <MapPlaceholder />
+          <MovaMap pickup={pickupCoord} dropoff={dropoffCoord} driverLocation={driverCoord} nearbyDrivers={nearbyDriversList} className="absolute inset-0 h-full w-full" />
 
           {/* Floating active ride info when active */}
           {bookingPhase === "active" && activeTab === "booking" && (
@@ -2302,7 +2347,7 @@ export default function PassengerView() {
       <div className="flex-1 flex overflow-hidden">
         {/* Left: Map */}
         <div className="w-[60%] relative">
-          <MapPlaceholder />
+          <MovaMap pickup={pickupCoord} dropoff={dropoffCoord} driverLocation={driverCoord} nearbyDrivers={nearbyDriversList} className="absolute inset-0 h-full w-full" />
 
           {/* Floating ETA when active */}
           {bookingPhase === "active" && (

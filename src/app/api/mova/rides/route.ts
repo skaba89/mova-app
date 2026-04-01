@@ -13,7 +13,7 @@ export async function GET(request: NextRequest) {
     const limit = parseInt(searchParams.get('limit') || '20', 10);
     const offset = parseInt(searchParams.get('offset') || '0', 10);
 
-    const where: any = {};
+    const where: Record<string, unknown> = {};
 
     if (status) {
       where.status = status;
@@ -56,10 +56,10 @@ export async function GET(request: NextRequest) {
     ]);
 
     return NextResponse.json({ rides, total });
-  } catch (error: any) {
-    console.error('Rides list error:', error);
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : 'Erreur serveur';
     return NextResponse.json(
-      { error: 'Erreur lors de la récupération des courses' },
+      { error: `Erreur lors de la récupération des courses: ${message}` },
       { status: 500 }
     );
   }
@@ -79,6 +79,10 @@ export async function POST(request: NextRequest) {
       dropoffLng,
       dropoffZone,
       estimatedFare,
+      vehicleType,
+      passengerNote,
+      distance,
+      duration,
     } = body;
 
     if (!passengerId || !pickupAddress || !dropoffAddress) {
@@ -88,31 +92,67 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Validate vehicle type if provided
+    if (vehicleType) {
+      const validTypes = ['standard', 'premium', 'van'];
+      if (!validTypes.includes(vehicleType)) {
+        return NextResponse.json(
+          { error: 'Type de véhicule invalide' },
+          { status: 400 }
+        );
+      }
+    }
+
+    // Build ride data
+    const rideData: Record<string, unknown> = {
+      passengerId,
+      pickupAddress,
+      pickupLat: parseFloat(pickupLat) || 0,
+      pickupLng: parseFloat(pickupLng) || 0,
+      pickupZone: pickupZone || 'Unknown',
+      dropoffAddress,
+      dropoffLat: parseFloat(dropoffLat) || 0,
+      dropoffLng: parseFloat(dropoffLng) || 0,
+      dropoffZone: dropoffZone || 'Unknown',
+      estimatedFare: parseFloat(estimatedFare) || 0,
+      status: 'pending',
+    };
+
+    if (passengerNote) {
+      rideData.passengerNote = passengerNote;
+    }
+    if (distance !== undefined) {
+      rideData.distance = parseFloat(distance) || null;
+    }
+    if (duration !== undefined) {
+      rideData.duration = parseInt(duration, 10) || null;
+    }
+
+    // Try to find an active vehicle matching the requested type
+    if (vehicleType) {
+      const activeVehicle = await db.vehicle.findFirst({
+        where: { type: vehicleType, isActive: true },
+      });
+      if (activeVehicle) {
+        rideData.vehicleId = activeVehicle.id;
+      }
+    }
+
     const ride = await db.ride.create({
-      data: {
-        passengerId,
-        pickupAddress,
-        pickupLat: parseFloat(pickupLat) || 0,
-        pickupLng: parseFloat(pickupLng) || 0,
-        pickupZone: pickupZone || 'Unknown',
-        dropoffAddress,
-        dropoffLat: parseFloat(dropoffLat) || 0,
-        dropoffLng: parseFloat(dropoffLng) || 0,
-        dropoffZone: dropoffZone || 'Unknown',
-        estimatedFare: parseFloat(estimatedFare) || 0,
-      },
+      data: rideData,
       include: {
         passenger: {
           select: { id: true, name: true, phone: true, avatar: true, rating: true },
         },
+        vehicle: true,
       },
     });
 
-    return NextResponse.json({ ride }, { status: 201 });
-  } catch (error: any) {
-    console.error('Create ride error:', error);
+    return NextResponse.json({ ride, success: true }, { status: 201 });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : 'Erreur serveur';
     return NextResponse.json(
-      { error: 'Erreur lors de la création de la course' },
+      { error: `Erreur lors de la création de la course: ${message}` },
       { status: 500 }
     );
   }

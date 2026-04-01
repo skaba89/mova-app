@@ -987,3 +987,129 @@ Connect the loyalty panel to real API endpoints. Create loyalty API route with t
 - Modified: `src/components/mova/passenger-view.tsx` (+loyalty notification)
 - Modified: `src/components/mova/hub-view.tsx` (+loyalty mini card)
 - Modified: `src/components/mova/corporate-view.tsx` (bug fix)
+
+---
+## Task ID: 3-a
+Agent: Fix framer-motion
+Task: Replace framer-motion in page.tsx with CSS transitions
+
+Work Log:
+- Read current page.tsx and identified all framer-motion usage (6 instances)
+- Confirmed framer-motion is still used by 11 other components (landing-view, auth-view, passenger-view, driver-view, wallet-view, delivery-view, hub-view, etc.) — kept package installed
+- Removed `import { motion, AnimatePresence } from 'framer-motion'` from page.tsx
+- Replaced `motion.div` with `initial={{ opacity: 0, scale: 0.8 }}` + `animate` in LoadingScreen → CSS `@keyframes mova-loading-enter` (0.5s ease-out)
+- Replaced `motion.div` with `animate={{ rotate: 360 }}` spinner → CSS `@keyframes mova-spin` (2s linear infinite)
+- Replaced 3 `motion.div` animated loading dots with staggered opacity → CSS `@keyframes mova-dot-pulse` with 3 delay classes (0s, 0.2s, 0.4s)
+- Replaced `AnimatePresence mode="wait"` + `motion.div key={currentView}` view transition → state-based CSS transition using `displayView`/`isExiting` state + 200ms `setTimeout` for exit→enter swap
+- Added `@keyframes mova-view-enter` (opacity 0→1, translateY 6px→0) and `@keyframes mova-view-exit` (opacity 1→0, translateY 0→-6px) matching original framer-motion values
+- Wrapped CSS keyframes in `<MovaAnimations />` component rendered as `<style>` tag
+- Used `useCallback` for `handleViewTransition` and `queueMicrotask` wrapper in effect to satisfy React hooks lint rules
+- Verified: `bun run lint` passes with 0 errors
+- Verified: dev server compiles `/` route successfully (GET / 200)
+
+Stage Summary:
+- page.tsx no longer imports framer-motion (production build TypeError fixed)
+- All visual behavior preserved: loading pulse, spinning logo, loading dots, view fade transitions
+- framer-motion package retained for other components that still use it
+- ESLint: 0 errors
+---
+Task ID: 4
+Agent: Notification System Builder
+Task: Complete notification system with API routes and UI component
+
+Work Log:
+- Added Notification model to Prisma schema with fields: id, userId, title, message, type (ride/delivery/wallet/promo/system/safety), status (unread/read/archived), data (JSON), createdAt
+- Added relation from User to Notification with cascade delete
+- Added database indexes on userId, status, and createdAt
+- Pushed schema to SQLite database successfully
+- Created 4 API route files:
+  - POST/GET /api/mova/notifications/route.ts — Create notification and list with filters + unread count
+  - PATCH/DELETE /api/mova/notifications/[id]/route.ts — Mark as read/archived, delete notification
+  - POST /api/mova/notifications/read-all/route.ts — Mark all notifications as read for a user
+- Built notification-bell.tsx component with:
+  - Bell icon button with animated unread count badge (red with pulse animation)
+  - Dropdown panel (360-400px) with CSS transitions (scale + opacity, no framer-motion)
+  - Type-based icons and colors (ride=Car/emerald, delivery=Truck/amber, wallet=Wallet/emerald, promo=Gift/amber, safety=Shield/red, system=Info)
+  - "Tout lire" button to mark all as read
+  - Click-to-read: clicking unread notification marks it as read
+  - Delete button on hover (Trash2 icon)
+  - Auto-polling every 30 seconds via setInterval with proper cleanup
+  - Click-outside detection to close panel
+  - Empty state with Bell icon
+  - "Voir toutes les notifications" footer link
+  - Responsive: max-w on mobile, full 400px on desktop
+- Integrated NotificationBell into hub-view.tsx header, replacing the static Bell placeholder
+- ESLint: 0 errors
+
+Stage Summary:
+- Notification model with full CRUD API routes (5 endpoints)
+- Notification bell with unread badge, dropdown panel, auto-polling, mark all as read
+- Integrated into passenger hub navigation bar
+- All user-facing text in French
+- Emerald/gold color scheme, no blue/indigo
+- CSS animations only (no framer-motion)
+
+---
+## Task ID: 5
+Agent: Map Integration Builder
+Task: Add Leaflet interactive map to passenger view
+
+Work Log:
+- Installed leaflet@1.9.4, react-leaflet@5.0.0, @types/leaflet@1.9.21 via bun
+- Created `/src/components/mova/mova-map.tsx` — a fully functional Leaflet map component
+  - Uses react-leaflet (MapContainer, TileLayer, Marker, Popup, Polyline, useMap)
+  - Default center: Conakry, Guinea (9.6412, -13.5784), zoom 13
+  - OpenStreetMap tiles via tile.openstreetmap.org
+  - Props: pickup, dropoff, driverLocation, nearbyDrivers, className
+  - Custom SVG marker icons via L.divIcon: green pickup pin, red dropoff pin, blue driver circle, amber nearby dots
+  - Dashed green polyline between pickup and dropoff
+  - Auto-fit bounds (FitBounds component using useMap hook)
+  - Custom CSS overrides for popup styling and marker icon background removal
+- Updated 10 Conakry locations with real GPS coordinates in passenger-view.tsx:
+  - Aéroport Gbessia: 9.5088, -13.7142
+  - Marché Madina: 9.5430, -13.6821
+  - Hôtel Riviera: 9.6350, -13.6280
+  - Kipé: 9.6070, -13.6230
+  - Centre-ville Kaloum: 9.5092, -13.7122
+  - Cosa: 9.5850, -13.6500
+  - Almamya: 9.5580, -13.6670
+  - Belle Vue: 9.5950, -13.6340
+  - Taady: 9.5700, -13.6550
+  - Hamdallaye: 9.6100, -13.6170
+- Replaced MapPlaceholder SVG component with dynamic MovaMap import (next/dynamic with ssr:false)
+- Loading spinner shown while map loads
+- Updated mock ride history to use new location names and real coordinates
+- Added useMemo-based computed props (pickupCoord, dropoffCoord, driverCoord, nearbyDriversList) in PassengerView
+- Simulated 6 nearby drivers in form phase, 4 in searching phase
+- Simulated driver marker near pickup when ride is active
+- ESLint: 0 errors, 0 warnings
+
+Stage Summary:
+- Interactive Leaflet map with pickup/dropoff/driver/nearby markers
+- Real Conakry GPS coordinates for all 10 locations
+- Dynamic import for SSR compatibility with loading state
+- Responsive layout maintained (60/40 desktop, full map mobile)
+- Custom SVG markers with no external image dependencies
+- Auto-fit bounds to show all relevant markers
+- Dashed route polyline between pickup and dropoff
+---
+Task ID: 6
+Agent: Ride Flow Engineer
+Task: Wire passenger ride booking to real APIs
+
+Work Log:
+- Created `/src/lib/mova/api.ts` with typed fetch helpers for all MOVA backend endpoints (fare, rides, bookings, wallet)
+- Updated `/src/app/api/mova/bookings/route.ts` to use zone-based fare estimation matching the fare API logic (replacing simple fixed-price fare map), added 30-minute minimum scheduling validation
+- Updated `/src/app/api/mova/rides/route.ts` POST to accept additional fields: vehicleType, passengerNote, distance, duration; auto-assigns matching active vehicle; returns `{ success: true }` response
+- Updated `/src/components/mova/passenger-view.tsx` BookingForm: replaced mock `estimateFare` setTimeout with real API call to `/api/mova/fare` (with local fallback), replaced mock `handleConfirm` setTimeout with real `createRide()` API call, added proper error handling with toast notifications
+- Rewrote `/src/components/mova/hub-view.tsx`: replaced framer-motion with CSS transitions (removed motion/AnimatePresence imports), added `QuickBookingSection` inline component with real fare estimation and ride creation via API, added `ScheduledRideDialog` modal for advance booking with date/time picker, loaded real recent activity from `getRides()` API with loading skeletons, dynamic stats from API data, "Réservation" service card now opens scheduled ride dialog
+- All text in French, emerald/gold color scheme, shadcn/ui components, proper loading/error states
+
+Stage Summary:
+- Real fare estimation API integration in both hub-view and passenger-view
+- Real ride creation API integration via createRide helper
+- Scheduled rides feature with date/time picker dialog
+- API helper library created at src/lib/mova/api.ts
+- Bookings API enhanced with zone-based fare estimation
+- Rides API enhanced with vehicle type, notes, distance, duration support
+- ESLint passes clean with 0 errors
