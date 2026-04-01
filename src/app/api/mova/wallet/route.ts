@@ -49,7 +49,7 @@ export async function GET(request: NextRequest) {
         id: wallet.id,
         balance: wallet.balance,
         currency: wallet.currency,
-        isActive: wallet.isActive,
+        isBlocked: wallet.isBlocked,
         user: wallet.user,
         recentTransactions: transactions,
       },
@@ -57,7 +57,7 @@ export async function GET(request: NextRequest) {
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Erreur serveur';
     return NextResponse.json(
-      { success: false, error: `Erreur lors de la récupération du portefeuille: ${message}` },
+      { success: false, error: 'Erreur lors de la récupération du portefeuille' },
       { status: 500 }
     );
   }
@@ -97,7 +97,7 @@ export async function POST(request: NextRequest) {
       wallet = await db.wallet.create({ data: { userId } });
     }
 
-    if (!wallet.isActive) {
+    if (wallet.isBlocked) {
       return NextResponse.json(
         { success: false, error: 'Ce portefeuille est désactivé' },
         { status: 400 }
@@ -143,7 +143,7 @@ export async function POST(request: NextRequest) {
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Erreur serveur';
     return NextResponse.json(
-      { success: false, error: `Erreur lors de la recharge: ${message}` },
+      { success: false, error: 'Erreur lors de la recharge' },
       { status: 500 }
     );
   }

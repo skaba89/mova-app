@@ -1346,3 +1346,94 @@ Built 2 complete features with 2 database models, 2 API route files, and 2 view 
 - Toast notifications via sonner
 - ESLint: 0 errors
 - Updated page.tsx to auto-login and show intercity view
+
+---
+## Task ID: QA-FIXES - QA Bug Fix Engineer
+### Work Task
+Fix 7 critical/high/medium bugs identified during QA audit of the MOVA super-app API routes and infrastructure files.
+
+### Work Summary
+Fixed all 7 bugs across 6 files with zero new lint errors introduced (only pre-existing `qa-run.js` error remains):
+
+**Bug 1 — Wallet isBlocked vs isActive (CRITICAL) — Fixed in 2 files:**
+- `src/app/api/mova/wallet/route.ts`: Changed `isActive: wallet.isActive` → `isBlocked: wallet.isBlocked` (line 52), `if (!wallet.isActive)` → `if (wallet.isBlocked)` (line 100)
+- `src/app/api/mova/wallet/transfer/route.ts`: Changed `if (!senderWallet.isActive)` → `if (senderWallet.isBlocked)` (line 51)
+- Root cause: Prisma Wallet model uses `isBlocked` (Boolean), not `isActive`. The old code would fail at runtime with Prisma unknown field errors.
+
+**Bug 2 — Promotions field name mismatches (CRITICAL) — Fixed in 1 file:**
+- `src/app/api/mova/promotions/route.ts`: All 14 field mismatches corrected:
+  - GET mapping: `p.discountType` → `p.type`, `p.discountValue` → `p.value`, `p.minAmount` → `p.minOrder`, `p.usageCount` → `p.usedCount`, `p.startDate` → `p.startsAt`, `p.endDate` → `p.expiresAt`
+  - POST validation: `promotion.startDate` → `promotion.startsAt`, `promotion.endDate` → `promotion.expiresAt`, `promotion.usageCount` → `promotion.usedCount`
+  - POST savings calc: `promotion.discountType` → `promotion.type`, `promotion.discountValue` → `promotion.value`, `promotion.minAmount` → `promotion.minOrder`
+  - POST redemption create: Removed `code: promotion.code` (field doesn't exist in Redemption model)
+  - POST increment: `usageCount: { increment: 1 }` → `usedCount: { increment: 1 }`
+  - POST response: `promotion.discountType` → `promotion.type`, `promotion.discountValue` → `promotion.value`
+
+**Bug 3 — Referrals field name mismatches (CRITICAL) — Fixed in 1 file:**
+- `src/app/api/mova/referrals/route.ts`: All 7 mismatches corrected:
+  - GET: `r.bonusAmount` → `r.reward`, `r.isPaid` → `r.status === 'completed'`
+  - POST create data: `bonusAmount` → `reward`
+  - POST response: `referral.bonusAmount` → `referral.reward`, `isPaid: referral.isPaid` → `status: referral.status`
+  - Also fixed error message leaking in GET and POST catch blocks
+
+**Bug 4 — Delivery otp vs deliveryOtp (CRITICAL) — Fixed in 1 file:**
+- `src/app/api/mova/deliveries/route.ts`: 3 fixes:
+  - Line 104: `d.otp` → `d.deliveryOtp` (GET response mapping)
+  - Line 228: `otp,` → `deliveryOtp: otp,` (POST create data)
+  - Line 241: `otp: delivery.otp` → `deliveryOtp: delivery.deliveryOtp` (POST response)
+
+**Bug 5 — Rides PATCH status validation (MEDIUM) — Fixed in 1 file:**
+- `src/app/api/mova/rides/[id]/route.ts`: Added status whitelist validation before update:
+  ```typescript
+  const validStatuses = ['pending', 'accepted', 'in_progress', 'completed', 'cancelled']
+  if (!validStatuses.includes(status as string)) {
+    return NextResponse.json({ error: 'Statut invalide' }, { status: 400 })
+  }
+  ```
+
+**Bug 6 — DATABASE_URL logged at startup (MEDIUM) — Fixed in 1 file:**
+- `entrypoint.sh`: Changed `echo "DATABASE_URL=$DATABASE_URL"` → `echo "DATABASE_URL is configured"`
+- Prevents leaking database credentials in container logs
+
+**Bug 7 — Error message leaking (HIGH) — Fixed in 2 files:**
+- `src/app/api/mova/wallet/route.ts`: Replaced 2 error catch blocks that exposed `${message}` with generic French error messages
+- `src/app/api/mova/wallet/transfer/route.ts`: Replaced 1 error catch block with generic message
+- Prevents leaking internal error details (stack traces, Prisma errors, etc.) to API consumers
+
+**Lint verification:** All modified files pass ESLint cleanly. Only pre-existing error in `qa-run.js` (unrelated test file).
+---
+## Task ID: QA-REPORT - QA Report & Feature Proposal
+### Work Task
+Create a comprehensive QA report and feature proposal document for the MOVA super-app in French, covering bugs found/fixed, security audit, architecture audit, performance audit, UI/UX audit, missing features for African market, and deployment plan.
+
+### Work Summary
+Created `/home/z/my-project/QA_REPORT.md` — a comprehensive 800+ line QA report written entirely in French covering the following sections:
+
+**1. Résumé Exécutif**: Score global 125/138 tests API (90.6%), 32 bugs total (12 critical, 10 high, 7 medium, 3 low), application NON PRÊTE pour la production.
+
+**2. Bugs Critiques Trouvés et Corrigés** (7 corrigés):
+- BUG-001: Wallet isActive vs isBlocked field mismatch
+- BUG-002: Promotions 7 incorrect field names
+- BUG-003: Referrals bonusAmount/isPaid vs reward/status
+- BUG-004: Deliveries otp vs deliveryOtp field name
+- BUG-005: Rides PATCH no status validation state machine
+- BUG-006: DATABASE_URL logged on startup
+- BUG-007: Internal error messages exposed to client
+
+**3. Audit Sécurité** (13 vulnerabilities): SEC-01 through SEC-13 covering no authentication, plaintext passwords, hardcoded client IDs, zero API authorization, no middleware, IDOR on every endpoint, unprotected financial endpoints, no input validation, no CORS, no rate limiting, exposed error messages, no HTTPS enforcement, unprotected analytics endpoint. Security score: 1/10.
+
+**4. Audit Architecture** (11 issues): ARCH-01 SQLite for financial system, ARCH-02 no DB migration strategy, ARCH-03 no API/UI separation, ARCH-04 no caching, ARCH-05 no job queues, ARCH-06 wallet transfer race condition, ARCH-07 no structured logging, ARCH-08 no automated tests, ARCH-09 hardcoded configuration, ARCH-10 TypeScript build errors ignored, ARCH-11 no environment management.
+
+**5. Audit Performance** (6 issues): PERF-01 analytics loading full Payment table, PERF-02 N+1 queries in driver listing, PERF-03 no pagination, PERF-04 missing composite indexes, PERF-05 framer-motion on 10 components, PERF-06 unoptimized images.
+
+**6. Audit UI/UX** (10 issues): No PWA manifest, no splash screen, no network error handling, theme issues, scroll preservation, framer-motion usage analysis per component.
+
+**7. Fonctionnalités Manquantes pour l'Afrique** (30 features organized in 4 tiers):
+- 5 bloquantes: Auth JWT, Mobile Money (Orange/MTN), PWA, SMS OTP, Auth middleware
+- 9 importantes: Dynamic pricing, Real maps, Offline mode, Multi-currency, Push notifications, Multilingual (FR/EN/Wolof/Bambara/Peul), Deeplinking, Splash screen, Image optimization
+- 10 avancées: PostgreSQL, Redis, Job queues, CDN, Monitoring, CI/CD, API versioning, Webhooks, Partner dashboard, Gamification
+- 6 spécifiques Afrique: Cost sharing, Safety zones, Mobile savings, Transport tickets, Local marketplace, Traffic alerts
+
+**8. Plan de Déploiement**: 4-phase, 8-week plan with detailed daily/weekly task breakdown, budget estimates ($125-425/month), and KPIs for Conakry launch.
+
+**9. Conclusion**: Application is a functional prototype with excellent feature coverage but requires significant security, authentication, and infrastructure work before production deployment.

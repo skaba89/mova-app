@@ -101,8 +101,8 @@ export async function GET(request: NextRequest) {
     // Format deliveries without exposing OTP
     const formatted = deliveries.map((d) => ({
       ...d,
-      otp: d.status === 'pending' || d.status === 'picked_up' || d.status === 'in_transit'
-        ? d.otp
+      deliveryOtp: d.status === 'pending' || d.status === 'picked_up' || d.status === 'in_transit'
+        ? d.deliveryOtp
         : undefined,
     }));
 
@@ -225,7 +225,7 @@ export async function POST(request: NextRequest) {
         declaredValue: declaredValue || null,
         status: 'pending',
         estimatedPrice,
-        otp,
+        deliveryOtp: otp,
       },
       include: {
         sender: {
@@ -238,7 +238,7 @@ export async function POST(request: NextRequest) {
       success: true,
       data: {
         id: delivery.id,
-        otp: delivery.otp,
+        deliveryOtp: delivery.deliveryOtp,
         estimatedPrice: delivery.estimatedPrice,
         estimatedPriceFormatted: `${delivery.estimatedPrice.toLocaleString('fr-GN')} GNF`,
         status: delivery.status,

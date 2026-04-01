@@ -2,7 +2,7 @@
 set -e
 
 echo "=== MOVA App Starting ==="
-echo "DATABASE_URL=$DATABASE_URL"
+echo "DATABASE_URL is configured"
 
 # Run Prisma migrations (push schema to DB)
 if [ -f "/app/prisma/schema.prisma" ]; then

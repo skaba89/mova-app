@@ -48,7 +48,7 @@ export async function POST(request: NextRequest) {
       await db.wallet.create({ data: { userId: toUserId } });
     }
 
-    if (!senderWallet.isActive) {
+    if (senderWallet.isBlocked) {
       return NextResponse.json(
         { success: false, error: 'Votre portefeuille est désactivé' },
         { status: 400 }
@@ -145,7 +145,7 @@ export async function POST(request: NextRequest) {
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Erreur serveur';
     return NextResponse.json(
-      { success: false, error: `Erreur lors du transfert: ${message}` },
+      { success: false, error: 'Erreur lors du transfert' },
       { status: 500 }
     );
   }

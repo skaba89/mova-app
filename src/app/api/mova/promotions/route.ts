@@ -29,15 +29,15 @@ export async function GET(request: NextRequest) {
       id: p.id,
       code: p.code,
       description: p.description,
-      discountType: p.discountType,
-      discountValue: p.discountValue,
-      minAmount: p.minAmount,
+      discountType: p.type,
+      discountValue: p.value,
+      minAmount: p.minOrder,
       maxDiscount: p.maxDiscount,
       usageLimit: p.usageLimit,
-      usageCount: p.usageCount,
-      remainingUses: p.usageLimit ? p.usageLimit - p.usageCount : null,
-      startDate: p.startDate,
-      endDate: p.endDate,
+      usageCount: p.usedCount,
+      remainingUses: p.usageLimit ? p.usageLimit - p.usedCount : null,
+      startDate: p.startsAt,
+      endDate: p.expiresAt,
       isActive: p.isActive,
       totalRedemptions: p._count.redemptions,
       createdAt: p.createdAt,
@@ -51,7 +51,7 @@ export async function GET(request: NextRequest) {
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Erreur serveur';
     return NextResponse.json(
-      { success: false, error: `Erreur lors de la récupération des promotions: ${message}` },
+      { success: false, error: 'Erreur lors de la récupération des promotions' },
       { status: 500 }
     );
   }
@@ -90,14 +90,14 @@ export async function POST(request: NextRequest) {
     }
 
     const now = new Date();
-    if (now < promotion.startDate || now > promotion.endDate) {
+    if (now < promotion.startsAt || now > promotion.expiresAt) {
       return NextResponse.json(
         { success: false, error: 'Cette promotion a expiré ou n\'est pas encore commencée' },
         { status: 400 }
       );
     }
 
-    if (promotion.usageLimit && promotion.usageCount >= promotion.usageLimit) {
+    if (promotion.usageLimit && promotion.usedCount >= promotion.usageLimit) {
       return NextResponse.json(
         { success: false, error: 'Cette promotion a atteint sa limite d\'utilisation' },
         { status: 400 }
@@ -117,9 +117,9 @@ export async function POST(request: NextRequest) {
     }
 
     // Calculate savings based on discount type
-    let savings = promotion.discountType === 'percentage'
-      ? (promotion.discountValue / 100) * promotion.minAmount
-      : promotion.discountValue;
+    let savings = promotion.type === 'percentage'
+      ? (promotion.value / 100) * (promotion.minOrder || 0)
+      : promotion.value;
 
     if (promotion.maxDiscount && savings > promotion.maxDiscount) {
       savings = promotion.maxDiscount;
@@ -131,13 +131,12 @@ export async function POST(request: NextRequest) {
         data: {
           promotionId: promotion.id,
           userId,
-          code: promotion.code,
           savings,
         },
       }),
       db.promotion.update({
         where: { id: promotion.id },
-        data: { usageCount: { increment: 1 } },
+        data: { usedCount: { increment: 1 } },
       }),
     ]);
 
@@ -147,13 +146,12 @@ export async function POST(request: NextRequest) {
       success: true,
       data: {
         redemptionId: redemption.id,
-        code: redemption.code,
-        discountType: promotion.discountType,
-        discountValue: promotion.discountValue,
+        discountType: promotion.type,
+        discountValue: promotion.value,
         savings,
         currency: 'GNF',
-        message: promotion.discountType === 'percentage'
-          ? `Vous avez économisé ${promotion.discountValue}% sur votre course`
+        message: promotion.type === 'percentage'
+          ? `Vous avez économisé ${promotion.value}% sur votre course`
           : `Vous avez économisé ${savings.toLocaleString('fr-GN')} GNF sur votre course`,
         redeemedAt: redemption.createdAt,
       },
@@ -161,7 +159,7 @@ export async function POST(request: NextRequest) {
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Erreur serveur';
     return NextResponse.json(
-      { success: false, error: `Erreur lors de l'échange du code: ${message}` },
+      { success: false, error: 'Erreur lors de l\'échange du code' },
       { status: 500 }
     );
   }

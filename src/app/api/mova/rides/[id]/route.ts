@@ -64,6 +64,10 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     const updateData: any = {};
 
     if (status !== undefined) {
+      const validStatuses = ['pending', 'accepted', 'in_progress', 'completed', 'cancelled'];
+      if (!validStatuses.includes(status as string)) {
+        return NextResponse.json({ error: 'Statut invalide' }, { status: 400 });
+      }
       updateData.status = status;
 
       // Set timestamps based on status changes

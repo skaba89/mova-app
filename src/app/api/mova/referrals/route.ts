@@ -45,8 +45,8 @@ export async function GET(
     });
 
     const totalReferred = referrals.length;
-    const earnedTotal = referrals.reduce((sum, r) => sum + r.bonusAmount, 0);
-    const paidTotal = referrals.filter((r) => r.isPaid).reduce((sum, r) => sum + r.bonusAmount, 0);
+    const earnedTotal = referrals.reduce((sum, r) => sum + r.reward, 0);
+    const paidTotal = referrals.filter((r) => r.status === 'completed').reduce((sum, r) => sum + r.reward, 0);
     const pendingTotal = earnedTotal - paidTotal;
 
     const formattedReferrals = referrals.map((r) => ({
@@ -56,8 +56,8 @@ export async function GET(
         name: r.referred.name,
         phone: r.referred.phone,
       },
-      bonusAmount: r.bonusAmount,
-      isPaid: r.isPaid,
+      bonusAmount: r.reward,
+      isPaid: r.status === 'completed',
       referredAt: r.createdAt,
     }));
 
@@ -83,7 +83,7 @@ export async function GET(
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Erreur serveur';
     return NextResponse.json(
-      { success: false, error: `Erreur lors de la récupération du parrainage: ${message}` },
+      { success: false, error: 'Erreur lors de la récupération du parrainage' },
       { status: 500 }
     );
   }
@@ -148,7 +148,7 @@ export async function POST(request: NextRequest) {
         referrerId: referrer.id,
         referredId: referrerId,
         code,
-        bonusAmount,
+        reward: bonusAmount,
       },
       include: {
         referrer: {
@@ -166,9 +166,9 @@ export async function POST(request: NextRequest) {
         referralId: referral.id,
         code: referral.code,
         referrer: referral.referrer,
-        bonusAmount: referral.bonusAmount,
+        bonusAmount: referral.reward,
         currency: 'GNF',
-        isPaid: referral.isPaid,
+        status: referral.status,
         message: `Bienvenue ! Vous avez été parrainé avec succès. Un bonus de ${bonusAmount.toLocaleString('fr-GN')} GNF sera crédité.`,
         createdAt: referral.createdAt,
       },
@@ -176,7 +176,7 @@ export async function POST(request: NextRequest) {
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Erreur serveur';
     return NextResponse.json(
-      { success: false, error: `Erreur lors du parrainage: ${message}` },
+      { success: false, error: 'Erreur lors du parrainage' },
       { status: 500 }
     );
   }
