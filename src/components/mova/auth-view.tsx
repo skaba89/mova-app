@@ -10,7 +10,6 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { Checkbox } from '@/components/ui/checkbox'
-import { InputOTP, InputOTPGroup, InputOTPSlot, InputOTPSeparator } from '@/components/ui/input-otp'
 import {
   Select,
   SelectContent,
@@ -18,8 +17,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import OtpVerification from '@/components/mova/otp-verification'
 import {
-  Smartphone,
   User,
   Mail,
   MapPin,
@@ -27,9 +26,7 @@ import {
   ChevronRight,
   Shield,
   Car,
-  Phone,
   Zap,
-  Clock,
   ArrowLeft,
   Eye,
   EyeOff,
@@ -490,218 +487,6 @@ function StepPhone({
       >
         <Shield className="w-3 h-3" />
         Vos données sont protégées et sécurisées
-      </motion.p>
-    </motion.div>
-  )
-}
-
-// ─── Step 2: OTP Verification ────────────────────────────────────────────────
-function StepOTP({
-  phone,
-  onVerified,
-  onBack,
-  title,
-  subtitle,
-}: {
-  phone: string
-  onVerified: () => void
-  onBack: () => void
-  title?: string
-  subtitle?: string
-}) {
-  const [otp, setOtp] = useState('')
-  const [countdown, setCountdown] = useState(58)
-  const canResend = countdown <= 0
-  const [verifying, setVerifying] = useState(false)
-
-  // Countdown timer
-  useEffect(() => {
-    if (countdown <= 0) return
-    const timer = setInterval(() => {
-      setCountdown((prev) => prev - 1)
-    }, 1000)
-    return () => clearInterval(timer)
-  }, [countdown])
-
-  // Auto-verify when 6 digits entered
-  const handleOtpChange = useCallback((value: string) => {
-    setOtp(value)
-    if (value.length === 6) {
-      setVerifying(true)
-      setTimeout(() => {
-        setVerifying(false)
-        toast.success('Code vérifié avec succès !')
-        onVerified()
-      }, 800)
-    }
-  }, [onVerified])
-
-  // Manual verify (for button click)
-  const handleVerify = useCallback(() => {
-    if (otp.length !== 6 || verifying) return
-    setVerifying(true)
-    setTimeout(() => {
-      setVerifying(false)
-      toast.success('Code vérifié avec succès !')
-      onVerified()
-    }, 800)
-  }, [otp, verifying, onVerified])
-
-  const handleResend = useCallback(() => {
-    setCountdown(58)
-    setOtp('')
-    toast.info('Un nouveau code a été envoyé')
-  }, [])
-
-  const minutes = String(Math.floor(countdown / 60)).padStart(2, '0')
-  const seconds = String(countdown % 60).padStart(2, '0')
-
-  return (
-    <motion.div
-      className="w-full max-w-md mx-auto px-4"
-      variants={fadeUp}
-      initial="initial"
-      animate="animate"
-      exit="exit"
-      transition={{ duration: 0.4 }}
-    >
-      {/* Back button */}
-      <motion.div
-        className="mb-6"
-        initial={{ opacity: 0, x: -20 }}
-        animate={{ opacity: 1, x: 0 }}
-        transition={{ delay: 0.1 }}
-      >
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={onBack}
-          className="text-muted-foreground hover:text-foreground -ml-2"
-        >
-          <ArrowLeft className="w-4 h-4 mr-1" />
-          Retour
-        </Button>
-      </motion.div>
-
-      {/* Phone icon */}
-      <motion.div
-        className="flex justify-center mb-6"
-        initial={{ scale: 0.5, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        transition={{ delay: 0.15, type: 'spring', stiffness: 200 }}
-      >
-        <div className="relative">
-          <div className="w-20 h-20 rounded-full bg-emerald-100 dark:bg-emerald-950 flex items-center justify-center">
-            <motion.div
-              animate={{ y: [0, -4, 0] }}
-              transition={{ duration: 1.5, repeat: Infinity, ease: 'easeInOut' }}
-            >
-              <Smartphone className="w-10 h-10 text-emerald-600" />
-            </motion.div>
-          </div>
-          {/* Notification dot */}
-          <motion.div
-            animate={{ scale: [1, 1.3, 1], opacity: [0.7, 1, 0.7] }}
-            transition={{ duration: 1.2, repeat: Infinity }}
-            className="absolute -top-1 -right-1 w-5 h-5 bg-amber-400 rounded-full flex items-center justify-center shadow-md"
-          >
-            <span className="text-[10px] font-bold text-white">1</span>
-          </motion.div>
-        </div>
-      </motion.div>
-
-      {/* Text */}
-      <motion.div className="text-center mb-8" variants={fadeUp} transition={{ delay: 0.2 }}>
-        <h2 className="text-xl font-bold text-foreground">
-          {title || 'Vérification OTP'}
-        </h2>
-        <p className="text-sm text-muted-foreground mt-2">
-          {subtitle || (
-            <>
-              Entrez le code envoyé au{' '}
-              <span className="font-semibold text-foreground">{phone}</span>
-            </>
-          )}
-        </p>
-      </motion.div>
-
-      {/* OTP Input */}
-      <motion.div
-        className="flex justify-center mb-6"
-        variants={fadeUp}
-        transition={{ delay: 0.3 }}
-      >
-        <InputOTP
-          maxLength={6}
-          value={otp}
-          onChange={handleOtpChange}
-          className="gap-3"
-        >
-          <InputOTPGroup>
-            <InputOTPSlot index={0} className="w-12 h-14 text-xl rounded-xl data-[active=true]:border-emerald-500 data-[active=true]:ring-emerald-500/20 data-[active=true]:ring-[3px] font-bold" />
-            <InputOTPSlot index={1} className="w-12 h-14 text-xl rounded-xl data-[active=true]:border-emerald-500 data-[active=true]:ring-emerald-500/20 data-[active=true]:ring-[3px] font-bold" />
-            <InputOTPSlot index={2} className="w-12 h-14 text-xl rounded-xl data-[active=true]:border-emerald-500 data-[active=true]:ring-emerald-500/20 data-[active=true]:ring-[3px] font-bold" />
-          </InputOTPGroup>
-          <InputOTPSeparator className="mx-1 text-muted-foreground/40" />
-          <InputOTPGroup>
-            <InputOTPSlot index={3} className="w-12 h-14 text-xl rounded-xl data-[active=true]:border-emerald-500 data-[active=true]:ring-emerald-500/20 data-[active=true]:ring-[3px] font-bold" />
-            <InputOTPSlot index={4} className="w-12 h-14 text-xl rounded-xl data-[active=true]:border-emerald-500 data-[active=true]:ring-emerald-500/20 data-[active=true]:ring-[3px] font-bold" />
-            <InputOTPSlot index={5} className="w-12 h-14 text-xl rounded-xl data-[active=true]:border-emerald-500 data-[active=true]:ring-emerald-500/20 data-[active=true]:ring-[3px] font-bold" />
-          </InputOTPGroup>
-        </InputOTP>
-      </motion.div>
-
-      {/* Timer / Resend */}
-      <motion.div className="text-center mb-6" variants={fadeUp} transition={{ delay: 0.4 }}>
-        {canResend ? (
-          <Button
-            variant="link"
-            onClick={handleResend}
-            className="text-emerald-600 hover:text-emerald-700 font-medium text-sm p-0 h-auto"
-          >
-            <Clock className="w-4 h-4 mr-1" />
-            Renvoyer le code
-          </Button>
-        ) : (
-          <p className="text-sm text-muted-foreground flex items-center justify-center gap-1.5">
-            <Clock className="w-3.5 h-3.5" />
-            Renvoyer le code dans{' '}
-            <span className="font-mono font-semibold text-foreground">
-              {minutes}:{seconds}
-            </span>
-          </p>
-        )}
-      </motion.div>
-
-      {/* Verify button */}
-      <motion.div variants={fadeUp} transition={{ delay: 0.45 }}>
-        <Button
-          onClick={handleVerify}
-          disabled={otp.length !== 6 || verifying}
-          className="w-full h-12 text-base font-semibold mova-gradient text-white shadow-lg shadow-emerald-500/25 hover:shadow-emerald-500/40 transition-all duration-300 disabled:opacity-50"
-        >
-          {verifying ? (
-            <motion.div
-              animate={{ rotate: 360 }}
-              transition={{ duration: 1, repeat: Infinity, ease: 'linear' }}
-              className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full"
-            />
-          ) : (
-            <>
-              Vérifier le code
-              <Shield className="ml-2 w-5 h-5" />
-            </>
-          )}
-        </Button>
-      </motion.div>
-
-      {/* Hint */}
-      <motion.p
-        className="text-center text-xs text-muted-foreground mt-4"
-        variants={fadeUp}
-        transition={{ delay: 0.5 }}
-      >
-        💡 Pour la démo, tous les codes à 6 chiffres sont acceptés
       </motion.p>
     </motion.div>
   )
@@ -1374,8 +1159,9 @@ export default function AuthView() {
                 transition={{ duration: 0.35, ease: 'easeInOut' }}
                 className="w-full"
               >
-                <StepOTP
+                <OtpVerification
                   phone={phone}
+                  purpose="login"
                   onVerified={() => {
                     goForward()
                     setStep(STEP_PROFILE)
@@ -1447,8 +1233,9 @@ export default function AuthView() {
                 transition={{ duration: 0.35, ease: 'easeInOut' }}
                 className="w-full"
               >
-                <StepOTP
+                <OtpVerification
                   phone={forgotPhone}
+                  purpose="reset"
                   onVerified={() => {
                     goForward()
                     setStep(STEP_FORGOT_NEW_PASSWORD)
@@ -1457,8 +1244,6 @@ export default function AuthView() {
                     goBackward()
                     setStep(STEP_FORGOT_PASSWORD)
                   }}
-                  title="Vérification de code"
-                  subtitle="Code de vérification envoyé pour réinitialiser votre mot de passe"
                 />
               </motion.div>
             )}

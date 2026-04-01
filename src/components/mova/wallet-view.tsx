@@ -34,6 +34,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from '@/components/ui/collapsible'
+import MobileMoneyTopup from '@/components/mova/mobile-money-topup'
 import {
   ArrowLeft,
   Plus,
@@ -77,6 +78,8 @@ import {
   Heart,
   History,
   Headphones,
+  Info,
+  BadgeCent,
 } from 'lucide-react'
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -293,6 +296,9 @@ export default function WalletView() {
   const [addMethodOpen, setAddMethodOpen] = useState(false)
   const [defaultMethod, setDefaultMethod] = useState('pm1')
 
+  // Mobile Money topup
+  const [showMobileMoney, setShowMobileMoney] = useState(false)
+
   // Countdown timer for MOVA10 promo
   useEffect(() => {
     const timer = setInterval(() => {
@@ -452,6 +458,16 @@ export default function WalletView() {
         </div>
       </div>
 
+      {/* Mobile Money Top-up Modal */}
+      {showMobileMoney && (
+        <MobileMoneyTopup
+          userId={user?.id || 'demo'}
+          userPhone={user?.phone || undefined}
+          onSuccess={() => setShowMobileMoney(false)}
+          onClose={() => setShowMobileMoney(false)}
+        />
+      )}
+
       {/* ── Main Content ────────────────────────────────────────────── */}
       <div className="max-w-2xl mx-auto px-4 py-4 pb-8">
         <Tabs value={activeTab} onValueChange={setActiveTab}>
@@ -494,6 +510,46 @@ export default function WalletView() {
                 exit={{ opacity: 0, y: -12 }}
                 className="space-y-5"
               >
+                {/* Mobile Money Card */}
+                <Card className="overflow-hidden border-0 shadow-lg">
+                  <div className="mova-gradient p-5 text-white">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-3">
+                        <div className="w-12 h-12 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
+                          <Smartphone className="size-6" />
+                        </div>
+                        <div>
+                          <h3 className="font-bold text-base">Mobile Money</h3>
+                          <p className="text-xs text-white/70">Orange Money • MTN MoMo</p>
+                        </div>
+                      </div>
+                      <Button
+                        onClick={() => setShowMobileMoney(true)}
+                        className="bg-white/20 backdrop-blur-sm hover:bg-white/30 text-white border-0 font-semibold text-sm"
+                      >
+                        Recharger
+                      </Button>
+                    </div>
+                  </div>
+                </Card>
+
+                {/* Retirer Section Placeholder */}
+                <Card className="border-dashed border-2 border-amber-300/40 bg-amber-50/50 dark:bg-amber-950/20">
+                  <CardContent className="p-4 flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-full bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center shrink-0">
+                      <ArrowUpRight className="size-5 text-amber-600" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium text-amber-700 dark:text-amber-400">Retirer des fonds</p>
+                      <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                        <Info className="size-3" />
+                        <span>Disponible via Orange Money et MTN MoMo</span>
+                      </div>
+                    </div>
+                    <BadgeCent className="size-5 text-amber-500" />
+                  </CardContent>
+                </Card>
+
                 {/* Balance Card */}
                 <Card className="overflow-hidden border-0 shadow-lg">
                   <div className="mova-gradient p-6 text-white">

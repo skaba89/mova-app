@@ -339,6 +339,33 @@ export const updateNotificationSchema = z.object({
   status: NotificationStatusEnum,
 });
 
+// ─── 10b. PUSH NOTIFICATIONS ─────────────────────────────────────────────
+
+/** Web Push subscription object (VAPID) */
+export const pushSubscriptionSchema = z.object({
+  endpoint: z.string().url("L'endpoint de l'abonnement est invalide"),
+  keys: z.object({
+    p256dh: z.string().min(1, "La clé p256dh est requise"),
+    auth: z.string().min(1, "La clé auth est requise"),
+  }, { message: "Les clés de l'abonnement sont requises (p256dh, auth)" }),
+  expirationTime: z.number().nullable().optional(),
+});
+
+/** Push notification send payload */
+export const sendPushSchema = z.object({
+  userId: id,
+  title: z
+    .string()
+    .min(1, 'Le titre est requis')
+    .max(200, 'Le titre ne peut pas dépasser 200 caractères'),
+  body: z
+    .string()
+    .min(1, 'Le corps du message est requis')
+    .max(1000, 'Le corps ne peut pas dépasser 1000 caractères'),
+  data: z.record(z.string(), z.any()).optional(),
+  type: NotificationTypeEnum.optional().default('system'),
+});
+
 // ─── 11. MOTO (Moto-Taxi) ────────────────────────────────────────────────
 
 /**

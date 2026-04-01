@@ -3,6 +3,7 @@
 import { useEffect, useState, useRef, useCallback, lazy, Suspense } from 'react'
 import { useAppStore, type View } from '@/lib/mova/store'
 import { Skeleton } from '@/components/ui/skeleton'
+import PwaInstall from '@/components/mova/pwa-install'
 
 // Lazy load all views for performance
 const LandingView = lazy(() => import('@/components/mova/landing-view'))
@@ -223,6 +224,7 @@ export default function Home() {
   return (
     <>
       <MovaAnimations />
+      <PwaInstall />
       <div
         key={displayView}
         className={`min-h-screen ${isExiting ? 'mova-view-exit' : 'mova-view-enter'}`}

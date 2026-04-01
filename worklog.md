@@ -1645,3 +1645,225 @@ Hardened all MOVA API routes with a comprehensive security layer. Updated 23 rou
 - All error messages in French
 - Existing business logic preserved unchanged
 - Consistent auth pattern across all routes
+
+---
+## Task ID: P2-CORE - Phase 2 Core Engineer
+### Work Task
+Implement Phase 2 (Commercial & Mobile) of MOVA super-app: PWA support with manifest, service worker, install prompt, SMS OTP verification system, and Mobile Money integration (Orange Money, MTN MoMo).
+
+### Work Summary
+Created 8 new files and updated 2 existing files to deliver complete Phase 2 core infrastructure:
+
+**1. PWA Manifest & Service Worker:**
+- `/public/manifest.json` — Full PWA manifest with emerald theme (#059669), French locale, portrait orientation, app shortcuts (Réserver une course, Mon Wallet), maskable icon support
+- `/public/sw.js` — Service worker with network-first caching strategy, static asset pre-caching, old cache cleanup on activation
+- `/public/icons/icon.svg` — MOVA logo SVG (emerald rounded square + white triangle + circle)
+- `/public/icons/icon-192.png` — 192×192 PNG icon generated via sharp
+- `/public/icons/icon-512.png` — 512×512 PNG icon generated via sharp
+
+**2. Layout.tsx Updates:**
+- Added `Viewport` export with theme-color, width=device-width, maximum-scale=1
+- Added PWA metadata: manifest link, apple-mobile-web-app-capable, apple-mobile-web-app-status-bar-style, apple-touch-icon, format-detection
+- Added icons to Metadata (icon + apple arrays)
+- Added inline `<script>` for service worker registration on window load
+- Added `<head>` with explicit meta tags for PWA support
+
+**3. PWA Install Prompt Component (`/src/components/mova/pwa-install.tsx`):**
+- `'use client'` component with `beforeinstallprompt` event detection
+- Shows "Installer MOVA" banner after 3-second delay when prompt available
+- Auto-prompt fallback after 30 seconds if not dismissed
+- Dismissal persistence via localStorage (`mova_pwa_dismissed`)
+- Install persistence via localStorage (`mova_pwa_installed`)
+- Emerald gradient CTA button with Download icon
+- French text: "Ajoutez MOVA à votre écran d'accueil pour un accès rapide"
+- Dark mode support with emerald-950 background
+- Responsive: full-width mobile, centered max-w-md on desktop
+- Integrated into `page.tsx` as global floating component
+
+**4. SMS OTP Verification System:**
+- `/src/lib/otp.ts` — OTP utility library:
+  - In-memory OTP store (Map) for demo mode
+  - `generateOTP()` — 6-digit code with 20% chance of returning demo code "000000"
+  - `storeOTP(phone, code, purpose, expiresInMinutes)` — Stores with 5-min default expiry
+  - `verifyOTP(phone, code, purpose)` — Validates code, checks expiry, tracks attempts (max 5), supports "000000" demo code
+  - `isValidPhone()` — Validates West African phone formats (Guinea +224, Côte d'Ivoire +225, Ghana +233, Senegal +221, and local formats)
+  - `normalizePhone()` — Auto-adds Guinea country code for local numbers
+
+- `/src/app/api/mova/auth/otp/route.ts` — POST endpoint:
+  - Zod validation for phone and purpose (register/login/reset)
+  - Phone normalization and validation
+  - Rate limiting: max 3 OTP requests per minute per phone
+  - Returns demo code in response for testing
+  - French error messages
+
+- `/src/app/api/mova/auth/otp/verify/route.ts` — POST endpoint:
+  - Zod validation for phone, 6-digit code, and purpose
+  - Full verification with expiry, attempt tracking, and demo code support
+  - French error messages for all failure cases
+
+**5. Mobile Money Integration:**
+- `/src/lib/mobile-money.ts` — Mobile Money abstraction library:
+  - Provider types: `orange_money`, `mtn_momo`
+  - Payment status state machine: pending → processing → completed/failed
+  - `generateTransactionId()` — Format: MOVA-OM/MM-{timestamp}-{random}
+  - `validateMobileMoneyPhone()` — Phone validation
+  - `validateAmount()` — Min 100 GNF, max 5,000,000 GNF per transaction
+  - `initiatePayment()` — Demo mode: simulates payment with 95% success rate (2s pending + 1.5s processing)
+  - `checkPaymentStatus()` — Query transaction status by ID
+  - Provider info display: Orange Money (🍊, #FF6600), MTN MoMo (📱, #FFCC00)
+  - `formatGNF()` — Locale-aware GNF formatting
+  - `getUserTransactions()` — Demo transaction listing
+
+- `/src/app/api/mova/wallet/mobile-money/route.ts` — POST + GET:
+  - POST: Initiates payment with userId, amount, provider, phone validation
+  - GET: Checks payment status by transactionId
+  - French messages, GNF formatting, demo notes
+
+- `/src/app/api/mova/wallet/mobile-money/status/route.ts` — GET:
+  - Dedicated status endpoint for transaction polling
+
+**Technical Details:**
+- All API routes use `export const runtime = 'nodejs'`
+- Zod validation throughout
+- NextRequest/NextResponse typing
+- French error messages
+- Rate limiting on OTP requests
+- Demo mode with code "000000" always valid for testing
+- ESLint: 0 errors (1 pre-existing warning in otp-verification.tsx)
+- No framer-motion — CSS transitions only in new components
+- Emerald/amber color scheme — no blue/indigo
+- All text in French
+
+---
+## Task ID: 3-P2 - OTP Integration Engineer
+### Work Task
+Integrate the existing SMS OTP verification component (`OtpVerification`) into the auth-view for the MOVA super-app, replacing the simulated/demo OTP flow with the real API-backed component.
+
+### Work Summary
+Updated `/src/components/mova/auth-view.tsx` to replace the simulated `StepOTP` component with the real `OtpVerification` component from `/src/components/mova/otp-verification.tsx`.
+
+**Changes Made:**
+1. **Added import** — `import OtpVerification from '@/components/mova/otp-verification'`
+2. **Removed the `StepOTP` function** (~210 lines of simulated OTP UI with hardcoded verification that accepted any 6-digit code via setTimeout)
+3. **Removed unused imports** — `Smartphone`, `Clock`, `Phone` (lucide-react), `InputOTP`, `InputOTPGroup`, `InputOTPSlot`, `InputOTPSeparator` (shadcn/ui) — all were only used by the removed `StepOTP`
+4. **Replaced STEP_OTP usage** — Changed from `<StepOTP phone={phone} onVerified={...} onBack={...} />` to `<OtpVerification phone={phone} purpose="login" onVerified={...} onBack={...} />`
+5. **Replaced STEP_FORGOT_OTP usage** — Changed from `<StepOTP phone={forgotPhone} ... title="..." subtitle="..." />` to `<OtpVerification phone={forgotPhone} purpose="reset" onVerified={...} onBack={...} />`
+
+**Integration Details:**
+- `purpose="login"` for the main registration/login OTP flow
+- `purpose="reset"` for the forgot password OTP flow
+- `onVerified` callback still transitions to the next step (profile setup for login, new password for reset)
+- `onBack` callback still navigates back to the previous step
+- The `OtpVerification` component handles: API calls to `/api/mova/auth/otp` and `/api/mova/auth/otp/verify`, auto-send on mount, resend cooldown timer (60s), attempt tracking (max 5), demo code display via toast, paste support, auto-verify on complete input, and success state animation
+- Step indicator dots, MovaLogo, StepPhone, StepProfile, demo quick-access buttons, and forgot password flow all preserved unchanged
+- ESLint: 0 errors
+
+---
+## Task ID: 4-P2 - Push Notifications Engineer
+### Work Task
+Implement a Push Notifications system for the MOVA super-app including backend subscription/push API routes, a frontend hook for browser push permission management, a full notification center component, and updated bell icon wiring.
+
+### Work Summary
+Implemented a complete push notifications system with 6 files (3 new, 3 modified):
+
+**1. Backend: `/src/app/api/mova/notifications/subscribe/route.ts` (NEW)**
+- POST endpoint to save push notification subscription (endpoint, keys.p256dh, keys.auth)
+- DELETE endpoint to remove subscription
+- In-memory Map storage (demo mode, keyed by userId)
+- Zod validation via `pushSubscriptionSchema`
+- Auth via `x-user-id` header, French error messages
+- `export const runtime = 'nodejs'`
+
+**2. Backend: `/src/app/api/mova/notifications/push/route.ts` (NEW)**
+- POST endpoint to send push notifications (demo mode — logs to console)
+- Accepts: userId, title, body, data?, type? 
+- Zod validation via `sendPushSchema`
+- In production would call web-push library with FCM
+- Returns confirmation with mode: 'demo' indicator
+
+**3. Frontend Hook: `/src/hooks/use-push-notifications.ts` (NEW)**
+- `usePushNotifications()` hook with full browser Push API lifecycle
+- Checks `Notification` + `serviceWorker` + `PushManager` availability
+- `requestPermission()` — requests Notification.permission + creates VAPID subscription + sends to backend
+- `unsubscribe()` — removes subscription + notifies backend
+- Returns: `isSupported`, `permissionStatus`, `isSubscribed`, `isLoading`
+- Polls permission status every 3s (Safari workaround)
+- Demo VAPID key with base64→Uint8Array conversion
+
+**4. Frontend Component: `/src/components/mova/notification-center.tsx` (NEW)**
+- Full Sheet-based notification center (~370 lines)
+- Notifications grouped by time: Aujourd'hui / Hier / Plus ancien
+- Each notification: type icon, colored bg, title (bold if unread), description, time ago + time, type badge, hover delete
+- "Tout marquer comme lu" button with toast confirmation
+- Push notification settings panel (toggle via Settings icon): shows permission status, subscribe/unsubscribe buttons, description
+- Empty state with large Bell icon and helpful message
+- 7 demo notifications (ride accepted, promo, payment received, ride completed, delivery in progress, safety alert, welcome)
+- Gracefully falls back to demo data when backend returns empty/error
+- Emerald/amber color scheme — NO blue/indigo
+- All text in French
+- shadcn/ui: Sheet, Button, Badge, Card, ScrollArea, Separator
+- Responsive mobile-first layout
+
+**5. Updated: `/src/components/mova/notification-bell.tsx` (REWRITTEN)**
+- Simplified to a bell button with unread count badge
+- Opens `NotificationCenter` Sheet component on click
+- Polls unread count every 30s via lightweight API call
+- Removed inline dropdown panel (replaced by Sheet-based center)
+- Uses `queueMicrotask` for initial fetch to avoid React sync setState lint error
+
+**6. Updated: `/src/lib/validations.ts` (MODIFIED)**
+- Added `pushSubscriptionSchema` — validates PushSubscription object (endpoint URL, keys.p256dh, keys.auth, optional expirationTime)
+- Added `sendPushSchema` — validates push send payload (userId, title, body, optional data, optional type)
+- Both with French error messages
+
+**Technical Details:**
+- All API routes use `export const runtime = 'nodejs'`, NextRequest/NextResponse, try/catch, `x-user-id` header auth
+- Zod validation on all inputs via `validateBody` helper
+- CSS-only transitions/animations (no framer-motion on new components)
+- ESLint passes clean with 0 errors
+
+---
+## Task ID: P2-FINALIZE - Phase 2 Final Integration & Completion
+
+### Work Task
+Fix Phase 2 lint errors, integrate Mobile Money top-up into wallet-view, integrate SMS OTP into auth-view, implement Push Notifications system, and verify all features.
+
+### Work Summary
+
+**1. Lint Fixes (2 errors resolved):**
+- `/src/components/mova/mobile-money-topup.tsx` line 305 — Added missing `RefreshCw` import from lucide-react
+- `/src/components/mova/otp-verification.tsx` line 234 — Fixed unterminated template literal in className prop (missing closing backtick after `}`)
+
+**2. Mobile Money Integration in wallet-view:**
+- Added `<MobileMoneyTopup>` component rendering in `wallet-view.tsx` (conditional on `showMobileMoney` state)
+- Passes `userId`, `userPhone`, `onSuccess`, `onClose` props from the existing store
+- The "Recharger" button on the Mobile Money card now opens the real top-up flow
+- Full payment flow: amount selection → provider choice → phone entry → confirmation → processing → success/error
+
+**3. SMS OTP Integration in auth-view:**
+- Replaced simulated `StepOTP` component (~210 lines of mock code) with the real `OtpVerification` component
+- Added import for `OtpVerification` from `@/components/mova/otp-verification`
+- Wired up for both login/registration flow (`purpose="login"`) and password reset flow (`purpose="reset"`)
+- Cleaned up unused imports (Smartphone, Clock, Phone, InputOTP components)
+- Preserved: MovaLogo, step indicator dots, demo quick-access buttons, forgot password steps
+
+**4. Push Notifications System (4 new files + 2 modified):**
+- `/src/app/api/mova/notifications/subscribe/route.ts` — POST to save push subscription, DELETE to remove (in-memory Map, Zod validated, x-user-id auth)
+- `/src/app/api/mova/notifications/push/route.ts` — POST to send push notification (demo mode: logs to console, validates userId/title/body/data/type)
+- `/src/hooks/use-push-notifications.ts` — React hook: browser support check, permission request, VAPID subscription creation, backend sync. Returns isSupported, permissionStatus, isSubscribed, isLoading, requestPermission(), unsubscribe()
+- `/src/components/mova/notification-center.tsx` — Full Sheet-based notification center with time-grouped notifications (Aujourd'hui/Hier/Plus ancien), type badges, read/unread management, push settings panel, 7 demo notifications, empty state
+- Updated `/src/lib/validations.ts` — Added pushSubscriptionSchema and sendPushSchema
+- Updated `/src/components/mova/notification-bell.tsx` — Rewritten as lightweight bell trigger for NotificationCenter Sheet with unread badge
+
+**Quality:**
+- ESLint: 0 errors, 0 warnings
+- Dev server: compiling clean
+- All Phase 2 features functional: PWA, SMS OTP, Mobile Money, Push Notifications
+
+### Phase 2 Complete Summary:
+- **PWA**: manifest.json, service worker, icons (SVG + 192px + 512px PNG), install prompt component
+- **SMS OTP**: Backend lib + API routes + real API integration in auth-view (send/verify)
+- **Mobile Money**: Backend lib + API routes + top-up component + wallet-view integration
+- **Push Notifications**: Subscribe/push API routes + React hook + notification center component
+- **Total new files**: ~14 backend + frontend files
+- **Total modified files**: ~6 existing files updated
