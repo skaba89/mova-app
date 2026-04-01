@@ -19,7 +19,7 @@ ENV NODE_ENV=production
 RUN bun run build
 
 # ─── Stage 2: Production ──────────────────────────────────────────────────
-FROM node:20-slim AS production
+FROM node:25-slim AS production
 
 WORKDIR /app
 
