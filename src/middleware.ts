@@ -22,6 +22,7 @@ const PUBLIC_ROUTES: PublicRoute[] = [
   { pathname: '/api/mova/auth/register', methods: ['POST'] },
   { pathname: '/api/mova/fare', methods: ['GET', 'POST'] },
   { pathname: '/api/mova/zones', methods: ['GET'] },
+  { pathname: '/api/mova/health', methods: ['GET'] },
 ];
 
 /**
@@ -35,6 +36,7 @@ interface AdminRoute {
 const ADMIN_ROUTES: AdminRoute[] = [
   { pathname: '/api/mova/analytics' },
   { pathname: '/api/mova/incidents', methods: ['POST'] },
+  { pathname: '/api/mova/admin/monitoring', methods: ['GET'] },
 ];
 
 function isPublicRoute(pathname: string, method: string): boolean {

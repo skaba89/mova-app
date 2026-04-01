@@ -1866,4 +1866,247 @@ Fix Phase 2 lint errors, integrate Mobile Money top-up into wallet-view, integra
 - **Mobile Money**: Backend lib + API routes + top-up component + wallet-view integration
 - **Push Notifications**: Subscribe/push API routes + React hook + notification center component
 - **Total new files**: ~14 backend + frontend files
-- **Total modified files**: ~6 existing files updated
+- **Total modified files**: ~6 existing files
+
+---
+## Task ID: 3-INFRA - Infrastructure Engineer
+### Work Task
+Create 3 infrastructure files for MOVA super-app: in-memory cache utility, advanced rate limiter, and background job queue system.
+
+### Work Summary
+Created 3 production-ready infrastructure utility files in `/src/lib/` with zero external dependencies:
+
+**1. `/src/lib/cache.ts` — Redis-Compatible In-Memory Cache (~230 lines)**
+- Singleton `cache` object with Redis-like API for future migration
+- `get<T>(key)` — Generic typed retrieval with auto-expiration check
+- `set(key, value, ttlSeconds?)` — Store with optional TTL (default 5 min)
+- `del(key)` — Delete single key
+- `has(key)` — Existence check (respects TTL)
+- `clear()` / `flush()` — Remove all entries
+- `keys(pattern?)` — Glob pattern matching with `*` wildcard support
+- `stats()` — Returns `{ keys, hits, misses, hitRate }` for monitoring
+- `resetStats()` — Reset hit/miss counters and clear cache
+- Internal: `Map<string, CacheEntry>` with `{ value, expires }` structure
+- Auto-cleanup via `setInterval` every 60s with `unref()` for graceful shutdown
+- Hits/misses tracked for every `get()` call
+
+**2. `/src/lib/rate-limit-advanced.ts` — Advanced Rate Limiter (~300 lines)**
+- Uses `cache.ts` for all storage (TTL-based, no separate Map)
+- `checkLimit(identifier, options)` — Sliding window counter algorithm
+- Options: `{ maxRequests, windowMs, blockDurationMs, banThreshold, banMultiplier }`
+- `checkRequest(request, prefix?, options?)` — Convenience method extracting IP from Next.js Request
+- `getBlocked(identifier)` — Check if identifier is currently banned
+- `unblock(identifier)` — Clear block status, violations, and sliding window
+- `block(identifier, durationMs?)` — Manual block (admin action)
+- `getStats()` — `{ totalChecks, totalBlocked, activeLimits, totalBanned, topViolators[] }`
+- `resetAll()` — Clear everything including statistics
+- Auto-ban: After `banThreshold` (default 5) consecutive violations, exponential block duration (5min × 2^n, capped at 24h)
+- Grace period: Violations reset when usage drops below 50% of limit
+- Result: `{ allowed, remaining, resetAt, blocked, reason, violations }`
+
+**3. `/src/lib/job-queue.ts` — Background Job Queue (~710 lines)**
+- Job types: `'sms' | 'push' | 'mobile_money' | 'email' | 'analytics' | 'cleanup'`
+- `enqueue(type, payload, options?)` — Returns jobId with optional delay, maxAttempts, timeoutMs
+- `processNext(queueType?)` — FIFO processing of eligible pending jobs
+- `getJob(jobId)` / `getAllJobs(filter?)` — Query jobs by ID or type/status filter
+- `cancelJob(jobId)` — Cancel pending/processing jobs
+- `retryJob(jobId)` — Reset failed jobs for fresh retry
+- `getQueueStats(type?)` — `{ pending, processing, completed, failed, total }`
+- `getFailedJobs()` — Sorted by completion time (most recent first)
+- `clearCompleted()` — Remove completed/cancelled jobs, returns count
+- `processAll(queueType?)` — Batch process up to 100 eligible jobs
+- `registerHandler(type, async handler)` — Custom handler registry
+- `startProcessor(intervalMs?)` / `stopProcessor()` / `isProcessing()` — Auto-processing loop (default 5s)
+- `resetAll()` / `removeJob(jobId)` — Maintenance methods
+- `handlerCount` / `size` — Getter properties for introspection
+- Built-in handlers: `cleanup` (clears expired cache + stale jobs), `analytics` (logs stats)
+- Auto-retry: Exponential backoff (1s, 2s, 4s, 8s...), max 3 attempts default
+- Job timeout: 30s default via `Promise.race`
+- Job interface: `{ id, type, payload, status, attempts, maxAttempts, createdAt, startedAt, completedAt, error, timeoutMs, nextRetryAt }`
+
+**Technical Details:**
+- All files use TypeScript with full JSDoc documentation on every public function
+- Usage examples provided as block comments at top of each file
+- No external dependencies — pure Node.js APIs (Map, setInterval, setTimeout)
+- ESLint: 0 errors, 0 warnings
+- No existing files were modified updated
+---
+## Task ID: 3-MONITOR — Monitoring Engineer
+### Work Task
+Create backend monitoring infrastructure for the MOVA super-app: error logger, health check API, admin monitoring dashboard, and middleware updates.
+
+### Work Summary
+
+Created 3 new files and modified 1 existing file to build comprehensive monitoring infrastructure:
+
+**1. `/src/lib/error-logger.ts` — Application Error Logger (~300 lines)**
+- Structured in-memory logging with 3 levels: error, warning, info
+- `logError(error, context?)` returns unique error ID string for reference
+- `logWarning(message, context?)` and `logInfo(message, context?)` for non-error logging
+- `getErrors(limit?)`, `getWarnings(limit?)`, `getInfo(limit?)` — most recent first
+- `getStats()` returns aggregate counts and last error timestamp
+- `clear()` resets all entries and counter
+- Max 1000 entries FIFO eviction, auto-cleanup of entries older than 24 hours
+- Auto-cleanup timer every 5 minutes (unref for clean shutdown)
+- Development mode: auto-logs to console
+- Context extraction: path, method, userId extracted as top-level fields
+- Sentry-compatible interface pattern for future integration
+
+**2. `/src/app/api/mova/health/route.ts` — System Health Check (GET, public)**
+- Tests database connectivity with `db.$queryRaw\`SELECT 1\`` measuring latency
+- Aggregates stats from `cache.stats()`, `rateLimiter.getStats()`, `jobQueue.getQueueStats()`
+- Reports `process.memoryUsage()` heap stats (usedMB, totalMB, percentage)
+- Returns status: healthy / degraded / unhealthy
+  - unhealthy if database is down
+  - degraded if any non-database subsystem is down
+- Includes: uptime, version, environment, timestamp
+- Cache-Control: no-store, X-Response-Time header
+- No authentication required (added to PUBLIC_ROUTES in middleware)
+
+**3. `/src/app/api/mova/admin/monitoring/route.ts` — Admin Monitoring Dashboard (GET, admin-only)**
+- Verifies x-user-role header === admin (403 if not)
+- System info: uptime, memory (heap/rss), Node.js version, platform, PID
+- Database stats: parallel count queries for Users, Rides, Wallets, Transactions, Deliveries, Bookings, Incidents
+- Cache data: keys, hits, misses, hitRate, topKeys (first 20)
+- Rate limiter: totalChecks, totalBlocked, activeLimits, totalBanned, topViolators
+- Job queue: full stats + recentFailed (last 10) + currently processing (last 10)
+- API section: recentErrors from errorLogger (last 20), slowEndpoints from cache keys, loggerStats
+- Notification stats: sent, failed, subscribed users
+- All database queries run in parallel (Promise.all) for performance
+- Added to ADMIN_ROUTES in middleware
+
+**4. `/src/middleware.ts` — Updated**
+- Added `/api/mova/health` to PUBLIC_ROUTES (GET, no auth required)
+- Added `/api/mova/admin/monitoring` to ADMIN_ROUTES (GET, admin role required)
+
+**Quality:**
+- ESLint: 0 errors on all new and modified files
+- All routes use `export const runtime = "nodejs"`
+- NextRequest/NextResponse typing throughout
+- try/catch error handling on all subsystem health checks
+- French error messages for user-facing errors (403)
+- English for technical/monitoring data
+
+
+---
+## Task ID: 3-CICD - DevOps Engineer
+### Work Task
+Create CI/CD pipeline for MOVA super-app using GitHub Actions. Includes CI workflow (lint, docker build, health check), deployment workflow (push to GHCR), and Dependabot configuration.
+
+### Work Summary
+Created 3 GitHub Actions configuration files (363 total lines) for the MOVA CI/CD pipeline:
+
+**1. `.github/workflows/ci.yml` (155 lines) — CI Pipeline**
+- **Triggers**: Push to `main`/`develop`, PRs to `main`, with concurrency group to cancel in-progress runs
+- **Job 1 — Lint & Type Check**: Uses `oven-sh/setup-bun@v2`, installs deps with `--frozen-lockfile`, runs ESLint + Prisma generate + TypeScript type check (`tsc --noEmit`, non-blocking)
+- **Job 2 — Docker Build Test**: Uses `docker/setup-buildx-action@v3` + `docker/build-push-action@v6` with GHA caching, builds image without push, reports image size
+- **Job 3 — Health Check**: `docker compose up -d --build`, waits 15s for Prisma migration, then polls `/api/mova/health` up to 10 times (5s interval = 60s total), also checks root `/` endpoint, cleanup on failure
+- All steps have explanatory comments; health check outputs full JSON response on success
+
+**2. `.github/workflows/deploy.yml` (138 lines) — Deployment Pipeline**
+- **Triggers**: Push to `main` (auto-deploy) + `workflow_dispatch` with staging/production selector
+- **Concurrency**: One deployment per environment, never cancels in-progress
+- **Uses GitHub Environments** for approval gates and secrets scoping
+- **Steps**: Checkout → Buildx → GHCR login (automatic `GITHUB_TOKEN`) → Docker metadata extraction (`docker/metadata-action@v5`) → Build + push with GHA cache → Markdown deployment summary to `$GITHUB_STEP_SUMMARY`
+- **Image tags**: `:latest`, `:<sha>`, `:<branch>`, `:<env>-latest` (manual only)
+- **Post-deploy smoke test** job (staging only) with placeholder for future deployment target URL
+
+**3. `.github/dependabot.yml` (70 lines) — Dependency Auto-Updates**
+- **npm**: Weekly, groups minor/patch updates for production and dev separately, max 5 open PRs, commit prefix `deps`
+- **Docker**: Weekly (Dockerfile base images — oven/bun + node:20-slim), max 3 PRs, commit prefix `docker`
+- **GitHub Actions**: Weekly (workflow action versions), max 5 PRs, commit prefix `ci`
+- All with descriptive labels for easy filtering
+
+**Key Design Decisions:**
+- No secrets hardcoded — uses `secrets.GITHUB_TOKEN` (auto-provided by GitHub)
+- Uses `docker/build-push-action@v6` and `docker/metadata-action@v5` (latest stable versions)
+- Health check targets `/api/mova/health` which validates: database, cache, rate limiter, job queue, and memory
+- Docker Compose health check accounts for `entrypoint.sh` running `prisma db push` on first start (~15s)
+- TypeScript check is `continue-on-error: true` since `next.config.ts` has `ignoreBuildErrors: true`
+
+---
+## Task ID: 3-DASHBOARD - Frontend Dashboard Engineer
+### Work Task
+Create an admin monitoring dashboard component that displays system health, cache stats, job queue stats, and recent errors, accessible from the existing admin panel.
+
+### Work Summary
+
+**Files Created:**
+- `/src/components/mova/admin-monitoring-view.tsx` — Full monitoring dashboard component (~520 lines)
+
+**Files Modified:**
+- `/src/lib/mova/store.ts` — Added `'monitoring'` to the `View` union type
+- `/src/app/page.tsx` — Added lazy import for `AdminMonitoringView` and registered it in the `viewComponents` map
+- `/src/components/mova/admin-view.tsx` — Added "Monitoring" nav item to sidebar with `Activity` icon; updated `handleTabChange` to navigate to standalone monitoring view via `setView('monitoring')` when the Monitoring nav item is clicked
+
+**Dashboard Features:**
+1. **Header Bar** — Sticky top bar with emerald gradient "MOVA Monitoring" title, `Activity` icon, overall health status badge (healthy/degraded/unhealthy), auto-refresh "Actualisé il y a Xs" badge, manual refresh button, back button via `goBack()`
+2. **System Status Cards (4-card grid)** — Database (latency ms), Cache (keys + hit rate progress bar), Rate Limiter (total checks + blocked count), Job Queue (pending + processing + failed counts). Each card has status dot (green/yellow/red), icon, title, main metric, sub-metric
+3. **Memory & Resources + API Stats** — Two-column layout: memory usage (used/total MB, percentage progress bar, RSS), system uptime (days/hours/minutes), Node.js version, platform, environment. API stats: error/warning/total log counts, notification stats, API response time
+4. **Database Stats** — Grid of stat cards: Total Users, Total Rides, Total Wallets, Total Transactions, each with icon and number
+5. **Recent Errors Log** — Scrollable table (max-h-80) with columns: timestamp, level (error/warning color-coded), message, path, method. Empty state with green checkmark when no errors
+6. **Job Queue Details** — Stats grid (pending/processing/completed/failed), currently processing jobs list with spinner animation, recent failed jobs list with error messages, "Relancer les échouées" retry button. Empty state when all jobs succeeded
+7. **Slow Endpoints** (conditional) — Table showing endpoints with high average response times, color-coded badges (red >1000ms, amber >500ms, green otherwise)
+
+**Auto-refresh Logic:**
+- Monitoring data: polls every 30s via `setInterval`
+- Health check: polls every 10s via `setInterval`
+- All intervals cleaned up on unmount
+- "Time ago" counter updates every second via separate `setInterval`
+
+**Design:**
+- Emerald/amber color scheme (no blue/indigo)
+- All text in French
+- Responsive mobile-first grid layouts
+- shadcn/ui components: Card, Badge, Button, Table, Progress, Separator, ScrollArea, Skeleton
+- Lucide icons throughout
+- CSS transitions/animations only (no framer-motion)
+- Loading skeleton on initial load
+- Error state with retry button
+- Uses JWT auth headers + `x-user-role` header for API authorization
+
+**ESLint:** Passes clean (0 errors, 0 warnings)
+
+---
+## Task ID: P3-COMPLETE - Phase 3: Scaling & Monitoring
+
+### Work Task
+Implement Phase 3 (Scaling & Monitoring) of MOVA deployment plan: Cache layer, advanced rate limiting, job queue system, error monitoring, health check API, admin monitoring dashboard, CI/CD pipeline.
+
+### Work Summary
+
+**1. Infrastructure Libraries (3 new files):**
+- `/src/lib/cache.ts` — Redis-compatible in-memory cache with TTL, pattern matching, hit/miss stats, auto-cleanup
+- `/src/lib/rate-limit-advanced.ts` — Sliding window rate limiter with per-user/per-IP tracking, auto-ban, block management
+- `/src/lib/job-queue.ts` — Background job queue with FIFO processing, exponential backoff retry, handler registry, auto-processor
+
+**2. Error Logging & Monitoring APIs (3 new files):**
+- `/src/lib/error-logger.ts` — Structured in-memory error logger (max 1000 entries, 24h auto-cleanup, Sentry-ready interface)
+- `/src/app/api/mova/health/route.ts` — Public health check endpoint (DB latency, cache, rate limit, job queue, memory stats)
+- `/src/app/api/mova/admin/monitoring/route.ts` — Admin-only monitoring dashboard API (comprehensive system + DB + queue + error stats)
+
+**3. Middleware Update:**
+- `/src/middleware.ts` — Added `/api/mova/health` to public routes, `/api/mova/admin/monitoring` to admin routes
+
+**4. Admin Monitoring Dashboard:**
+- `/src/components/mova/admin-monitoring-view.tsx` (~520 lines) — Full monitoring UI with:
+  - System status cards (DB, Cache, Rate Limiter, Job Queue)
+  - Memory & resources with progress bar
+  - Database entity counts
+  - Recent errors log table
+  - Job queue details with retry functionality
+  - Auto-refresh (health 10s, monitoring 30s)
+- Updated `admin-view.tsx` — Added "Monitoring" sidebar nav item
+- Updated `page.tsx` — Added lazy import + viewComponents registration
+- Updated `store.ts` — Added 'monitoring' to View type
+
+**5. CI/CD Pipeline (3 new files):**
+- `.github/workflows/ci.yml` — CI: lint + type check, Docker build test, health check verification
+- `.github/workflows/deploy.yml` — CD: Docker push to GHCR, environment-based deployment with approval gates
+- `.github/dependabot.yml` — Auto-updates for npm, Docker, GitHub Actions (weekly)
+
+**Quality:**
+- ESLint: 0 errors, 0 warnings
+- All French text, emerald/amber theme
+- Zero external dependencies for infrastructure libs
+- 15 files changed: 10 new, 5 modified

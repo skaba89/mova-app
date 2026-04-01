@@ -311,6 +311,7 @@ const navItems = [
   { id: "passengers", label: "Passagers", icon: Users },
   { id: "zones", label: "Zones", icon: Map },
   { id: "settings", label: "Paramètres", icon: Settings },
+  { id: "monitoring", label: "Monitoring", icon: Activity },
 ] as const
 
 type NavItem = (typeof navItems)[number]["id"]
@@ -660,6 +661,12 @@ export default function AdminView() {
   }
 
   const handleTabChange = (id: NavItem) => {
+    // Navigate to monitoring standalone view via the store
+    if (id === 'monitoring') {
+      setView('monitoring')
+      setMobileOpen(false)
+      return
+    }
     setActiveTab(id)
     setMobileOpen(false)
   }

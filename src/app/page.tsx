@@ -22,6 +22,7 @@ const SchoolView = lazy(() => import('@/components/mova/school-view'))
 const PromotionsView = lazy(() => import('@/components/mova/promotions-view'))
 const ReferralView = lazy(() => import('@/components/mova/referral-view'))
 const ProfileView = lazy(() => import('@/components/mova/profile-view'))
+const AdminMonitoringView = lazy(() => import('@/components/mova/admin-monitoring-view'))
 
 /* ─── CSS keyframe animations (replaces framer-motion) ─── */
 function MovaAnimations() {
@@ -159,6 +160,7 @@ const viewComponents: Record<View, React.LazyExoticComponent<React.ComponentType
   promotions: PromotionsView,
   referral: ReferralView,
   profile: ProfileView,
+  monitoring: AdminMonitoringView,
 }
 
 export default function Home() {
