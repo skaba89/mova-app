@@ -56,6 +56,12 @@ model User {
 
   // NOTIFICATIONS
   notifications      Notification[]
+
+  // INTERCITY
+  intercityRides    IntercityRide[]    @relation("PassengerIntercity")
+
+  // SCHOOL TRANSPORT
+  schoolSubscriptions SchoolTransport[] @relation("ParentSchoolTransport")
 }
 
 model Vehicle {
@@ -427,4 +433,82 @@ model Notification {
   @@index([userId])
   @@index([status])
   @@index([createdAt])
+}
+
+// ============ INTERCITY RIDES ============
+
+model IntercityRide {
+  id              String    @id @default(cuid())
+  passengerId     String
+  status          String    @default("pending") // pending, confirmed, boarding, in_progress, completed, cancelled
+
+  departureCity   String
+  arrivalCity     String
+
+  pickupAddress   String
+  pickupLat       Float
+  pickupLng       Float
+
+  dropoffAddress  String
+  dropoffLat      Float
+  dropoffLng      Float
+
+  vehicleType     String    @default("bus_shared") // bus_shared, car_shared, car_private
+  seats           Int       @default(1)
+  scheduledDate   DateTime
+
+  estimatedFare   Float
+  actualFare      Float?
+  distance        Float?    // in km
+  duration        Int?      // in minutes
+
+  startedAt       DateTime?
+  completedAt     DateTime?
+  cancelledAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  passenger       User      @relation("PassengerIntercity", fields: [passengerId], references: [id])
+
+  @@index([passengerId])
+  @@index([status])
+  @@index([departureCity])
+  @@index([arrivalCity])
+  @@index([scheduledDate])
+}
+
+// ============ SCHOOL TRANSPORT ============
+
+model SchoolTransport {
+  id              String   @id @default(cuid())
+  parentId        String
+  childName       String
+  schoolName      String
+
+  homeAddress     String
+  homeLat         Float
+  homeLng         Float
+  homeZone        String
+
+  schoolAddress   String
+  schoolLat       Float
+  schoolLng       Float
+  schoolZone      String
+
+  schedule        String   @default("both") // morning, afternoon, both
+  packageType     String   @default("monthly") // monthly, quarterly, yearly
+
+  price           Float
+  status          String   @default("active") // active, paused, expired, cancelled
+
+  startsAt        DateTime @default(now())
+  expiresAt       DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  parent          User     @relation("ParentSchoolTransport", fields: [parentId], references: [id])
+
+  @@index([parentId])
+  @@index([status])
+  @@index([schedule])
 }

@@ -1113,3 +1113,236 @@ Stage Summary:
 - Bookings API enhanced with zone-based fare estimation
 - Rides API enhanced with vehicle type, notes, distance, duration support
 - ESLint passes clean with 0 errors
+
+---
+## Task ID: 2-a - Moto-Taxi Feature (API + View)
+### Work Task
+Create the Moto-Taxi feature for MOVA super-app: API route for creating/listing moto rides, and a complete frontend view with booking form, fare estimation, active ride tracking, and recent rides history.
+
+### Work Summary
+Created 2 production-ready files for the Moto-Taxi feature:
+
+**1. API Route — `/src/app/api/mova/moto/route.ts` (~180 lines):**
+- `POST /api/mova/moto` — Creates a moto-taxi ride with auto fare estimation (base 1,500 GNF + 500 GNF/km, ~60% cheaper than standard car rides). Auto-assigns moto vehicle and driver if available. Tags ride with `[MOTO]` prefix in passengerNote for identification. Returns fare breakdown in response.
+- `GET /api/mova/moto?status=xxx&passengerId=xxx&limit=20&offset=0` — Lists moto rides filtered by status and passengerId. Queries rides linked to moto vehicles via Vehicle model, with fallback to passengerNote tag matching. Includes passenger, driver, vehicle, and payment relations.
+- Zone-based distance matrix (same 5 Conakry zones) with moto-specific avg speed of 25 km/h (faster than cars in traffic).
+- French error messages, `export const runtime = 'nodejs'`, proper NextRequest/NextResponse typing.
+
+**2. View Component — `/src/components/mova/moto-view.tsx` (~520 lines):**
+
+*Architecture:*
+- `'use client'` directive with Zustand store integration (`useAppStore` for goBack, setView, user)
+- 4 standalone sub-components: `VehicleInfoCard`, `ZoneBadge`, `MotoStatusBadge`, `ActiveRideSection` — defined outside main component for ESLint compliance
+- NO framer-motion — all transitions use CSS `transition-all duration-200/300`
+- 10 Conakry locations with client-side fare estimation for instant feedback
+- `useEffect` with `queueMicrotask(() => setMounted(true))` mounting pattern
+
+*Header:*
+- Sticky glass-morphism (`mova-glass`) with back button (ArrowLeft → goBack), amber gradient Bike icon, "Mova Moto" title, user avatar
+
+*Vehicle Info Card:*
+- 4 benefit cards in 2×2 grid: Plus rapide, Moins cher, Casque fourni, Temps réel
+- Amber gradient Bike icon, pricing info card (1,500 GNF base + 500 GNF/km)
+
+*Quick Booking Form:*
+- Pickup/dropoff select dropdowns with 10 Conakry locations (zone labels)
+- Same-address warning, route indicator with MoveRight arrow
+- "Estimer le tarif" button → shows fare with amber→emerald gradient price card
+- Full price breakdown (base + km × rate = total)
+- "Modifier" / "Confirmer la moto" action buttons
+- Fetches `/api/mova/moto` POST endpoint on confirm, toast notifications
+
+*Tab Switcher (Réserver / Mes courses):*
+- Auto-switches to "Mes courses" when active ride detected
+- Pill-style tab indicator with shadow
+
+*Active Ride Tracking:*
+- ETA countdown banner with pulsing CircleDot (decrements every 3s)
+- 4-step status timeline: Demande envoyée → Chauffeur trouvé → Course en cours → Arrivé(e)
+- Route display with colored dots and ZoneBadge components
+- Driver info card with avatar, name, rating, call button
+- Distance/duration/fare display
+- Cancel button for pending/accepted rides, success message for completed
+
+*Recent Rides:*
+- Loading skeletons (3 shimmer cards)
+- Empty state with Bike icon and "Réserver maintenant" CTA
+- Ride cards with status icon, truncated route, zone badges, time ago, fare, status badge
+- Demo fallback data (3 rides) when API returns empty
+
+*Safety Info Card:*
+- Emerald safety card: "Votre sécurité d'abord" with casque mention
+
+*Popular Routes:*
+- 3 quick-fill routes (Kipé→Kaloum, Aéroport→Madina, Université→Palais)
+- Click to pre-fill booking form and scroll to top
+
+*Mobile Bottom Nav:*
+- Fixed bottom nav: Retour, Moto (active with amber indicator), Support
+
+**3. Updated `src/app/page.tsx`:**
+- Auto-login as passenger and set view to 'moto' for development preview
+- MotoView was already registered in lazy-load view map and store View type
+
+**Technical Details:**
+- Emerald/amber color scheme throughout — NO blue/indigo
+- `formatGNF` from `@/lib/mova/api` for currency formatting
+- shadcn/ui components: Button, Card, CardContent, Badge, Input, Label, Skeleton
+- Lucide icons: ArrowLeft, Bike, MapPin, Navigation, Clock, Shield, Zap, ChevronRight, Star, Check, X, Loader2, Route, Timer, TrendingDown, MoveRight, CheckCircle2, AlertCircle, CircleDot, Phone
+- Toast notifications via sonner
+- All UI text in French
+- Mobile-first responsive design (max-w-2xl centered)
+- ESLint: 0 errors
+
+
+---
+## Task ID: 2-b - Carpooling (Covoiturage) Feature
+### Work Task
+Create the Carpooling (Covoiturage) feature for MOVA super-app including API route and view component.
+
+### Work Summary
+Created 2 files implementing the full carpooling feature for MOVA:
+
+**1. API Route: `/src/app/api/mova/carpool/route.ts` (~200 lines)**
+
+- **POST /api/mova/carpool** — Creates a carpool ride using the existing Prisma Ride model. Stores carpool metadata (available seats, departure time) in the `passengerNote` field using format `CARPOOL:seats={N},departure={ISO}`. Validates seats (1-4), required fields (passengerId, addresses, zones). Calculates carpool fare using formula: `standardFare / max(availableSeats, 1) * 1.2` (standard fare split by seats + 20% platform fee). Auto-estimates distance and duration from zone distance matrix. Tries to assign an active vehicle. Returns enriched carpool data with fare breakdown.
+
+- **GET /api/mova/carpool** — Lists available carpools with filters. If `passengerId` provided, lists user's carpools (identified by CARPOOL: prefix in passengerNote). Otherwise lists available carpools filtered by `pickupZone` and `dropoffZone`, limited to pending/accepted status. Enriches each ride with parsed carpool data (availableSeats, departureTime), computed standardFare, and perSeatFare. Includes passenger, driver (with vehicles), vehicle, and payment relations.
+
+- **Fare Calculation Helpers**: Zone-based distance matrix for Conakry's 5 communes (Kaloum, Dixinn, Matam, Ratoma, Matoto). Standard fare = 3000 GNF base + 800 GNF/km. Carpool fare = (standard fare / seats) * 1.2.
+
+**2. View Component: `/src/components/mova/carpool-view.tsx` (~620 lines)**
+
+- **Architecture**: `'use client'` directive with Zustand store integration (goBack, setView, user). Hydration via `queueMicrotask(() => setMounted(true))`. 4 standalone sub-components defined outside main component: `CarpoolCard`, `MyCarpoolCard`, `StatsCard`, `PublishForm`. CSS transitions only — NO framer-motion.
+
+- **Header**: Sticky glass-morphism (`mova-glass`) with back button (ArrowLeft → goBack), Users icon + "Covoiturage" title, "Publier" action button (emerald).
+
+- **Tab 1 — Rechercher (Search)**: Search form with pickup/dropoff Select dropdowns (10 Conakry locations with zone labels), seats selector (1-4 button group), search button with toast feedback. Publish form (conditional) with pickup, dropoff, seats Select, time Input, notes Input, and "Publier le trajet" button. Available carpools list (5 demo entries) filtered by search criteria, each showing: driver avatar with initials, name, rating stars, vehicle info, route (green/amber dots with zone badges), per-seat fare badge, seat availability indicator (dot matrix), departure time, "Réserver" button, seat fill progress bar. Empty state when no results.
+
+- **Tab 2 — Mes trajets (My Carpools)**: Gradient CTA card ("Publier un trajet") with Publish button. My carpools list (2 demo entries: 1 pending, 1 completed) with status badges (En attente/Confirmé/Terminé), route details, booking count, seats remaining, per-seat fare. Cancel button on pending carpools. "Comment ça marche?" 3-step guide section.
+
+- **Tab 3 — Statistiques (Stats)**: Eco impact gradient banner with Leaf icon. 3 stats cards in responsive grid: Courses partagées (12), CO₂ économisé (45.8 kg), Argent économisé (85,000 GNF). CO₂ equivalences grid (4 items: trees, km avoided, plastic bags, streaming hours). Monthly trend bar chart (Jan–Apr) with gradient bars and GNF savings. Savings tips section (4 tips).
+
+- **Demo Data**: 5 available carpools with Conakry driver names and locations, 2 user carpools, 10 Conakry locations across 5 zones.
+
+- **Design & Technical**: Emerald/amber scheme — NO blue/indigo. Uses `formatGNF` from `@/lib/mova/api`. shadcn/ui: Button, Card, CardContent, Badge, Input, Label, Tabs/TabsList/TabsTrigger/TabsContent, Select, Avatar/AvatarFallback. Lucide icons: ArrowLeft, Users, MapPin, Star, Clock, Search, Plus, Leaf, Wallet, Car, TrendingDown, ChevronRight, X. Custom utilities: mova-glass, mova-gradient, mova-card-hover, mova-scrollbar. Toast via sonner. Mobile-first responsive (max-w-2xl centered). ESLint: 0 errors on new files.
+
+**Integration**:
+- Updated `src/app/page.tsx` to auto-login as passenger and set view to 'carpool' for development preview.
+- CarpoolView was already registered in the lazy-load view map and store View type.
+
+---
+## Task ID: 2-d - Promotions, Referral & Profile Views
+### Work Task
+Create three standalone view components for the MOVA super-app: Promotions (promotions-view.tsx), Referral/Parrainage (referral-view.tsx), and User Profile (profile-view.tsx). All views integrate with existing API routes, Zustand store, and follow established project patterns.
+
+### Work Summary
+Created three production-ready view components totaling ~1,200 lines, all following the MOVA design system (emerald/amber, mobile-first, French text, shadcn/ui, no framer-motion):
+
+**1. Promotions View — `/src/components/mova/promotions-view.tsx` (~320 lines)**
+- Header: ArrowLeft back, Gift icon (amber), "Promotions" title
+- Promo code input with auto-uppercase, Tag icon, "Appliquer" button calling POST `/api/mova/promotions` with `{ code, userId }`
+- Active promotions fetched from GET `/api/mova/promotions?active=true` — each card shows discount value (percentage/fixed), title, description, expiry date, remaining uses, copy-code button
+- User's redemption history from GET `/api/mova/promotions/user/[userId]` — shows savings per code, total savings summary card with gradient
+- Savings summary card (mova-gradient) displays total économisé and number of codes used
+- Status badges: Active (emerald), Utilisé (gray), Expiré (red)
+- Empty states for both active and used promotions sections
+- Info card explaining how to use promo codes (4-step French instructions)
+- Loading skeletons, toast feedback for all actions
+
+**2. Referral View — `/src/components/mova/referral-view.tsx` (~370 lines)**
+- Header: ArrowLeft back, UserPlus icon (emerald), "Parrainage" title
+- Hero card (mova-gradient): program description, referral code display (first 4 letters of name + 4 random digits, or server-generated MOVA-XXXXX), copy button, share buttons (WhatsApp, copy link)
+- Stats grid (2×2): Amis invités, Gains totaux, Payé, En attente — with loading skeletons
+- "Comment ça marche" section with 3-step vertical timeline: 1. Partagez votre code 2. Votre ami s'inscrit 3. Vous recevez 5,000 GNF chacun
+- Mes filleuls section: scrollable list of referred users with avatar, name, time ago, bonus amount, paid/pending badge
+- Leaderboard section: top 10 referrers with rank icons (Crown #1, Medal #2/#3), initials avatars, current user highlight ring, total earned
+- Conditions card (amber) with program rules
+- All data fetched from GET `/api/mova/referrals/[userId]` and GET `/api/mova/referrals/leaderboard`
+
+**3. Profile View — `/src/components/mova/profile-view.tsx` (~510 lines)**
+- Header: ArrowLeft back, User icon (emerald), "Mon Profil" title
+- Profile card (mova-gradient): large avatar with initials, name, zone, star rating (5 stars), camera button
+- Contact info: email, phone, member since (3 info rows with icons)
+- Stats grid (3 columns): Total courses (47), km parcourus (312), argent économisé (85,000 GNF)
+- "Informations personnelles" section: inline edit mode with name/email/phone fields, save/cancel buttons with loading state
+- "Préférences" section: Language (Français badge), Notifications toggle (Switch), Dark mode toggle (Switch) — dark mode actually toggles document class
+- "Sécurité" section: change password button opening modal dialog with current/new/confirm fields, validation
+- Quick actions section: Parrainer un ami (→ referral view with 5,000 GNF badge), Mes promotions (→ promotions view), Mon portefeuille (→ wallet view)
+- "Se déconnecter" button (red outline) calls `logout()` from store
+- Version info footer: MOVA v1.0.0 — Conakry, Guinée
+- Change password dialog: modal overlay with validation (min 6 chars, match check), loading state
+
+**Design & Technical:**
+- All 3 views use `'use client'` directive with Zustand store integration
+- Mount pattern: `useEffect(() => { queueMicrotask(() => setMounted(true)) }, [])`
+- Emerald/amber color scheme — NO blue/indigo
+- mova-gradient, mova-glass, mova-card-hover custom utilities
+- All shadcn/ui: Button, Card, Badge, Input, Label, Switch, Separator, Skeleton, ScrollArea, Avatar
+- Lucide icons: ArrowLeft, Gift, Tag, Copy, Check, Star, User, UserPlus, Share2, etc.
+- GNF formatting via `formatGNF()` from `@/lib/mova/api`
+- Toast notifications via sonner for all actions
+- French locale throughout all UI text
+- All views already registered in lazy-load view map and store View type in page.tsx
+- ESLint: 0 errors
+
+---
+## Task ID: 2-c - Intercity & School Transport Features
+### Work Task
+Create TWO features for the MOVA super-app: Intercity rides (Trajets Interurbains) and School transport (Transport Scolaire), including API routes, database models, and view components.
+
+### Work Summary
+Built 2 complete features with 2 database models, 2 API route files, and 2 view components:
+
+**1. Database Schema — 2 new models added to Prisma:**
+- `IntercityRide` — Fields: passengerId, departureCity, arrivalCity, pickupAddress/dropoffAddress with coords, vehicleType (bus_shared/car_shared/car_private), seats, scheduledDate, estimatedFare, distance, duration, status (pending/confirmed/boarding/in_progress/completed/cancelled). Indexes on passengerId, status, departureCity, arrivalCity, scheduledDate.
+- `SchoolTransport` — Fields: parentId, childName, schoolName, homeAddress/schoolAddress with coords and zones, schedule (morning/afternoon/both), packageType (monthly/quarterly/yearly), price, status (active/paused/expired/cancelled), startsAt, expiresAt. Indexes on parentId, status, schedule.
+- Added relations to User model: `intercityRides` and `schoolSubscriptions`.
+- Schema pushed to SQLite successfully.
+
+**2. API Routes:**
+
+`/api/mova/intercity/route.ts`:
+- **GET**: No filters → returns all popular routes with distances (16 routes: Conakry↔Kindia/Labé/Kankan/Nzérékoré/Boké/Mamou/Faranah/Siguiri/Dubreka/Coyah/Fria/Forécariah/Kissidougou/Macenta/Lola/Béyla) and fare calculations for all 3 vehicle types. With filters (passengerId, departureCity, arrivalCity, status, vehicleType) → paginated ride listing with passenger info.
+- **POST**: Creates intercity ride with validation (required fields, vehicle type, future date). Auto-calculates fare if not provided using distance-based pricing: bus_shared (15K base + 150/km), car_shared (25K base + 250/km), car_private (80K base + 500/km). Auto-estimates duration at 60km/h.
+
+`/api/mova/school/route.ts`:
+- **GET**: No parentId → returns pricing info (monthly 150K, quarterly 400K, yearly 1.4M GNF) and safety features list. With parentId → paginated subscriptions with summary stats (active count, total monthly spend).
+- **POST**: Registers child for school transport with full validation (required fields, schedule type, package type). Auto-calculates expiry date based on package duration. Creates active subscription.
+
+**3. Intercity View (`/src/components/mova/intercity-view.tsx`, ~430 lines):**
+- Sticky header: ArrowLeft back, Plane icon, "Trajets Interurbains" title
+- Popular routes grid (2×3): 6 routes with emoji, distance, bus fare
+- Two tabs: Réserver / Mes trajets
+- Booking form: departure/arrival city Select with swap button, vehicle type selector (3 cards with icons), date picker, seats selector
+- Live fare estimation card (mova-gradient) with distance, duration, vehicle type
+- Booking confirmation dialog with full recap and submit
+- Trip history with 6 filter buttons (Tous/En attente/Confirmés/En cours/Terminés/Annulés)
+- 5 demo trips with status badges, route details, vehicle type, fare
+- Safety features card: Chauffeurs vérifiés, Assurance incluse, Suivi GPS, Ponctualité
+- Emerald/amber color scheme, mobile-first, NO framer-motion
+- Uses `useAppStore`, `formatGNF`, `toast`, `queueMicrotask`
+
+**4. School Transport View (`/src/components/mova/school-view.tsx`, ~510 lines):**
+- Sticky header: ArrowLeft back, GraduationCap icon, "Transport Scolaire" title
+- Safety info card: Courses suivies, Chauffeurs vérifiés, Notifications en direct
+- Stats summary: Enfants actifs, Dépense mensuelle
+- Two tabs: Inscrire / Mes enfants
+- Pricing packages: Mensuel (150K), Trimestriel (400K, "Populaire"), Annuel (1.4M) with savings calculations, feature tags
+- Registration form: child name, school select (12 schools), home address (zone + location), schedule selector (Matin/Après-midi/Aller-retour with emoji)
+- Registration confirmation dialog with pricing breakdown
+- Children list with 4 filter buttons, status color strips
+- Child detail dialog: full info, pause/reactivate/cancel actions
+- Testimonials section: 5-star rating, parent quote, "+500 familles à Conakry"
+- Amber primary buttons (emerald/amber scheme), mobile-first, NO framer-motion
+- Uses `useAppStore`, `formatGNF`, `toast`, `queueMicrotask`
+
+**Design & Technical:**
+- All text French throughout
+- Emerald/amber color scheme — NO blue/indigo
+- mova-gradient, mova-glass, mova-card-hover utilities
+- shadcn/ui: Button, Card, Badge, Input, Label, Tabs, Dialog, Select, Separator, ScrollArea
+- Lucide icons: 30+ icons across both views
+- Toast notifications via sonner
+- ESLint: 0 errors
+- Updated page.tsx to auto-login and show intercity view

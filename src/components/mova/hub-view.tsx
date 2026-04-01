@@ -3,7 +3,6 @@
 import { useEffect, useState, useCallback } from 'react'
 import { useAppStore } from '@/lib/mova/store'
 import { toast } from 'sonner'
-import { AnimatePresence } from 'framer-motion'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent } from '@/components/ui/card'
@@ -23,6 +22,7 @@ import {
   Loader2, Check, X, Route, Navigation, MoveRight
 } from 'lucide-react'
 import AssistantPanel from '@/components/mova/assistant-panel'
+import NotificationBell from '@/components/mova/notification-bell'
 
 // ─── Conakry Locations ──────────────────────────────────────────────────
 
@@ -602,16 +602,16 @@ export default function HubView() {
 
   const services: ServiceItem[] = [
     { id: 'vtc', name: 'VTC / Course', icon: <Car className="h-6 w-6" />, color: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400', view: 'passenger' },
-    { id: 'moto', name: 'Moto-Taxi', icon: <Bike className="h-6 w-6" />, color: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400', comingSoon: true, badge: 'Bientôt', badgeColor: 'bg-amber-100 text-amber-700' },
+    { id: 'moto', name: 'Moto-Taxi', icon: <Bike className="h-6 w-6" />, color: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400', view: 'moto', badge: 'Nouveau', badgeColor: 'bg-emerald-100 text-emerald-700' },
     { id: 'delivery', name: 'Livraison', icon: <Package className="h-6 w-6" />, color: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400', view: 'delivery', badge: 'Populaire', badgeColor: 'bg-emerald-100 text-emerald-700' },
-    { id: 'carpool', name: 'Covoiturage', icon: <Users className="h-6 w-6" />, color: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400', comingSoon: true },
-    { id: 'intercity', name: 'Interurbain', icon: <Plane className="h-6 w-6" />, color: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400', comingSoon: true },
+    { id: 'carpool', name: 'Covoiturage', icon: <Users className="h-6 w-6" />, color: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400', view: 'carpool', badge: 'Nouveau', badgeColor: 'bg-emerald-100 text-emerald-700' },
+    { id: 'intercity', name: 'Interurbain', icon: <Plane className="h-6 w-6" />, color: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400', view: 'intercity', badge: 'Nouveau', badgeColor: 'bg-emerald-100 text-emerald-700' },
     { id: 'scheduled', name: 'Réservation', icon: <Calendar className="h-6 w-6" />, color: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400', action: () => setShowScheduledDialog(true) },
     { id: 'wallet', name: 'Mon Wallet', icon: <Wallet className="h-6 w-6" />, color: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400', view: 'wallet' },
-    { id: 'promos', name: 'Promotions', icon: <Gift className="h-6 w-6" />, color: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400', action: () => toast.success('3 promotions actives !') },
+    { id: 'promos', name: 'Promotions', icon: <Gift className="h-6 w-6" />, color: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400', view: 'promotions' },
     { id: 'corporate', name: 'Mon Entreprise', icon: <Building2 className="h-6 w-6" />, color: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400', view: 'corporate' },
-    { id: 'referral', name: 'Parrainage', icon: <UserPlus className="h-6 w-6" />, color: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400', action: () => toast.info('Invitez vos amis et gagnez des courses gratuites !') },
-    { id: 'school', name: 'Transport Scolaire', icon: <GraduationCap className="h-6 w-6" />, color: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400', comingSoon: true },
+    { id: 'referral', name: 'Parrainage', icon: <UserPlus className="h-6 w-6" />, color: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400', view: 'referral' },
+    { id: 'school', name: 'Transport Scolaire', icon: <GraduationCap className="h-6 w-6" />, color: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400', view: 'school', badge: 'Nouveau', badgeColor: 'bg-emerald-100 text-emerald-700' },
     { id: 'help', name: 'Aide & Support', icon: <Headphones className="h-6 w-6" />, color: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400', action: () => toast.info('Centre d\'aide disponible 24/7') },
   ]
 
@@ -653,18 +653,12 @@ export default function HubView() {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <Button variant="ghost" size="icon" className="relative rounded-full" onClick={() => toast.info('Aucune notification')}>
-              <Bell className="h-5 w-5" />
-              <span className="absolute -top-0.5 -right-0.5 w-3 h-3 bg-red-500 rounded-full border-2 border-background" />
-            </Button>
+            <NotificationBell />
             <Button
               variant="ghost"
               size="icon"
               className="rounded-full bg-emerald-100 text-emerald-700 hover:bg-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-400"
-              onClick={() => {
-                const store = useAppStore.getState()
-                store.logout()
-              }}
+              onClick={() => setView('profile')}
             >
               <span className="text-xs font-bold">{firstName[0]}</span>
             </Button>

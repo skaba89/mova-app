@@ -14,6 +14,13 @@ const AdminView = lazy(() => import('@/components/mova/admin-view'))
 const WalletView = lazy(() => import('@/components/mova/wallet-view'))
 const CorporateView = lazy(() => import('@/components/mova/corporate-view'))
 const DeliveryView = lazy(() => import('@/components/mova/delivery-view'))
+const MotoView = lazy(() => import('@/components/mova/moto-view'))
+const CarpoolView = lazy(() => import('@/components/mova/carpool-view'))
+const IntercityView = lazy(() => import('@/components/mova/intercity-view'))
+const SchoolView = lazy(() => import('@/components/mova/school-view'))
+const PromotionsView = lazy(() => import('@/components/mova/promotions-view'))
+const ReferralView = lazy(() => import('@/components/mova/referral-view'))
+const ProfileView = lazy(() => import('@/components/mova/profile-view'))
 
 /* ─── CSS keyframe animations (replaces framer-motion) ─── */
 function MovaAnimations() {
@@ -144,6 +151,13 @@ const viewComponents: Record<View, React.LazyExoticComponent<React.ComponentType
   wallet: WalletView,
   corporate: CorporateView,
   delivery: DeliveryView,
+  moto: MotoView,
+  carpool: CarpoolView,
+  intercity: IntercityView,
+  school: SchoolView,
+  promotions: PromotionsView,
+  referral: ReferralView,
+  profile: ProfileView,
 }
 
 export default function Home() {
@@ -168,11 +182,10 @@ export default function Home() {
     if (currentView === 'auth' && user) {
       setView(user.role === 'admin' ? 'admin' : user.role === 'driver' ? 'driver' : 'passenger')
     }
-    // Dev: auto-login and show wallet view
     if (currentView === 'landing' && !isAuthenticated) {
       setView('auth')
     }
-  }, [currentView, user, mounted, setView, isAuthenticated, loginAs])
+  }, [currentView, user, mounted, setView, isAuthenticated])
 
   // CSS-based view transition: exit old → swap → enter new
   const transitionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
