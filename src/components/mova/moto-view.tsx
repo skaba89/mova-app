@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useCallback } from 'react'
 import { useAppStore } from '@/lib/mova/store'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -33,6 +33,7 @@ import {
   Shield,
   Route,
   ChevronRight,
+  Loader2,
 } from 'lucide-react'
 
 const CONAKRY_LOCATIONS = [
@@ -139,6 +140,7 @@ export default function MotoView() {
   const [rideHistory, setRideHistory] = useState(DEMO_HISTORY)
   const [activeRide, setActiveRide] = useState<typeof DEMO_ACTIVE_RIDE | null>(null)
   const [apiRideId, setApiRideId] = useState<string | null>(null)
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
   const estimatedPrice = useMemo(() => {
     if (!pickup || !dropoff) return null
@@ -157,8 +159,8 @@ export default function MotoView() {
       return
     }
     setBookingStep('searching')
+    setIsSubmitting(true)
 
-    // Create ride via API (fire-and-forget, keeps UX flow intact)
     try {
       const token = localStorage.getItem('mova_token')
       const res = await fetch('/api/mova/rides', {
@@ -181,7 +183,9 @@ export default function MotoView() {
         setApiRideId(data.data.id)
       }
     } catch {
-      // API unavailable; continue with local demo flow
+      toast.error('Erreur de connexion. Mode hors ligne active.')
+    } finally {
+      setIsSubmitting(false)
     }
 
     setTimeout(() => {
@@ -389,7 +393,7 @@ export default function MotoView() {
                     />
                   ))}
                 </div>
-                <Button variant="outline" size="sm" onClick={() => setBookingStep('form')}>
+                <Button variant="outline" size="sm" onClick={() => { setBookingStep('form'); setIsSubmitting(false); }}>
                   Annuler
                 </Button>
               </CardContent>
@@ -530,9 +534,9 @@ export default function MotoView() {
                   <Button
                     className="w-full bg-emerald-600 hover:bg-emerald-700 h-12 text-base font-semibold mova-gradient"
                     onClick={handleBook}
-                    disabled={!pickup || !dropoff}
+                    disabled={!pickup || !dropoff || isSubmitting}
                   >
-                    <Bike className="h-5 w-5 mr-2" />
+                    {isSubmitting ? <Loader2 className="h-5 w-5 mr-2 animate-spin" /> : <Bike className="h-5 w-5 mr-2" />}
                     Commander un moto-taxi
                   </Button>
                 </CardContent>
@@ -561,6 +565,7 @@ export default function MotoView() {
             variant="outline"
             className="w-full justify-between"
             onClick={() => setShowHistory(!showHistory)}
+            aria-label={showHistory ? "Masquer l'historique" : "Afficher l'historique"}
           >
             <div className="flex items-center gap-2">
               <History className="h-4 w-4" />
@@ -571,7 +576,16 @@ export default function MotoView() {
           </Button>
 
           {/* Ride History List */}
-          {showHistory && (
+          {showHistory && rideHistory.length === 0 && (
+            <div className="flex flex-col items-center justify-center py-12 text-center">
+              <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center mb-4">
+                <History className="w-8 h-8 text-muted-foreground" />
+              </div>
+              <h3 className="font-semibold text-base mb-1">Aucune course moto</h3>
+              <p className="text-sm text-muted-foreground max-w-xs">Vos courses moto-terminee apparaitront ici.</p>
+            </div>
+          )}
+          {showHistory && rideHistory.length > 0 && (
             <div className="space-y-3">
               {rideHistory.map((ride) => (
                 <Card key={ride.id} className="mova-card-hover">

@@ -28,6 +28,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
@@ -2249,6 +2250,8 @@ function IncidentsSection() {
   const [severityFilter, setSeverityFilter] = useState<string>("all")
   const [statusFilter, setStatusFilter] = useState<string>("all")
   const [selectedIncident, setSelectedIncident] = useState<IncidentData | null>(null)
+  const [resolutionDialog, setResolutionDialog] = useState<{ incidentId: string; action: "resolve" | "close" } | null>(null)
+  const [resolutionText, setResolutionText] = useState("")
 
   const { data: incidentsResponse, isLoading: incidentsLoading, error: incidentsError } = useIncidents({ limit: 100 })
 
@@ -2458,15 +2461,13 @@ function IncidentsSection() {
                       </Button>
                     )}
                     {inc.status === "investigating" && (
-                      // TODO: Add a resolution dialog instead of using a default resolution text
-                      <Button size="sm" variant="outline" className="text-xs h-7 text-emerald-600" onClick={() => updateIncidentMutation.mutate({ id: inc.id, data: { status: "resolved", resolution: "Traite par l'administrateur" } })}>
+                      <Button size="sm" variant="outline" className="text-xs h-7 text-emerald-600" onClick={() => { setResolutionDialog({ incidentId: inc.id, action: "resolve" }); setResolutionText("") }}>
                         <CheckCircle2 className="h-3 w-3 mr-1" />
                         Resoudre
                       </Button>
                     )}
                     {inc.status === "resolved" && (
-                      // TODO: Add a resolution dialog instead of using a default resolution text
-                      <Button size="sm" variant="outline" className="text-xs h-7" onClick={() => updateIncidentMutation.mutate({ id: inc.id, data: { status: "closed", resolution: "Cloture par l'administrateur" } })}>
+                      <Button size="sm" variant="outline" className="text-xs h-7" onClick={() => { setResolutionDialog({ incidentId: inc.id, action: "close" }); setResolutionText("") }}>
                         <XCircle className="h-3 w-3 mr-1" />
                         Fermer
                       </Button>
@@ -2486,6 +2487,56 @@ function IncidentsSection() {
           </div>
         </CardContent>
       </Card>
+
+      {/* Resolution Dialog */}
+      <Dialog open={!!resolutionDialog} onOpenChange={(open) => { if (!open) { setResolutionDialog(null); setResolutionText("") } }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {resolutionDialog?.action === "resolve" ? "Resoudre l'incident" : "Fermer l'incident"}
+            </DialogTitle>
+            <DialogDescription>
+              {resolutionDialog?.action === "resolve"
+                ? "Renseignez la resolution appliquee avant de confirmer."
+                : "Renseignez le motif de cloture avant de confirmer."}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <Label className="text-xs text-muted-foreground">
+              {resolutionDialog?.action === "resolve" ? "Resolution" : "Motif de cloture"}
+            </Label>
+            <Textarea
+              value={resolutionText}
+              onChange={(e) => setResolutionText(e.target.value)}
+              placeholder={resolutionDialog?.action === "resolve" ? "Decrivez la resolution appliquee..." : "Decrivez le motif de cloture..."}
+              rows={4}
+              className="text-sm"
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setResolutionDialog(null); setResolutionText("") }}>
+              Annuler
+            </Button>
+            <Button
+              className="bg-emerald-600 hover:bg-emerald-700"
+              disabled={!resolutionText.trim()}
+              onClick={() => {
+                if (!resolutionDialog) return
+                const newStatus = resolutionDialog.action === "resolve" ? "resolved" : "closed"
+                updateIncidentMutation.mutate({
+                  id: resolutionDialog.incidentId,
+                  data: { status: newStatus, resolution: resolutionText.trim() },
+                })
+                setResolutionDialog(null)
+                setResolutionText("")
+              }}
+            >
+              <CheckCircle2 className="h-4 w-4 mr-2" />
+              Confirmer
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Incident Detail Dialog */}
       <Dialog open={!!selectedIncident} onOpenChange={(open) => { if (!open) setSelectedIncident(null) }}>
@@ -2715,10 +2766,33 @@ function SettingsSection() {
     },
   })
 
+  const [saving, setSaving] = useState(false)
+
   const toggleZone = (zoneId: string) => {
     const zone = zones.find(z => z.id === zoneId)
     if (!zone) return
     updateZoneMutation.mutate({ id: zoneId, data: { isActive: !zone.isActive } })
+  }
+
+  const handleSaveSettings = async () => {
+    setSaving(true)
+    try {
+      const res = await fetch("/api/mova/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(settings),
+      })
+      const json = await res.json()
+      if (json.success) {
+        toast.success("Parametres sauvegardes avec succes")
+      } else {
+        toast.error(json.error ?? "Erreur lors de la sauvegarde")
+      }
+    } catch {
+      toast.error("Erreur de connexion au serveur")
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -2888,10 +2962,9 @@ function SettingsSection() {
 
       {/* Save Button */}
       <div className="flex justify-end">
-        {/* TODO: Backend endpoint needed — PUT /api/mova/settings with full settings payload */}
-        <Button className="bg-emerald-600 hover:bg-emerald-700" onClick={() => toast.info("Sauvegarde des parametres — pas encore connecte au backend")}>
+        <Button className="bg-emerald-600 hover:bg-emerald-700" disabled={saving} onClick={handleSaveSettings}>
           <Wrench className="h-4 w-4 mr-2" />
-          Sauvegarder les parametres
+          {saving ? "Sauvegarde en cours..." : "Sauvegarder les parametres"}
         </Button>
       </div>
     </div>

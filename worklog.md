@@ -829,7 +829,84 @@ Fixed 5 API route files across 8 schema-related issues. All changes align with t
 - No changes needed
 
 **7. `/src/app/api/mova/referrals/route.ts`:**
-- **Critical bug fix**: GET handler signature changed from `(request, { params })` to `(request)` since route has no `[userId]` segment
+- **Critical bug fix**: GET handler signature changed from `(request, { params })` to `(request)` since Next.js 15 passes params as a Promise
+
+Stage Summary:
+- All API routes aligned with Prisma schema
+- 0 new ESLint errors introduced
+
+---
+## Task ID: SUPPORT-API-WIRING - support-center-api-integration
+### Work Task
+Wire the support-center.tsx component to the real support API endpoints instead of using only DEMO_TICKETS.
+
+### Work Summary
+
+**Files Modified:**
+
+1. `/src/app/api/mova/support/[id]/route.ts` — Added DELETE handler (+41 lines)
+2. `/src/components/mova/support-center.tsx` — Full rewrite with API integration (391 -> ~475 lines)
+
+**1. Added DELETE Handler to `/api/mova/support/[id]/route.ts`:**
+- DELETE `/api/mova/support/[id]?userId=xxx` — removes ticket from in-memory store
+- Validates userId query param, finds ticket by id in user's ticket array
+- Returns removed ticket on success, 404 if not found
+- Same error handling pattern as existing GET/PATCH handlers
+
+**2. Rewired `support-center.tsx` to Real API:**
+
+- Added `SupportTicket` interface matching API response shape
+- Kept `DEMO_TICKETS` as fallback (2 demo tickets) — same pattern as notification-center.tsx
+- Added new state: `tickets` (fetched/API), `ticketsLoading`, `ticketsError`, `resolvingId`, `deletingId`
+
+- **Ticket list fetch (GET):**
+  - `fetchTickets()` called on mount via `useEffect` + `queueMicrotask`
+  - Fetches `/api/mova/support?userId=${userId}` with Authorization header
+  - Falls back to `DEMO_TICKETS` on empty response, error, or no userId
+  - Loading spinner (Loader2) during fetch
+  - Error state with AlertTriangle icon + "Reessayer" button
+
+- **Create ticket (POST):**
+  - `handleSubmit()` sends POST to `/api/mova/support`
+  - Body: `{ userId, subject, description: message, category, priority: 'medium' }`
+  - On success: prepends created ticket to list, resets form, shows toast
+  - On error: shows toast with API error message or fallback French text
+
+- **Mark as resolved (PATCH):**
+  - `handleResolve(ticketId)` sends PATCH to `/api/mova/support/${id}?userId=${userId}`
+  - Body: `{ status: 'resolved' }`
+  - Available only for `open` and `in_progress` tickets
+  - Per-ticket loading spinner during resolve, toast on success/error
+
+- **Delete ticket (DELETE):**
+  - `handleDelete(ticketId)` sends DELETE to `/api/mova/support/${id}?userId=${userId}`
+  - Removes ticket from local state on success, toast on success/error
+  - Per-ticket loading spinner during delete
+
+- **UI Enhancements:**
+  - Empty state: HelpCircle icon + French message when no tickets
+  - Ticket cards now show relative timestamps via `timeAgo()` function
+  - Each ticket has 3 action buttons: resolve (CheckCircle2, green), status badge, delete (Trash2, red)
+  - Action buttons show Loader2 spinner during pending operations
+
+- **New Lucide Icons Added:** Trash2, Loader2, RefreshCw, AlertTriangle
+
+- **No `useCallback` used** — plain function declarations (React Compiler handles memoization)
+
+- **Auth headers** via `authHeaders()` helper: reads `token` from `useAppStore.getState()`, includes `Authorization: Bearer ${token}` if present
+
+- **All text in French**, zero emojis, Lucide icons only
+
+**Verification:**
+- `bun run lint`: 0 errors in modified files (1 pre-existing error in school-view.tsx unrelated)
+- Support API fully wired: GET list, POST create, PATCH resolve, DELETE remove
+- Demo data fallback on API error/empty, matching notification-center pattern
+
+Stage Summary:
+- support-center.tsx now makes real API calls for all CRUD operations
+- Demo tickets used as fallback when API returns empty or errors
+- Loading, error, and empty states implemented
+- 0 new lint errors introducednce route has no `[userId]` segment
 - Changed to read `userId` from `searchParams` via `new URL(request.url)`
 - `bonusAmount` and `isPaid` fields were already correct in GET response and POST create
 
@@ -3611,3 +3688,43 @@ Wire admin-view.tsx to use the real notifications API instead of hardcoded demo 
 - Adapted the task's suggested fetch URL and response parsing to match the actual API
 
 **Verification:** `bun run lint` passes with 0 errors.
+
+---
+## Task ID: ADMIN-TODO-FIX - admin-view resolution dialog and settings save
+### Work Task
+Fix two TODOs in `src/components/mova/admin-view.tsx`: (1) Replace default resolution text in incident management with a Dialog that lets the admin type a custom resolution message, and (2) Wire the settings save form to the existing PUT `/api/mova/settings` endpoint.
+
+### Work Summary
+
+**1. Resolution Dialog for Incident Management (lines ~2253, ~2463-2473, ~2491-2539):**
+- Added `resolutionDialog` state (`{ incidentId: string; action: "resolve" | "close" } | null`) and `resolutionText` state (`string`) to `IncidentsSection`
+- Changed the "Resoudre" button (investigating -> resolved) to open the resolution dialog instead of directly calling the mutation with a default text
+- Changed the "Fermer" button (resolved -> closed) to open the resolution dialog instead of directly calling the mutation with a default text
+- Added `DialogFooter` to the Dialog import
+- Created a new Dialog component with:
+  - Dynamic title/description based on action (resolve vs close)
+  - `Textarea` with appropriate placeholder for each action type
+  - "Annuler" (outline) and "Confirmer" (emerald) buttons
+  - Confirm button disabled when textarea is empty
+  - On confirm: calls `updateIncidentMutation.mutate` with custom `resolution` text from textarea
+  - On cancel/close: resets dialog state and text
+- All text in French, Lucide icons only, no emojis
+
+**2. Settings Save to Backend (lines ~2769-2796, ~2963-2969):**
+- Verified that `src/app/api/mova/settings/route.ts` already has a fully functional PUT handler that persists settings to `.data/settings.json`
+- Added `saving` state (`boolean`) to `SettingsSection`
+- Created `handleSaveSettings` async function that:
+  - PUTs the full settings object to `/api/mova/settings`
+  - Shows success toast on `json.success`, error toast otherwise
+  - Handles network errors with a French error message
+  - Manages loading state via `saving`
+- Updated the save button:
+  - `onClick` now calls `handleSaveSettings` instead of showing a placeholder toast
+  - Button is `disabled` while `saving` is true
+  - Button text changes to "Sauvegarde en cours..." during save
+- Removed the TODO comment
+
+**Files Modified:**
+- `/home/z/my-project/src/components/mova/admin-view.tsx` (added DialogFooter import, resolution dialog state + UI, settings save logic)
+
+**Verification:** `bun run lint` passes with 0 errors. Zero TODOs remain in admin-view.tsx.

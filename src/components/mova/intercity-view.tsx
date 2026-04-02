@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useCallback } from 'react'
 import { useAppStore } from '@/lib/mova/store'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -35,6 +35,7 @@ import {
   Zap,
   ChevronLeft,
   ChevronRight,
+  Loader2,
 } from 'lucide-react'
 
 const INTERCITY_ROUTES = [
@@ -90,6 +91,7 @@ export default function IntercityView() {
   const [travelTime, setTravelTime] = useState('')
   const [seatCount, setSeatCount] = useState(1)
   const [step, setStep] = useState<'search' | 'confirm' | 'done'>('search')
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
   const routeData = useMemo(() => INTERCITY_ROUTES.find(r => r.id === selectedRoute), [selectedRoute])
   const vehicleData = useMemo(() => VEHICLE_TYPES.find(v => v.id === selectedVehicle), [selectedVehicle])
@@ -108,6 +110,7 @@ export default function IntercityView() {
   }
 
   const handleConfirm = async () => {
+    setIsSubmitting(true)
     const fromCoords = CITY_COORDS[routeData?.from ?? 'Conakry'] ?? CITY_COORDS['Conakry']
     const toCoords = CITY_COORDS[routeData?.to ?? 'Conakry'] ?? CITY_COORDS['Conakry']
     const scheduledFor = `${travelDate}T${travelTime}:00.000Z`
@@ -149,7 +152,9 @@ export default function IntercityView() {
         return
       }
     } catch {
-      // API call best-effort; proceed with local confirmation
+      toast.error('Erreur de connexion. Veuillez reessayer.')
+    } finally {
+      setIsSubmitting(false)
     }
     setStep('done')
     toast.success('Reservation confirmee ! Vous recevrez un SMS de confirmation.')
@@ -308,9 +313,9 @@ export default function IntercityView() {
                       <ChevronLeft className="h-4 w-4 mr-1" />
                       Modifier
                     </Button>
-                    <Button className="flex-1 bg-emerald-600 hover:bg-emerald-700 mova-gradient" onClick={handleConfirm}>
-                      <CheckCircle2 className="h-4 w-4 mr-2" />
-                      Confirmer
+                    <Button className="flex-1 bg-emerald-600 hover:bg-emerald-700 mova-gradient" onClick={handleConfirm} disabled={isSubmitting}>
+                      {isSubmitting ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <CheckCircle2 className="h-4 w-4 mr-2" />}
+                      {isSubmitting ? 'Confirmation...' : 'Confirmer'}
                     </Button>
                   </div>
                 </CardContent>

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useAppStore } from '@/lib/mova/store'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -38,7 +38,28 @@ import {
   FileText,
   Zap,
   Headphones,
+  Trash2,
+  Loader2,
+  RefreshCw,
+  AlertTriangle,
 } from 'lucide-react'
+
+// ─── Types ──────────────────────────────────────────────────────────────
+
+interface SupportTicket {
+  id: string
+  userId: string
+  subject: string
+  description: string
+  category: string
+  status: string
+  priority: string
+  createdAt: string
+  updatedAt: string
+  response?: string
+}
+
+// ─── Constants ──────────────────────────────────────────────────────────
 
 const FAQ_ITEMS = [
   {
@@ -102,61 +123,252 @@ const TICKET_CATEGORIES = [
   { value: 'autre', label: 'Autre', icon: FileText },
 ]
 
-const DEMO_TICKETS = [
+const DEMO_TICKETS: SupportTicket[] = [
   {
     id: 'tkt-1',
+    userId: 'demo',
     subject: 'Paiement non debite',
-    status: 'open' as const,
+    description: 'Le paiement de ma course n\'a pas ete debite de mon compte Orange Money.',
+    status: 'open',
+    priority: 'medium',
     date: '2025-01-14',
     category: 'paiement',
+    createdAt: '2025-01-14T10:30:00Z',
+    updatedAt: '2025-01-14T10:30:00Z',
   },
   {
     id: 'tkt-2',
+    userId: 'demo',
     subject: 'Chauffeur n\'est pas arrive',
-    status: 'in_progress' as const,
+    description: 'Le chauffeur a accepte ma course mais n\'est jamais venu au point de depart.',
+    status: 'in_progress',
+    priority: 'high',
     date: '2025-01-12',
     category: 'course',
+    createdAt: '2025-01-12T08:15:00Z',
+    updatedAt: '2025-01-12T14:00:00Z',
   },
 ]
 
+// ─── Helpers ────────────────────────────────────────────────────────────
+
+function statusLabel(status: string) {
+  switch (status) {
+    case 'open': return 'Ouvert'
+    case 'in_progress': return 'En cours'
+    case 'resolved': return 'Resolu'
+    case 'closed': return 'Ferme'
+    default: return status
+  }
+}
+
+function statusColor(status: string) {
+  switch (status) {
+    case 'open': return 'bg-amber-100 text-amber-700'
+    case 'in_progress': return 'bg-emerald-100 text-emerald-700'
+    case 'resolved': return 'bg-gray-100 text-gray-600'
+    case 'closed': return 'bg-gray-100 text-gray-500'
+    default: return 'bg-gray-100 text-gray-600'
+  }
+}
+
+function formatDate(iso: string) {
+  return new Date(iso).toLocaleDateString('fr-FR', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  })
+}
+
+function timeAgo(iso: string): string {
+  const now = Date.now()
+  const date = new Date(iso).getTime()
+  const diffMs = now - date
+  const diffSec = Math.floor(diffMs / 1000)
+  const diffMin = Math.floor(diffSec / 60)
+  const diffHr = Math.floor(diffMin / 60)
+  const diffDay = Math.floor(diffHr / 24)
+
+  if (diffSec < 60) return 'A l\'instant'
+  if (diffMin < 60) return `il y a ${diffMin} min`
+  if (diffHr < 24) return `il y a ${diffHr}h`
+  if (diffDay < 7) return `il y a ${diffDay}j`
+  return formatDate(iso)
+}
+
+// ─── Component ──────────────────────────────────────────────────────────
+
 export default function SupportCenter() {
-  const { goBack } = useAppStore()
+  const { goBack, user } = useAppStore()
+  const userId = user?.id
+
+  // Ticket list state
+  const [tickets, setTickets] = useState<SupportTicket[]>([])
+  const [ticketsLoading, setTicketsLoading] = useState(false)
+  const [ticketsError, setTicketsError] = useState(false)
+
+  // Form state
   const [subject, setSubject] = useState('')
   const [message, setMessage] = useState('')
   const [category, setCategory] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
-  const handleSubmit = () => {
+  // Action states
+  const [resolvingId, setResolvingId] = useState<string | null>(null)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
+
+  // ── Helper to build auth headers ──
+  function authHeaders(): Record<string, string> {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    }
+    const store = useAppStore.getState() as Record<string, unknown>
+    const token = store.token as string | undefined
+    if (token) headers['Authorization'] = `Bearer ${token}`
+    return headers
+  }
+
+  // ── Fetch tickets from API ──
+  async function fetchTickets() {
+    if (!userId) {
+      setTickets(DEMO_TICKETS)
+      return
+    }
+
+    setTicketsLoading(true)
+    setTicketsError(false)
+
+    try {
+      const res = await fetch(
+        `/api/mova/support?userId=${userId}`,
+        { headers: authHeaders() }
+      )
+
+      if (res.ok) {
+        const json = await res.json()
+        const fetched: SupportTicket[] = json.data?.tickets ?? []
+        if (fetched.length > 0) {
+          setTickets(fetched)
+        } else {
+          setTickets(DEMO_TICKETS)
+        }
+      } else {
+        setTickets(DEMO_TICKETS)
+      }
+    } catch {
+      setTicketsError(true)
+      setTickets(DEMO_TICKETS)
+    } finally {
+      setTicketsLoading(false)
+    }
+  }
+
+  // ── Fetch on mount ──
+  useEffect(() => {
+    queueMicrotask(() => fetchTickets())
+  }, [userId])
+
+  // ── Create ticket ──
+  async function handleSubmit() {
     if (!subject || !message || !category) {
       toast.error('Veuillez remplir tous les champs')
       return
     }
-    setSubmitting(true)
-    setTimeout(() => {
-      setSubmitting(false)
-      setSubject('')
-      setMessage('')
-      setCategory('')
-      toast.success('Message envoye ! Notre equipe vous repondra sous 24h.')
-    }, 1500)
-  }
 
-  const statusLabel = (status: string) => {
-    switch (status) {
-      case 'open': return 'Ouvert'
-      case 'in_progress': return 'En cours'
-      case 'resolved': return 'Resolu'
-      case 'closed': return 'Ferme'
-      default: return status
+    setSubmitting(true)
+
+    try {
+      if (!userId) {
+        throw new Error('Utilisateur non connecte')
+      }
+
+      const res = await fetch('/api/mova/support', {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({
+          userId,
+          subject,
+          description: message,
+          category,
+          priority: 'medium',
+        }),
+      })
+
+      if (res.ok) {
+        const json = await res.json()
+        const created: SupportTicket = json.data
+        setTickets((prev) => [created, ...prev])
+        setSubject('')
+        setMessage('')
+        setCategory('')
+        toast.success('Message envoye ! Notre equipe vous repondra sous 24h.')
+      } else {
+        const json = await res.json().catch(() => null)
+        toast.error(json?.error ?? 'Erreur lors de l\'envoi du message')
+      }
+    } catch {
+      toast.error('Erreur de connexion. Veuillez reessayer.')
+    } finally {
+      setSubmitting(false)
     }
   }
 
-  const statusColor = (status: string) => {
-    switch (status) {
-      case 'open': return 'bg-amber-100 text-amber-700'
-      case 'in_progress': return 'bg-emerald-100 text-emerald-700'
-      case 'resolved': return 'bg-gray-100 text-gray-600'
-      default: return 'bg-gray-100 text-gray-600'
+  // ── Mark ticket as resolved ──
+  async function handleResolve(ticketId: string) {
+    setResolvingId(ticketId)
+
+    try {
+      const res = await fetch(
+        `/api/mova/support/${ticketId}?userId=${userId}`,
+        {
+          method: 'PATCH',
+          headers: authHeaders(),
+          body: JSON.stringify({ status: 'resolved' }),
+        }
+      )
+
+      if (res.ok) {
+        const json = await res.json()
+        const updated: SupportTicket = json.data
+        setTickets((prev) =>
+          prev.map((t) => (t.id === ticketId ? updated : t))
+        )
+        toast.success('Ticket marque comme resolu')
+      } else {
+        const json = await res.json().catch(() => null)
+        toast.error(json?.error ?? 'Erreur lors de la mise a jour')
+      }
+    } catch {
+      toast.error('Erreur de connexion. Veuillez reessayer.')
+    } finally {
+      setResolvingId(null)
+    }
+  }
+
+  // ── Delete ticket ──
+  async function handleDelete(ticketId: string) {
+    setDeletingId(ticketId)
+
+    try {
+      const res = await fetch(
+        `/api/mova/support/${ticketId}?userId=${userId}`,
+        {
+          method: 'DELETE',
+          headers: authHeaders(),
+        }
+      )
+
+      if (res.ok) {
+        setTickets((prev) => prev.filter((t) => t.id !== ticketId))
+        toast.success('Ticket supprime')
+      } else {
+        const json = await res.json().catch(() => null)
+        toast.error(json?.error ?? 'Erreur lors de la suppression')
+      }
+    } catch {
+      toast.error('Erreur de connexion. Veuillez reessayer.')
+    } finally {
+      setDeletingId(null)
     }
   }
 
@@ -224,32 +436,126 @@ export default function SupportCenter() {
           </Card>
 
           {/* Active Tickets */}
-          {DEMO_TICKETS.length > 0 && (
-            <Card>
-              <CardHeader className="pb-3">
-                <div className="flex items-center justify-between">
-                  <CardTitle className="text-base">Vos tickets</CardTitle>
-                  <Badge variant="secondary">{DEMO_TICKETS.length} ticket{DEMO_TICKETS.length > 1 ? 's' : ''}</Badge>
+          <Card>
+            <CardHeader className="pb-3">
+              <div className="flex items-center justify-between">
+                <CardTitle className="text-base">Vos tickets</CardTitle>
+                {tickets.length > 0 && (
+                  <Badge variant="secondary">
+                    {tickets.length} ticket{tickets.length > 1 ? 's' : ''}
+                  </Badge>
+                )}
+              </div>
+            </CardHeader>
+            <CardContent>
+              {/* Loading state */}
+              {ticketsLoading && (
+                <div className="flex flex-col items-center justify-center py-8 gap-3">
+                  <Loader2 className="h-8 w-8 text-emerald-600 animate-spin" />
+                  <p className="text-sm text-muted-foreground">Chargement des tickets...</p>
                 </div>
-              </CardHeader>
-              <CardContent className="space-y-2">
-                {DEMO_TICKETS.map((ticket) => (
-                  <div key={ticket.id} className="flex items-center justify-between p-3 rounded-lg bg-muted/50">
-                    <div className="flex-1 min-w-0 mr-3">
-                      <p className="text-sm font-medium truncate">{ticket.subject}</p>
-                      <div className="flex items-center gap-2 mt-1">
-                        <span className="text-xs text-muted-foreground">{ticket.date}</span>
-                        <span className="text-xs text-muted-foreground">#{ticket.id}</span>
-                      </div>
-                    </div>
-                    <Badge variant="secondary" className={statusColor(ticket.status)}>
-                      {statusLabel(ticket.status)}
-                    </Badge>
+              )}
+
+              {/* Error state */}
+              {!ticketsLoading && ticketsError && (
+                <div className="flex flex-col items-center justify-center py-8 gap-3">
+                  <div className="w-12 h-12 rounded-full bg-amber-100 flex items-center justify-center">
+                    <AlertTriangle className="h-6 w-6 text-amber-600" />
                   </div>
-                ))}
-              </CardContent>
-            </Card>
-          )}
+                  <p className="text-sm text-muted-foreground text-center">
+                    Impossible de charger les tickets. Donnees de demonstration affichees.
+                  </p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => fetchTickets()}
+                  >
+                    <RefreshCw className="h-3.5 w-3.5 mr-1.5" />
+                    Reessayer
+                  </Button>
+                </div>
+              )}
+
+              {/* Ticket list */}
+              {!ticketsLoading && !ticketsError && tickets.length === 0 && (
+                <div className="flex flex-col items-center justify-center py-8 gap-3">
+                  <div className="w-12 h-12 rounded-full bg-muted/50 flex items-center justify-center">
+                    <HelpCircle className="h-6 w-6 text-muted-foreground/50" />
+                  </div>
+                  <p className="text-sm text-muted-foreground">
+                    Aucun ticket de support
+                  </p>
+                  <p className="text-xs text-muted-foreground/70">
+                    Utilisez le formulaire ci-dessous pour nous contacter.
+                  </p>
+                </div>
+              )}
+
+              {!ticketsLoading && tickets.length > 0 && (
+                <div className="space-y-2">
+                  {tickets.map((ticket) => {
+                    const isResolving = resolvingId === ticket.id
+                    const isDeleting = deletingId === ticket.id
+                    const canResolve = ticket.status === 'open' || ticket.status === 'in_progress'
+
+                    return (
+                      <div
+                        key={ticket.id}
+                        className="flex items-center justify-between p-3 rounded-lg bg-muted/50"
+                      >
+                        <div className="flex-1 min-w-0 mr-3">
+                          <p className="text-sm font-medium truncate">{ticket.subject}</p>
+                          <div className="flex items-center gap-2 mt-1">
+                            <span className="text-xs text-muted-foreground">
+                              {timeAgo(ticket.createdAt)}
+                            </span>
+                            <span className="text-xs text-muted-foreground">
+                              #{ticket.id}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {canResolve && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50"
+                              onClick={() => handleResolve(ticket.id)}
+                              disabled={isResolving}
+                              aria-label="Marquer comme resolu"
+                            >
+                              {isResolving ? (
+                                <Loader2 className="h-4 w-4 animate-spin" />
+                              ) : (
+                                <CheckCircle2 className="h-4 w-4" />
+                              )}
+                            </Button>
+                          )}
+                          <Badge variant="secondary" className={statusColor(ticket.status)}>
+                            {statusLabel(ticket.status)}
+                          </Badge>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 text-muted-foreground hover:text-red-600 hover:bg-red-50"
+                            onClick={() => handleDelete(ticket.id)}
+                            disabled={isDeleting}
+                            aria-label="Supprimer le ticket"
+                          >
+                            {isDeleting ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                              <Trash2 className="h-4 w-4" />
+                            )}
+                          </Button>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </CardContent>
+          </Card>
 
           {/* FAQ */}
           <Card>
@@ -340,7 +646,7 @@ export default function SupportCenter() {
               >
                 {submitting ? (
                   <div className="flex items-center gap-2">
-                    <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                    <Loader2 className="h-4 w-4 animate-spin" />
                     Envoi en cours...
                   </div>
                 ) : (

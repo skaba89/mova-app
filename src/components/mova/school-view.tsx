@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
 import { useAppStore } from '@/lib/mova/store'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -34,6 +34,7 @@ import {
   Baby,
   Bus,
   X,
+  Loader2,
 } from 'lucide-react'
 
 const SCHOOLS = [
@@ -111,6 +112,7 @@ export default function SchoolView() {
   const [selectedPackage, setSelectedPackage] = useState('monthly')
   const [showForm, setShowForm] = useState(false)
   const [subscriptions, setSubscriptions] = useState(DEMO_SUBSCRIPTIONS)
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
   const selectedScheduleData = SCHEDULES.find(s => s.id === schedule)
   const selectedPackageData = PACKAGES.find(p => p.id === selectedPackage)
@@ -120,6 +122,8 @@ export default function SchoolView() {
       toast.error('Veuillez remplir tous les champs obligatoires')
       return
     }
+
+    setIsSubmitting(true)
 
     const newSubscription = {
       id: `sub-${Date.now()}`,
@@ -177,7 +181,9 @@ export default function SchoolView() {
         return
       }
     } catch {
-      // API unavailable; still allow local subscription
+      toast.error("Erreur de connexion. L'abonnement a ete cree localement.")
+    } finally {
+      setIsSubmitting(false)
     }
 
     setSubscriptions((prev) => [newSubscription, ...prev])
@@ -249,54 +255,66 @@ export default function SchoolView() {
               </div>
             </CardHeader>
             <CardContent className="space-y-3">
-              {subscriptions.map((sub) => (
-                <div
-                  key={sub.id}
-                  className="p-3 rounded-xl border border-border"
-                >
-                  <div className="flex items-start justify-between mb-2">
-                    <div className="flex items-center gap-2">
-                      <div className="w-8 h-8 rounded-full bg-amber-100 flex items-center justify-center">
-                        <Baby className="h-4 w-4 text-amber-600" />
-                      </div>
-                      <div>
-                        <p className="text-sm font-semibold">{sub.childName}</p>
-                        <p className="text-xs text-muted-foreground">{sub.school}</p>
-                      </div>
-                    </div>
-                    <Badge
-                      variant={sub.status === 'active' ? 'default' : 'secondary'}
-                      className={
-                        sub.status === 'active'
-                          ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-100'
-                          : 'bg-gray-100 text-gray-500'
-                      }
-                    >
-                      {sub.status === 'active' ? 'Actif' : 'Expire'}
-                    </Badge>
+              {subscriptions.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-12 text-center">
+                  <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center mb-4">
+                    <GraduationCap className="w-8 h-8 text-muted-foreground" />
                   </div>
-                  <div className="grid grid-cols-3 gap-2 text-xs">
-                    <div>
-                      <p className="text-muted-foreground">Horaire</p>
-                      <p className="font-medium">{sub.schedule}</p>
-                    </div>
-                    <div>
-                      <p className="text-muted-foreground">Formule</p>
-                      <p className="font-medium">{sub.package}</p>
-                    </div>
-                    <div>
-                      <p className="text-muted-foreground">Prix</p>
-                      <p className="font-medium text-emerald-600">{formatGNF(sub.price)}</p>
-                    </div>
-                  </div>
-                  {sub.status === 'active' && (
-                    <div className="mt-2 flex items-center gap-1 text-xs text-muted-foreground">
-                      <Calendar className="h-3 w-3" />
-                      <span>Expire le {sub.endDate}</span>
-                    </div>
-                  )}
+                  <h3 className="font-semibold text-base mb-1">Aucun abonnement</h3>
+                  <p className="text-sm text-muted-foreground max-w-xs">Creez votre premier abonnement de transport scolaire.</p>
                 </div>
-              ))}
+              ) : (
+                <div className="space-y-3">
+                  {subscriptions.map((sub) => (
+                    <div
+                      key={sub.id}
+                      className="p-3 rounded-xl border border-border"
+                    >
+                      <div className="flex items-start justify-between mb-2">
+                        <div className="flex items-center gap-2">
+                          <div className="w-8 h-8 rounded-full bg-amber-100 flex items-center justify-center">
+                            <Baby className="h-4 w-4 text-amber-600" />
+                          </div>
+                          <div>
+                            <p className="text-sm font-semibold">{sub.childName}</p>
+                            <p className="text-xs text-muted-foreground">{sub.school}</p>
+                          </div>
+                        </div>
+                        <Badge
+                          variant={sub.status === 'active' ? 'default' : 'secondary'}
+                          className={
+                            sub.status === 'active'
+                              ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-100'
+                              : 'bg-gray-100 text-gray-500'
+                          }
+                        >
+                          {sub.status === 'active' ? 'Actif' : 'Expire'}
+                        </Badge>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 text-xs">
+                        <div>
+                          <p className="text-muted-foreground">Horaire</p>
+                          <p className="font-medium">{sub.schedule}</p>
+                        </div>
+                        <div>
+                          <p className="text-muted-foreground">Formule</p>
+                          <p className="font-medium">{sub.package}</p>
+                        </div>
+                        <div>
+                          <p className="text-muted-foreground">Prix</p>
+                          <p className="font-medium text-emerald-600">{formatGNF(sub.price)}</p>
+                        </div>
+                      </div>
+                      {sub.status === 'active' && (
+                        <div className="mt-2 flex items-center gap-1 text-xs text-muted-foreground">
+                          <Calendar className="h-3 w-3" />
+                          <span>Expire le {sub.endDate}</span>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
             </CardContent>
           </Card>
 
@@ -486,10 +504,10 @@ export default function SchoolView() {
                 <Button
                   className="w-full bg-emerald-600 hover:bg-emerald-700 h-12 mova-gradient"
                   onClick={handleSubmit}
-                  disabled={!childName || !school || !homeAddress}
+                  disabled={!childName || !school || !homeAddress || isSubmitting}
                 >
-                  <CheckCircle2 className="h-4 w-4 mr-2" />
-                  Confirmer l'abonnement
+                  {isSubmitting ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <CheckCircle2 className="h-4 w-4 mr-2" />}
+                  {isSubmitting ? 'Envoi en cours...' : "Confirmer l'abonnement"}
                 </Button>
               </CardContent>
             </Card>

@@ -126,3 +126,44 @@ export async function PATCH(
     )
   }
 }
+
+// DELETE /api/mova/support/[id]?userId=xxx
+export async function DELETE(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await params
+    const { searchParams } = new URL(request.url)
+    const userId = searchParams.get('userId')
+
+    if (!userId) {
+      return NextResponse.json(
+        { success: false, error: 'userId est requis' },
+        { status: 400 }
+      )
+    }
+
+    const tickets = supportStore.get(userId) || []
+    const index = tickets.findIndex((t) => t.id === id)
+
+    if (index === -1) {
+      return NextResponse.json(
+        { success: false, error: 'Ticket non trouve' },
+        { status: 404 }
+      )
+    }
+
+    const [removed] = tickets.splice(index, 1)
+    supportStore.set(userId, tickets)
+
+    return NextResponse.json({ success: true, data: removed })
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : 'Erreur serveur'
+    console.error('Support DELETE error:', message)
+    return NextResponse.json(
+      { success: false, error: 'Erreur serveur' },
+      { status: 500 }
+    )
+  }
+}
