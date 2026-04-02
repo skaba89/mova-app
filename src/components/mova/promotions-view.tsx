@@ -1,0 +1,408 @@
+'use client'
+
+import { useState } from 'react'
+import { useAppStore } from '@/lib/mova/store'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Separator } from '@/components/ui/separator'
+import { ScrollArea } from '@/components/ui/scroll-area'
+import {
+  ArrowLeft,
+  Gift,
+  Tag,
+  Percent,
+  Clock,
+  CheckCircle2,
+  Zap,
+  Star,
+  Package,
+  ArrowRight,
+  Copy,
+  X,
+  Crown,
+  TrendingUp,
+  CalendarDays,
+  Users,
+  Bike,
+} from 'lucide-react'
+
+const ACTIVE_PROMOS = [
+  {
+    id: 'promo-1',
+    title: 'BIENVENUE50',
+    description: '50% de reduction sur votre premiere course',
+    discount: '50%',
+    type: 'percentage',
+    code: 'BIENVENUE50',
+    validUntil: '2025-02-28',
+    minAmount: 5000,
+    usedCount: 1247,
+    maxUses: 5000,
+    color: 'emerald' as const,
+  },
+  {
+    id: 'promo-2',
+    title: 'MOTO30',
+    description: '30% de reduction sur MOVA Moto cette semaine',
+    discount: '30%',
+    type: 'percentage',
+    code: 'MOTO30',
+    validUntil: '2025-01-25',
+    minAmount: 3000,
+    usedCount: 432,
+    maxUses: 2000,
+    color: 'amber' as const,
+  },
+  {
+    id: 'promo-3',
+    title: 'INTERURBAIN',
+    description: '15 000 GNF de reduction sur tout trajet interurbain',
+    discount: '15 000 GNF',
+    type: 'fixed',
+    code: 'INTERURBAIN',
+    validUntil: '2025-03-15',
+    minAmount: 50000,
+    usedCount: 89,
+    maxUses: 500,
+    color: 'emerald' as const,
+  },
+  {
+    id: 'promo-4',
+    title: 'ECOLE2025',
+    description: '10% de reduction sur MOVA Ecole pour le trimestre',
+    discount: '10%',
+    type: 'percentage',
+    code: 'ECOLE2025',
+    validUntil: '2025-03-31',
+    minAmount: 100000,
+    usedCount: 156,
+    maxUses: 1000,
+    color: 'amber' as const,
+  },
+]
+
+const PACKAGES = [
+  {
+    id: 'pkg-1',
+    title: 'Pack Economie',
+    description: '10 courses a tarif reduit',
+    price: 35000,
+    originalPrice: 50000,
+    icon: TrendingUp,
+    badge: 'Populaire',
+    color: 'emerald' as const,
+  },
+  {
+    id: 'pkg-2',
+    title: 'Pack Premium',
+    description: '20 courses + vehicule premium',
+    price: 85000,
+    originalPrice: 120000,
+    icon: Crown,
+    badge: 'Meilleur rapport',
+    color: 'amber' as const,
+  },
+  {
+    id: 'pkg-3',
+    title: 'Pack Famille',
+    description: '30 courses partageables entre 4 membres',
+    price: 150000,
+    originalPrice: 200000,
+    icon: Users,
+    badge: '-25%',
+    color: 'emerald' as const,
+  },
+  {
+    id: 'pkg-4',
+    title: 'Pack Moto',
+    description: '15 courses moto-taxi',
+    price: 45000,
+    originalPrice: 60000,
+    icon: Bike,
+    badge: 'Nouveau',
+    color: 'amber' as const,
+  },
+  {
+    id: 'pkg-5',
+    title: 'Pack Ecole',
+    description: '1 mois de transport scolaire',
+    price: 135000,
+    originalPrice: 150000,
+    icon: CalendarDays,
+    badge: '-10%',
+    color: 'emerald' as const,
+  },
+  {
+    id: 'pkg-6',
+    title: 'Pack Journee',
+    description: '3 courses pour une journee complete',
+    price: 12000,
+    originalPrice: 18000,
+    icon: Zap,
+    badge: 'Journalier',
+    color: 'amber' as const,
+  },
+]
+
+const USED_PROMOS = [
+  { code: 'FETE2024', discount: '20%', date: '2024-12-25', status: 'used' },
+  { code: 'NOUVELAN', discount: '5 000 GNF', date: '2025-01-01', status: 'used' },
+  { code: 'RENTREE', discount: '15%', date: '2024-09-15', status: 'expired' },
+]
+
+function formatGNF(amount: number) {
+  return amount.toLocaleString('fr-FR') + ' GNF'
+}
+
+export default function PromotionsView() {
+  const { goBack } = useAppStore()
+  const [promoInput, setPromoInput] = useState('')
+  const [appliedPromo, setAppliedPromo] = useState<string | null>(null)
+
+  const handleApplyPromo = () => {
+    if (!promoInput.trim()) {
+      toast.error('Veuillez entrer un code promo')
+      return
+    }
+    const upperCode = promoInput.trim().toUpperCase()
+    const promo = ACTIVE_PROMOS.find(p => p.code === upperCode)
+    if (promo) {
+      setAppliedPromo(promo.code)
+      toast.success(`Code "${promo.code}" applique ! ${promo.discount} de reduction.`)
+    } else {
+      toast.error('Code promo invalide ou expire')
+    }
+    setPromoInput('')
+  }
+
+  const handleCopyCode = (code: string) => {
+    navigator.clipboard.writeText(code).catch(() => {})
+    toast.success(`Code "${code}" copie !`)
+  }
+
+  return (
+    <div className="min-h-screen bg-background">
+      {/* Header */}
+      <div className="sticky top-0 z-40 mova-glass border-b">
+        <div className="flex items-center gap-3 px-4 py-3">
+          <Button variant="ghost" size="icon" onClick={goBack} className="shrink-0">
+            <ArrowLeft className="h-5 w-5" />
+          </Button>
+          <div className="flex items-center gap-2">
+            <div className="w-9 h-9 rounded-xl bg-amber-500 flex items-center justify-center">
+              <Gift className="h-5 w-5 text-white" />
+            </div>
+            <div>
+              <h1 className="text-lg font-bold">Promotions</h1>
+              <p className="text-xs text-muted-foreground">Offres et reductions exclusives</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <ScrollArea className="h-[calc(100vh-64px)]">
+        <div className="p-4 space-y-4 pb-24">
+          {/* Promo Code Input */}
+          <Card className="border-amber-200 bg-gradient-to-br from-amber-50 to-orange-50 dark:from-amber-950/20 dark:to-orange-950/20">
+            <CardContent className="p-4 space-y-3">
+              <div className="flex items-center gap-2">
+                <Tag className="h-5 w-5 text-amber-600" />
+                <span className="font-semibold">Vous avez un code promo ?</span>
+              </div>
+              <div className="flex gap-2">
+                <Input
+                  placeholder="Entrer le code promo"
+                  value={promoInput}
+                  onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
+                  className="uppercase flex-1"
+                  onKeyDown={(e) => e.key === 'Enter' && handleApplyPromo()}
+                />
+                <Button
+                  className="bg-amber-500 hover:bg-amber-600 text-white shrink-0"
+                  onClick={handleApplyPromo}
+                  disabled={!promoInput.trim()}
+                >
+                  Appliquer
+                </Button>
+              </div>
+              {appliedPromo && (
+                <div className="flex items-center justify-between bg-emerald-100 dark:bg-emerald-900/30 rounded-lg p-2 px-3">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                    <span className="text-sm font-medium text-emerald-700">Code "{appliedPromo}" actif</span>
+                  </div>
+                  <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => setAppliedPromo(null)}>
+                    <X className="h-3 w-3" />
+                  </Button>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Active Promos - Horizontal Scroll */}
+          <div>
+            <h2 className="text-base font-semibold mb-3">Offres en cours</h2>
+            <div className="flex gap-3 overflow-x-auto pb-2 mova-scrollbar">
+              {ACTIVE_PROMOS.map((promo) => (
+                <Card
+                  key={promo.id}
+                  className={`min-w-[260px] shrink-0 ${
+                    promo.color === 'amber'
+                      ? 'border-amber-200 bg-gradient-to-br from-amber-50 to-orange-50 dark:from-amber-950/20 dark:to-orange-950/20'
+                      : 'border-emerald-200 bg-gradient-to-br from-emerald-50 to-teal-50 dark:from-emerald-950/20 dark:to-teal-950/20'
+                  }`}
+                >
+                  <CardContent className="p-4 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <Badge
+                        className={
+                          promo.color === 'amber'
+                            ? 'bg-amber-100 text-amber-700 hover:bg-amber-100'
+                            : 'bg-emerald-100 text-emerald-700 hover:bg-emerald-100'
+                        }
+                      >
+                        {promo.discount}
+                      </Badge>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-9 w-9"
+                        onClick={() => handleCopyCode(promo.code)}
+                      >
+                        <Copy className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                    <div>
+                      <p className="font-semibold text-sm">{promo.title}</p>
+                      <p className="text-xs text-muted-foreground mt-1">{promo.description}</p>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                        <Clock className="h-3 w-3" />
+                        <span>Jusqu'au {promo.validUntil}</span>
+                      </div>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className={`h-7 text-xs ${
+                          promo.color === 'amber'
+                            ? 'border-amber-300 text-amber-700 hover:bg-amber-50'
+                            : 'border-emerald-300 text-emerald-700 hover:bg-emerald-50'
+                        }`}
+                        onClick={() => {
+                          setPromoInput(promo.code)
+                          toast.info(`Code "${promo.code}" pre-rempli`)
+                        }}
+                      >
+                        Utiliser
+                      </Button>
+                    </div>
+                    <div className="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-1.5">
+                      <div
+                        className={`h-1.5 rounded-full ${
+                          promo.color === 'amber' ? 'bg-amber-400' : 'bg-emerald-400'
+                        }`}
+                        style={{ width: `${(promo.usedCount / promo.maxUses) * 100}%` }}
+                      />
+                    </div>
+                    <p className="text-[10px] text-muted-foreground text-right">
+                      {promo.usedCount.toLocaleString()}/{promo.maxUses.toLocaleString()} utilisa.
+                    </p>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          </div>
+
+          {/* Packages Grid */}
+          <div>
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-base font-semibold">Packs disponibles</h2>
+              <Badge variant="secondary">{PACKAGES.length} packs</Badge>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {PACKAGES.map((pkg) => (
+                <Card key={pkg.id} className="mova-card-hover">
+                  <CardContent className="p-4 space-y-3">
+                    <div className="flex items-start justify-between">
+                      <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${
+                        pkg.color === 'amber' ? 'bg-amber-100' : 'bg-emerald-100'
+                      }`}>
+                        <pkg.icon className={`h-5 w-5 ${
+                          pkg.color === 'amber' ? 'text-amber-600' : 'text-emerald-600'
+                        }`} />
+                      </div>
+                      <Badge
+                        variant="secondary"
+                        className={
+                          pkg.color === 'amber'
+                            ? 'bg-amber-100 text-amber-700'
+                            : 'bg-emerald-100 text-emerald-700'
+                        }
+                      >
+                        {pkg.badge}
+                      </Badge>
+                    </div>
+                    <div>
+                      <p className="font-semibold">{pkg.title}</p>
+                      <p className="text-xs text-muted-foreground">{pkg.description}</p>
+                    </div>
+                    <div className="flex items-end justify-between">
+                      <div>
+                        <span className="text-lg font-bold text-emerald-600">{formatGNF(pkg.price)}</span>
+                        <span className="text-xs text-muted-foreground line-through ml-2">
+                          {formatGNF(pkg.originalPrice)}
+                        </span>
+                      </div>
+                      <Button
+                        size="sm"
+                        className="bg-emerald-600 hover:bg-emerald-700 h-8"
+                        onClick={() => toast.success(`Pack "${pkg.title}" ajoute !`)}
+                      >
+                        Acheter
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          </div>
+
+          {/* Used Promos History */}
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base">Historique des promos</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {USED_PROMOS.map((promo, idx) => (
+                <div key={idx} className="flex items-center justify-between p-3 rounded-lg bg-muted/50">
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-lg bg-gray-200 dark:bg-gray-700 flex items-center justify-center">
+                      <Tag className="h-4 w-4 text-muted-foreground" />
+                    </div>
+                    <div>
+                      <p className="text-sm font-medium">{promo.code}</p>
+                      <p className="text-xs text-muted-foreground">{promo.date}</p>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <Badge variant="secondary" className="text-xs">
+                      {promo.discount}
+                    </Badge>
+                    <p className="text-[10px] text-muted-foreground mt-1">
+                      {promo.status === 'used' ? 'Utilisee' : 'Expiree'}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        </div>
+      </ScrollArea>
+    </div>
+  )
+}

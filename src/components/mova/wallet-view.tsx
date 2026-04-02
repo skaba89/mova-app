@@ -1,0 +1,1656 @@
+'use client'
+
+import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useTheme } from 'next-themes'
+import { motion, AnimatePresence } from 'framer-motion'
+import { useAppStore } from '@/lib/mova/store'
+import { useWallet, usePromotions, useWalletTransfer } from '@/lib/mova/api-hooks'
+import type { WalletTransactionData, PromotionData } from '@/lib/mova/api-types'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
+import { Input } from '@/components/ui/input'
+import { Separator } from '@/components/ui/separator'
+import { ScrollArea } from '@/components/ui/scroll-area'
+import { Progress } from '@/components/ui/progress'
+import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { WalletTopUp } from '@/components/mova/wallet-topup'
+import { Skeleton } from '@/components/ui/skeleton'
+import {
+  ArrowLeft,
+  Wallet,
+  Plus,
+  ArrowUpDown,
+  Clock,
+  CreditCard,
+  Send,
+  Download,
+  Eye,
+  EyeOff,
+  TrendingUp,
+  Filter,
+  Phone,
+  Tag,
+  Receipt,
+  BarChart3,
+  PieChart,
+  ArrowUp,
+  ArrowDown,
+  ChevronRight,
+  Search,
+  Bell,
+  Car,
+  Package,
+  Gift,
+  CircleDot,
+  ArrowDownLeft,
+  Sparkles,
+  Users,
+  Moon,
+  Sun,
+  Zap,
+} from 'lucide-react'
+
+import NotificationPanel from "@/components/mova/notification-panel"
+
+// ── Helpers ──────────────────────────────────────────────────────────────────
+
+const fmt = (amount: number) =>
+  new Intl.NumberFormat('fr-GN').format(amount) + ' GNF'
+
+const fmtShort = (amount: number) =>
+  new Intl.NumberFormat('fr-GN').format(amount)
+
+const isValidGNPhone = (phone: string) => /^\+224\s?[567]\d{2}\s?\d{2}\s?\d{2}\s?\d{2}$/.test(phone)
+
+/** Map API WalletTransactionData to the UI Transaction shape */
+function mapWalletTransaction(tx: WalletTransactionData): Transaction {
+  const isCredit = tx.type === 'credit' || tx.type === 'transfer_in'
+  const isDebit = tx.type === 'debit' || tx.type === 'transfer_out'
+
+  // Determine UI type from API transaction type
+  let uiType: Transaction['type'] = 'bonus'
+  let title = tx.description || 'Transaction'
+  let subtitle = ''
+
+  if (tx.type === 'credit') {
+    if (tx.method === 'mobile_money' || tx.method === 'card' || tx.method === 'transfer') {
+      uiType = 'recharge'
+      title = `Recharge ${tx.provider ? tx.provider.charAt(0).toUpperCase() + tx.provider.slice(1) : 'Mobile Money'}`
+      subtitle = 'Via ' + (tx.provider || 'Mobile Money')
+    } else {
+      uiType = 'bonus'
+      title = tx.description || 'Crédit reçu'
+      subtitle = 'Bonus'
+    }
+  } else if (tx.type === 'debit') {
+    uiType = 'course'
+    title = tx.description || 'Paiement'
+    subtitle = tx.method || 'Wallet'
+  } else if (tx.type === 'transfer_in') {
+    uiType = 'virement'
+    title = tx.description || 'Virement reçu'
+    subtitle = 'Reçu avec succès'
+  } else if (tx.type === 'transfer_out') {
+    uiType = 'virement'
+    title = tx.description || 'Virement envoyé'
+    subtitle = 'Envoyé avec succès'
+  }
+
+  // Format date
+  const createdAt = new Date(tx.createdAt)
+  const now = new Date()
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  const yesterday = new Date(today.getTime() - 86400000)
+  const txDate = new Date(createdAt.getFullYear(), createdAt.getMonth(), createdAt.getDate())
+
+  let dateGroup: string
+  if (txDate.getTime() === today.getTime()) {
+    dateGroup = "Aujourd'hui"
+  } else if (txDate.getTime() === yesterday.getTime()) {
+    dateGroup = 'Hier'
+  } else {
+    dateGroup = createdAt.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })
+  }
+
+  const time = createdAt.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+  const date = `${dateGroup}, ${time}`
+
+  // Map status
+  let status: Transaction['status'] = 'Terminé'
+  if (tx.status === 'pending') status = 'En cours'
+  else if (tx.status === 'failed') status = 'Échoué'
+
+  return {
+    id: tx.id,
+    type: uiType,
+    title,
+    subtitle,
+    amount: isDebit ? -Math.abs(tx.amount) : Math.abs(tx.amount),
+    date,
+    dateGroup,
+    time,
+    status,
+    method: tx.method || tx.provider || undefined,
+  }
+}
+
+// ── Types ────────────────────────────────────────────────────────────────────
+
+interface Transaction {
+  id: string
+  type: 'course' | 'recharge' | 'livraison' | 'cashback' | 'virement' | 'bonus'
+  title: string
+  subtitle: string
+  amount: number
+  date: string
+  dateGroup: string
+  time: string
+  status: 'Terminé' | 'En cours' | 'Échoué'
+  method?: string
+}
+
+interface FrequentContact {
+  id: string
+  name: string
+  initials: string
+  phone: string
+  lastAmount: number
+  lastDate: string
+}
+
+type TabValue = 'accueil' | 'recharger' | 'envoyer' | 'activite' | 'statistiques'
+
+// ── Static Fallback Data ─────────────────────────────────────────────────────
+
+const fallbackContacts: FrequentContact[] = [
+  { id: 'fc1', name: 'Fatoumata Diallo', initials: 'FD', phone: '+224 621 12 34 56', lastAmount: 15000, lastDate: 'Hier' },
+  { id: 'fc2', name: 'Ibrahima Soumah', initials: 'IS', phone: '+224 662 98 76 54', lastAmount: 20000, lastDate: 'Hier' },
+  { id: 'fc3', name: 'Sekou Conde', initials: 'SC', phone: '+224 623 45 67 89', lastAmount: 10000, lastDate: '11 Jan' },
+  { id: 'fc4', name: 'Aissatou Bah', initials: 'AB', phone: '+224 664 11 22 33', lastAmount: 7500, lastDate: '08 Jan' },
+]
+
+/** Extract recent unique contacts from wallet transfer-out transactions */
+function extractContactsFromTransactions(rawTxs: WalletTransactionData[]): FrequentContact[] {
+  const transferOut = rawTxs.filter(tx => tx.type === 'transfer_out')
+  if (transferOut.length === 0) return fallbackContacts
+
+  const seen = new Map<string, FrequentContact>()
+  const now = new Date()
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  const yesterday = new Date(today.getTime() - 86400000)
+
+  for (const tx of transferOut) {
+    let name = (tx.description || 'Destinataire').trim()
+    // Remove common prefixes like "Transfert a " or "Envoye a "
+    name = name.replace(/^(Transfert|Envoi|Virement)\s+(a|à|envers|pour)\s+/i, '').trim()
+    if (!name || name.length < 2) name = 'Destinataire'
+
+    if (seen.has(name)) continue
+
+    const createdAt = new Date(tx.createdAt)
+    const txDate = new Date(createdAt.getFullYear(), createdAt.getMonth(), createdAt.getDate())
+    let dateStr: string
+    if (txDate.getTime() === today.getTime()) {
+      dateStr = "Aujourd'hui"
+    } else if (txDate.getTime() === yesterday.getTime()) {
+      dateStr = 'Hier'
+    } else {
+      dateStr = createdAt.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })
+    }
+
+    // Generate a deterministic masked phone from the name
+    let hash = 0
+    for (let i = 0; i < name.length; i++) hash = ((hash << 5) - hash + name.charCodeAt(i)) | 0
+    const abs = Math.abs(hash)
+    const phone = `+224 ${6 + (abs % 2)}${String(abs).padStart(2, '0').slice(0, 2)} ${(abs % 100).toString().padStart(2, '0')} ${(abs % 100).toString().padStart(2, '0')} ${(abs % 100).toString().padStart(2, '0')}`
+
+    seen.set(name, {
+      id: `rc-${tx.id}`,
+      name,
+      initials: name
+        .split(' ')
+        .map(n => n[0])
+        .join('')
+        .toUpperCase()
+        .slice(0, 2),
+      phone,
+      lastAmount: Math.abs(tx.amount),
+      lastDate: dateStr,
+    })
+  }
+
+  return Array.from(seen.values())
+}
+
+const spendingBreakdown = [
+  { label: 'Courses VTC', amount: 85000, percentage: 45, color: 'bg-emerald-500' },
+  { label: 'Livraisons', amount: 35000, percentage: 18, color: 'bg-amber-500' },
+  { label: 'Covoiturage', amount: 15000, percentage: 8, color: 'bg-emerald-400' },
+  { label: 'Transferts', amount: 20000, percentage: 11, color: 'bg-teal-500' },
+  { label: 'Autres', amount: 35000, percentage: 18, color: 'bg-stone-400' },
+]
+
+const incomeSources = [
+  { label: 'Cashback parrainage', amount: 15000, color: 'bg-emerald-500' },
+  { label: 'Bonus fidelite', amount: 10000, color: 'bg-amber-500' },
+  { label: 'Promotions', amount: 5000, color: 'bg-teal-500' },
+]
+
+const monthlyTrend = [
+  { month: 'Aout', amount: 120000 },
+  { month: 'Sept', amount: 95000 },
+  { month: 'Oct', amount: 180000 },
+  { month: 'Nov', amount: 145000 },
+  { month: 'Dec', amount: 210000 },
+  { month: 'Jan', amount: 190000 },
+]
+
+const typeLabels: Record<string, { label: string; color: string }> = {
+  course: { label: 'Courses VTC', color: 'bg-emerald-500' },
+  virement: { label: 'Transferts', color: 'bg-teal-500' },
+  livraison: { label: 'Livraisons', color: 'bg-amber-500' },
+  bonus: { label: 'Bonus & Cashback', color: 'bg-emerald-400' },
+  recharge: { label: 'Recharges', color: 'bg-blue-500' },
+  cashback: { label: 'Cashback', color: 'bg-amber-400' },
+}
+
+const paymentMethods = [
+  { label: 'Wallet MOVA', percentage: 45, color: 'bg-emerald-500' },
+  { label: 'Mobile Money', percentage: 35, color: 'bg-amber-500' },
+  { label: 'Cash', percentage: 20, color: 'bg-stone-400' },
+]
+
+// ── Sub-components ───────────────────────────────────────────────────────────
+
+function TransactionIcon({ type }: { type: Transaction['type'] }) {
+  switch (type) {
+    case 'course':
+      return <Car className="size-4 text-emerald-600" />
+    case 'recharge':
+      return <ArrowDownLeft className="size-4 text-emerald-600" />
+    case 'livraison':
+      return <Package className="size-4 text-amber-500" />
+    case 'cashback':
+      return <Gift className="size-4 text-amber-500" />
+    case 'virement':
+      return <Send className="size-4 text-emerald-600" />
+    case 'bonus':
+      return <Sparkles className="size-4 text-amber-500" />
+    default:
+      return <CircleDot className="size-4 text-muted-foreground" />
+  }
+}
+
+function TransactionIconBg({ type }: { type: Transaction['type'] }) {
+  const bgClass =
+    type === 'course' || type === 'recharge' || type === 'virement'
+      ? 'bg-emerald-50 dark:bg-emerald-900/30'
+      : 'bg-amber-50 dark:bg-amber-900/30'
+  return <div className={`flex-shrink-0 w-10 h-10 rounded-full ${bgClass} flex items-center justify-center`}><TransactionIcon type={type} /></div>
+}
+
+function StatusBadge({ status }: { status: Transaction['status'] }) {
+  if (status === 'Terminé')
+    return <Badge className="bg-emerald-100 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-900/40 dark:text-emerald-400 text-[10px] px-1.5 py-0">Terminé</Badge>
+  if (status === 'En cours')
+    return <Badge className="bg-amber-100 text-amber-700 hover:bg-amber-100 dark:bg-amber-900/40 dark:text-amber-400 text-[10px] px-1.5 py-0">En cours</Badge>
+  return <Badge variant="destructive" className="text-[10px] px-1.5 py-0">Échoué</Badge>
+}
+
+function TransactionRow({ tx, showTime = false }: { tx: Transaction; showTime?: boolean }) {
+  return (
+    <div className="flex items-center gap-3 p-3 rounded-xl hover:bg-muted/50 transition-colors">
+      <TransactionIconBg type={tx.type} />
+      <div className="flex-1 min-w-0">
+        <p className="text-sm font-medium truncate">{tx.title}</p>
+        <p className="text-xs text-muted-foreground truncate">{tx.subtitle}</p>
+      </div>
+      <div className="flex flex-col items-end gap-1">
+        <span className={`text-sm font-semibold ${tx.amount >= 0 ? 'text-emerald-600' : 'text-red-500'}`}>
+          {tx.amount >= 0 ? '+' : '-'}{fmt(Math.abs(tx.amount))}
+        </span>
+        {showTime && (
+          <span className="text-[10px] text-muted-foreground">{tx.time}</span>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function TransactionRowWithStatus({ tx }: { tx: Transaction }) {
+  return (
+    <div className="flex items-center gap-3 p-3 rounded-xl hover:bg-muted/50 transition-colors">
+      <TransactionIconBg type={tx.type} />
+      <div className="flex-1 min-w-0">
+        <p className="text-sm font-medium truncate">{tx.title}</p>
+        <p className="text-xs text-muted-foreground truncate">{tx.method}</p>
+      </div>
+      <div className="flex flex-col items-end gap-1">
+        <span className={`text-sm font-semibold ${tx.amount >= 0 ? 'text-emerald-600' : 'text-red-500'}`}>
+          {tx.amount >= 0 ? '+' : '-'}{fmt(Math.abs(tx.amount))}
+        </span>
+        <StatusBadge status={tx.status} />
+      </div>
+    </div>
+  )
+}
+
+// ── Tab Components ───────────────────────────────────────────────────────────
+
+function AccueilTab({
+  balance,
+  showBalance,
+  toggleBalance,
+  onNavigate,
+  transactions,
+  isLoadingTransactions,
+  promotions,
+  isLoadingPromotions,
+  walletLoading,
+}: {
+  balance: number
+  showBalance: boolean
+  toggleBalance: () => void
+  onNavigate: (tab: TabValue) => void
+  transactions: Transaction[]
+  isLoadingTransactions: boolean
+  promotions: PromotionData[]
+  isLoadingPromotions: boolean
+  walletLoading: boolean
+}) {
+  const recentTxs = transactions.slice(0, 10)
+
+  // Pick the first active promotion for the banner
+  const activePromo = promotions.length > 0 ? promotions[0] : null
+  const promoLabel = activePromo
+    ? activePromo.discountType === 'percentage'
+      ? `${activePromo.discountValue}% de remise`
+      : `${fmt(activePromo.discountValue)} de remise`
+    : ''
+  const promoMinAmount = activePromo?.minAmount ? `Rechargez ${fmt(activePromo.minAmount)} minimum` : 'Rechargez maintenant'
+
+  const { setView } = useAppStore()
+
+  return (
+    <div className="space-y-5">
+      {/* Balance Hero Card */}
+      <Card className="overflow-hidden border-0 shadow-lg">
+        <div className="bg-gradient-to-br from-emerald-600 via-emerald-500 to-teal-500 p-6 text-white relative">
+          <div className="absolute top-0 right-0 w-40 h-40 bg-white/5 rounded-full -translate-y-16 translate-x-16" />
+          <div className="absolute bottom-0 left-0 w-32 h-32 bg-white/5 rounded-full translate-y-12 -translate-x-12" />
+          <div className="relative">
+            <div className="flex items-center justify-between mb-1">
+              <span className="text-sm text-white/80 flex items-center gap-1.5">
+                <Wallet className="size-4" />
+                Solde disponible
+              </span>
+              <button
+                onClick={toggleBalance}
+                className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center transition-colors"
+              >
+                {showBalance ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
+              </button>
+            </div>
+            {walletLoading ? (
+              <Skeleton className="h-10 w-48 bg-white/20" />
+            ) : (
+              <p className="text-4xl font-bold tracking-tight mb-1">
+                {showBalance ? fmt(balance) : '*** *** *** GNF'}
+              </p>
+            )}
+            <div className="flex items-center gap-2 mt-2">
+              <span className="text-xs flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/20">
+                <TrendingUp className="size-3" />
+                {walletLoading ? 'Chargement...' : 'Portefeuille actif'}
+              </span>
+            </div>
+          </div>
+        </div>
+      </Card>
+
+      {/* Quick Actions Grid */}
+      <div className="grid grid-cols-2 gap-3">
+        <Card
+          className="cursor-pointer mova-card-hover border-emerald-200 dark:border-emerald-800 hover:border-emerald-300 dark:hover:border-emerald-700 transition-all"
+          onClick={() => onNavigate('recharger')}
+        >
+          <CardContent className="p-4 flex items-center gap-3">
+            <div className="w-11 h-11 rounded-xl bg-orange-50 dark:bg-orange-900/30 flex items-center justify-center flex-shrink-0">
+              <CreditCard className="size-5 text-orange-500" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold">Mobile Money</p>
+              <p className="text-[11px] text-muted-foreground truncate">Recharger via Orange/MTN</p>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card
+          className="cursor-pointer mova-card-hover border-emerald-200 dark:border-emerald-800 hover:border-emerald-300 dark:hover:border-emerald-700 transition-all"
+          onClick={() => onNavigate('envoyer')}
+        >
+          <CardContent className="p-4 flex items-center gap-3">
+            <div className="w-11 h-11 rounded-xl bg-emerald-50 dark:bg-emerald-900/30 flex items-center justify-center flex-shrink-0">
+              <ArrowUpDown className="size-5 text-emerald-600" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold">Virement</p>
+              <p className="text-[11px] text-muted-foreground truncate">Envoyer à un contact</p>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card
+          className="cursor-pointer mova-card-hover border-emerald-200 dark:border-emerald-800 hover:border-emerald-300 dark:hover:border-emerald-700 transition-all"
+          onClick={() => setView('promotions')}
+        >
+          <CardContent className="p-4 flex items-center gap-3">
+            <div className="w-11 h-11 rounded-xl bg-amber-50 dark:bg-amber-900/30 flex items-center justify-center flex-shrink-0">
+              <Tag className="size-5 text-amber-500" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold">Codes promo</p>
+              <p className="text-[11px] text-muted-foreground truncate">Appliquer un code</p>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card
+          className="cursor-pointer mova-card-hover border-emerald-200 dark:border-emerald-800 hover:border-emerald-300 dark:hover:border-emerald-700 transition-all"
+          onClick={() => onNavigate('activite')}
+        >
+          <CardContent className="p-4 flex items-center gap-3">
+            <div className="w-11 h-11 rounded-xl bg-emerald-50 dark:bg-emerald-900/30 flex items-center justify-center flex-shrink-0">
+              <Clock className="size-5 text-emerald-600" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold">Historique</p>
+              <p className="text-[11px] text-muted-foreground truncate">Voir l&apos;historique</p>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Recent Transactions */}
+      <Card>
+        <CardHeader className="pb-3">
+          <div className="flex items-center justify-between">
+            <CardTitle className="text-base flex items-center gap-2">
+              <Receipt className="size-4 text-emerald-600" />
+              Transactions récentes
+            </CardTitle>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-xs text-emerald-600 hover:text-emerald-700"
+              onClick={() => onNavigate('activite')}
+            >
+              Voir tout
+              <ChevronRight className="size-3.5 ml-0.5" />
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent className="p-0 pb-2">
+          {isLoadingTransactions ? (
+            <div className="p-4 space-y-3">
+              {[1, 2, 3, 4].map((i) => (
+                <div key={i} className="flex items-center gap-3">
+                  <Skeleton className="size-10 rounded-full" />
+                  <div className="flex-1 space-y-1.5">
+                    <Skeleton className="h-4 w-3/4" />
+                    <Skeleton className="h-3 w-1/2" />
+                  </div>
+                  <Skeleton className="h-4 w-16" />
+                </div>
+              ))}
+            </div>
+          ) : (
+            <ScrollArea className="max-h-96">
+              <div className="divide-y">
+                {recentTxs.length > 0 ? (
+                  recentTxs.map((tx) => (
+                    <TransactionRow key={tx.id} tx={tx} />
+                  ))
+                ) : (
+                  <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
+                    <Receipt className="size-8 mb-2 opacity-40" />
+                    <p className="text-sm">Aucune transaction</p>
+                  </div>
+                )}
+              </div>
+            </ScrollArea>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Promo Banner - Dynamic from API */}
+      {isLoadingPromotions ? (
+        <Card className="overflow-hidden border-0 shadow-md">
+          <div className="bg-gradient-to-r from-emerald-600 to-teal-500 p-4 text-white">
+            <div className="flex items-center gap-3">
+              <Skeleton className="size-11 rounded-full bg-white/20" />
+              <div className="flex-1 space-y-2">
+                <Skeleton className="h-4 w-2/3 bg-white/20" />
+                <Skeleton className="h-3 w-full bg-white/15" />
+                <Skeleton className="h-7 w-36 bg-white/20" />
+              </div>
+            </div>
+          </div>
+        </Card>
+      ) : activePromo ? (
+        <Card className="overflow-hidden border-0 shadow-md">
+          <div className="relative overflow-hidden bg-gradient-to-r from-emerald-600 to-teal-500 p-4 text-white">
+            <div className="absolute top-0 right-0 w-28 h-28 bg-white/10 rounded-full -translate-y-10 translate-x-10" />
+            <div className="absolute bottom-0 left-1/2 w-20 h-20 bg-white/5 rounded-full translate-y-8" />
+            <div className="relative flex items-start gap-3">
+              <div className="w-11 h-11 rounded-full bg-white/20 flex items-center justify-center flex-shrink-0">
+                <Zap className="size-5 text-white" />
+              </div>
+              <div className="space-y-1 flex-1">
+                <div className="flex items-center gap-2">
+                  <span className="font-semibold text-sm">{activePromo.code}</span>
+                  <Badge className="bg-white/20 text-white text-[10px] hover:bg-white/20 border-0">
+                    {promoLabel}
+                  </Badge>
+                </div>
+                <p className="text-xs text-white/90">
+                  {activePromo.description || promoLabel}
+                </p>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="mt-2 h-7 text-xs bg-white text-emerald-700 hover:bg-white/90"
+                  onClick={() => onNavigate('recharger')}
+                >
+                  <Plus className="size-3 mr-1" />
+                  {promoMinAmount}
+                </Button>
+              </div>
+            </div>
+          </div>
+        </Card>
+      ) : (
+        <Card className="overflow-hidden border-0 shadow-md">
+          <div className="relative overflow-hidden bg-gradient-to-r from-emerald-600 to-teal-500 p-4 text-white">
+            <div className="absolute top-0 right-0 w-28 h-28 bg-white/10 rounded-full -translate-y-10 translate-x-10" />
+            <div className="absolute bottom-0 left-1/2 w-20 h-20 bg-white/5 rounded-full translate-y-8" />
+            <div className="relative flex items-start gap-3">
+              <div className="w-11 h-11 rounded-full bg-white/20 flex items-center justify-center flex-shrink-0">
+                <Sparkles className="size-5 text-white" />
+              </div>
+              <div className="space-y-1 flex-1">
+                <div className="flex items-center gap-2">
+                  <span className="font-semibold text-sm">Offre spéciale!</span>
+                  <Badge className="bg-white/20 text-white text-[10px] hover:bg-white/20 border-0">Limite</Badge>
+                </div>
+                <p className="text-xs text-white/90">
+                  Rechargez 50 000 GNF et recevez 2 500 GNF bonus !
+                </p>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="mt-2 h-7 text-xs bg-white text-emerald-700 hover:bg-white/90"
+                  onClick={() => onNavigate('recharger')}
+                >
+                  <Plus className="size-3 mr-1" />
+                  Recharger maintenant
+                </Button>
+              </div>
+            </div>
+          </div>
+        </Card>
+      )}
+    </div>
+  )
+}
+
+function RechargerTab({ balance, userId }: { balance: number; userId: string }) {
+  const [topUpOpen, setTopUpOpen] = useState(false)
+  const [topUpDefaultAmount, setTopUpDefaultAmount] = useState<number | null>(null)
+
+  const handleTopUpSuccess = useCallback((newBalance: number) => {
+    toast.success(`Recharge effectuée avec succès! Nouveau solde: ${fmt(newBalance)}`)
+    setTopUpOpen(false)
+    setTopUpDefaultAmount(null)
+  }, [])
+
+  const openTopUpWithAmount = useCallback((amount: number) => {
+    setTopUpDefaultAmount(amount)
+    setTopUpOpen(true)
+  }, [])
+
+  const openTopUp = useCallback(() => {
+    setTopUpDefaultAmount(null)
+    setTopUpOpen(true)
+  }, [])
+
+  const quickAmounts = [5000, 10000, 25000, 50000, 100000, 200000]
+
+  return (
+    <div className="space-y-5">
+      {/* Balance Summary */}
+      <Card>
+        <CardContent className="p-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-xs text-muted-foreground">Solde actuel</p>
+              <p className="text-2xl font-bold mova-gradient-text">{fmt(balance)}</p>
+            </div>
+            <div className="w-12 h-12 rounded-full bg-emerald-50 dark:bg-emerald-900/30 flex items-center justify-center">
+              <Wallet className="size-6 text-emerald-600" />
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Quick Top Up */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base">Recharge rapide</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid grid-cols-3 gap-2">
+            {quickAmounts.map((amount) => (
+              <Button
+                key={amount}
+                variant="outline"
+                className="h-auto py-3 flex-col gap-0.5 border-emerald-200 dark:border-emerald-800 hover:bg-emerald-50 dark:hover:bg-emerald-900/20"
+                onClick={() => openTopUpWithAmount(amount)}
+              >
+                <span className="text-sm font-bold">
+                  {amount >= 1000 ? `${Math.floor(amount / 1000)}K` : amount}
+                </span>
+                <span className="text-[10px] text-muted-foreground">GNF</span>
+              </Button>
+            ))}
+          </div>
+          <Button
+            className="w-full h-12 text-base"
+            onClick={openTopUp}
+          >
+            <Plus className="size-5 mr-2" />
+            Autre montant
+          </Button>
+        </CardContent>
+      </Card>
+
+      {/* Payment Methods */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base">Méthodes de paiement</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div className="flex items-center gap-3 p-3 rounded-xl border border-orange-200 dark:border-orange-800 bg-orange-50/50 dark:bg-orange-900/10">
+            <div className="w-10 h-10 rounded-lg bg-orange-100 dark:bg-orange-900/40 flex items-center justify-center">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><rect width="24" height="24" rx="6" fill="#F97316"/><text x="12" y="16" textAnchor="middle" fill="white" fontSize="8" fontWeight="bold">OM</text></svg>
+            </div>
+            <div className="flex-1">
+              <p className="text-sm font-medium">Orange Money</p>
+              <p className="text-xs text-muted-foreground">Paiement instantané</p>
+            </div>
+            <ChevronRight className="size-4 text-muted-foreground" />
+          </div>
+          <div className="flex items-center gap-3 p-3 rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50/50 dark:bg-amber-900/10">
+            <div className="w-10 h-10 rounded-lg bg-amber-100 dark:bg-amber-900/40 flex items-center justify-center">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><rect width="24" height="24" rx="6" fill="#F59E0B"/><text x="12" y="16" textAnchor="middle" fill="white" fontSize="7" fontWeight="bold">MTN</text></svg>
+            </div>
+            <div className="flex-1">
+              <p className="text-sm font-medium">MTN Mobile Money</p>
+              <p className="text-xs text-muted-foreground">Paiement instantané</p>
+            </div>
+            <ChevronRight className="size-4 text-muted-foreground" />
+          </div>
+          <div className="flex items-center gap-3 p-3 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/50 dark:bg-emerald-900/10">
+            <div className="w-10 h-10 rounded-lg bg-emerald-100 dark:bg-emerald-900/40 flex items-center justify-center">
+              <CreditCard className="size-5 text-emerald-600" />
+            </div>
+            <div className="flex-1">
+              <p className="text-sm font-medium">Carte bancaire</p>
+              <p className="text-xs text-muted-foreground">Visa, Mastercard</p>
+            </div>
+            <ChevronRight className="size-4 text-muted-foreground" />
+          </div>
+        </CardContent>
+      </Card>
+
+      <WalletTopUp
+        open={topUpOpen}
+        onOpenChange={setTopUpOpen}
+        currentBalance={balance}
+        userId={userId}
+        onTopUpSuccess={handleTopUpSuccess}
+        defaultAmount={topUpDefaultAmount}
+      />
+    </div>
+  )
+}
+
+function EnvoyerTab({ balance, transactions, rawTransactions, userId }: { balance: number; transactions: Transaction[]; rawTransactions: WalletTransactionData[]; userId: string }) {
+  const [phone, setPhone] = useState('')
+  const [amount, setAmount] = useState('')
+  const [note, setNote] = useState('')
+
+  const walletTransfer = useWalletTransfer()
+
+  // Build dynamic contacts from recent transfer-out transactions, fallback to static list
+  const dynamicContacts = useMemo(
+    () => extractContactsFromTransactions(rawTransactions),
+    [rawTransactions],
+  )
+
+  const quickAmounts = [1000, 2000, 5000, 10000]
+
+  const handleSend = useCallback(() => {
+    if (!phone.trim()) {
+      toast.error('Veuillez entrer un numéro de téléphone')
+      return
+    }
+    if (!isValidGNPhone(phone.trim())) {
+      toast.error('Numéro de téléphone invalide. Format: +224 6XX XX XX XX')
+      return
+    }
+    if (!amount || Number(amount) <= 0) {
+      toast.error('Veuillez entrer un montant valide')
+      return
+    }
+    if (Number(amount) > balance) {
+      toast.error('Solde insuffisant')
+      return
+    }
+    walletTransfer.mutate(
+      { fromUserId: userId, toUserId: phone.trim(), amount: Number(amount) },
+      {
+        onSuccess: (data) => {
+          toast.success(`Transfert réussi ! ${fmt(data.amount)} envoyé avec succès`)
+          setPhone('')
+          setAmount('')
+          setNote('')
+        },
+        onError: (err) => {
+          toast.error(err.message || 'Erreur lors du transfert. Veuillez réessayer.')
+        },
+      }
+    )
+  }, [phone, amount, balance, userId, walletTransfer])
+
+  const handleQuickAmount = useCallback((val: number) => {
+    setAmount(String(val))
+  }, [])
+
+  const handleSelectContact = useCallback((contact: FrequentContact) => {
+    setPhone(contact.phone)
+    toast.info(`Contact ${contact.name} sélectionné`)
+  }, [])
+
+  return (
+    <div className="space-y-5">
+      {/* Balance Reminder */}
+      <Card>
+        <CardContent className="p-4 flex items-center justify-between">
+          <div>
+            <p className="text-xs text-muted-foreground">Solde disponible</p>
+            <p className="text-xl font-bold mova-gradient-text">{fmt(balance)}</p>
+          </div>
+          <div className="px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 text-xs font-medium">
+            Frais: 0 GNF
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Transfer Form */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base flex items-center gap-2">
+            <Send className="size-4 text-emerald-600" />
+            Envoyer de l&apos;argent
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {/* Phone Input */}
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium">Numéro du destinataire</label>
+            <div className="relative">
+              <Phone className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+              <Input
+                placeholder="+224 6XX XX XX XX"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                className={`pl-10 text-base ${phone.trim() && !isValidGNPhone(phone.trim()) ? 'border-red-500 focus-visible:ring-red-500' : ''}`}
+              />
+              {phone.trim() && !isValidGNPhone(phone.trim()) && (
+                <p className="text-[11px] text-red-500 mt-1">Format invalide. Exemple: +224 621 12 34 56</p>
+              )}
+            </div>
+          </div>
+
+          {/* Amount Input */}
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium">Montant</label>
+            <div className="relative">
+              <Input
+                type="number"
+                placeholder="0"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                className="text-2xl font-bold text-center pr-12"
+                min={0}
+              />
+              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground font-medium">
+                GNF
+              </span>
+            </div>
+          </div>
+
+          {/* Quick Amounts */}
+          <div className="flex gap-2">
+            {quickAmounts.map((val) => (
+              <Button
+                key={val}
+                size="sm"
+                variant={amount === String(val) ? 'default' : 'outline'}
+                className={`flex-1 text-xs ${amount === String(val) ? 'bg-emerald-600 hover:bg-emerald-700' : 'border-emerald-200 dark:border-emerald-800'}`}
+                onClick={() => handleQuickAmount(val)}
+              >
+                {val >= 1000 ? `${val / 1000}K` : val}
+              </Button>
+            ))}
+          </div>
+
+          {/* Note */}
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium text-muted-foreground">Note (optionnel)</label>
+            <Input
+              placeholder="Ajouter un message..."
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              className="text-sm"
+            />
+          </div>
+
+          {/* Fee Display */}
+          <div className="p-3 rounded-lg bg-muted/50 flex items-center justify-between">
+            <span className="text-sm text-muted-foreground">Frais de transfert</span>
+            <span className="text-sm font-semibold text-emerald-600">0 GNF</span>
+          </div>
+
+          {/* Send Button */}
+          <Button
+            className="w-full h-12 text-base"
+            onClick={handleSend}
+            disabled={walletTransfer.isPending || !phone.trim() || !amount || Number(amount) <= 0}
+          >
+            {walletTransfer.isPending ? (
+              <motion.div
+                animate={{ rotate: 360 }}
+                transition={{ duration: 1, repeat: Infinity, ease: 'linear' }}
+              >
+                <Send className="size-5 mr-2" />
+              </motion.div>
+            ) : (
+              <Send className="size-5 mr-2" />
+            )}
+            {walletTransfer.isPending ? 'Envoi en cours...' : 'Envoyer'}
+          </Button>
+        </CardContent>
+      </Card>
+
+      {/* Frequent Contacts */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base flex items-center gap-2">
+            <Users className="size-4 text-emerald-600" />
+            Contacts frequents
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="p-0 pb-2">
+          <ScrollArea className="max-h-56">
+            <div className="divide-y">
+              {dynamicContacts.map((contact) => (
+                <button
+                  key={contact.id}
+                  className="w-full flex items-center gap-3 p-3 hover:bg-muted/50 transition-colors text-left"
+                  onClick={() => handleSelectContact(contact)}
+                >
+                  <Avatar className="size-10">
+                    <AvatarFallback className="bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-400 text-xs font-bold">
+                      {contact.initials}
+                    </AvatarFallback>
+                  </Avatar>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium truncate">{contact.name}</p>
+                    <p className="text-xs text-muted-foreground">{contact.lastDate} - {fmt(contact.lastAmount)}</p>
+                  </div>
+                  <ChevronRight className="size-4 text-muted-foreground" />
+                </button>
+              ))}
+            </div>
+          </ScrollArea>
+        </CardContent>
+      </Card>
+
+      {/* Recent Transfers */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base flex items-center gap-2">
+            <Clock className="size-4 text-emerald-600" />
+            Transferts récents
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="p-0 pb-2">
+          <div className="divide-y">
+            {transactions
+              .filter((tx) => tx.type === 'virement')
+              .slice(0, 4)
+              .map((tx) => (
+                <TransactionRowWithStatus key={tx.id} tx={tx} />
+              ))}
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
+
+function ActiviteTab({
+  transactions,
+  isLoading,
+}: {
+  transactions: Transaction[]
+  isLoading: boolean
+}) {
+  const [dateFilter, setDateFilter] = useState('tout')
+  const [typeFilter, setTypeFilter] = useState('tout')
+
+  const filteredTransactions = useMemo(() => {
+    let txs = [...transactions]
+    if (dateFilter === 'aujourdhui') {
+      txs = txs.filter((tx) => tx.dateGroup === "Aujourd'hui")
+    } else if (dateFilter === 'semaine') {
+      // Show recent transactions for the week
+      txs = txs.slice(0, 20)
+    } else if (dateFilter === 'mois') {
+      txs = txs.slice(0, 50)
+    }
+    if (typeFilter !== 'tout') {
+      txs = txs.filter((tx) => tx.type === typeFilter)
+    }
+    return txs
+  }, [transactions, dateFilter, typeFilter])
+
+  const totalCredits = useMemo(
+    () => filteredTransactions.filter((tx) => tx.amount > 0).reduce((s, tx) => s + tx.amount, 0),
+    [filteredTransactions]
+  )
+  const totalDebits = useMemo(
+    () => filteredTransactions.filter((tx) => tx.amount < 0).reduce((s, tx) => s + Math.abs(tx.amount), 0),
+    [filteredTransactions]
+  )
+  const netAmount = totalCredits - totalDebits
+
+  const dateFilters = [
+    { key: 'aujourdhui', label: "Aujourd'hui" },
+    { key: 'semaine', label: 'Cette semaine' },
+    { key: 'mois', label: 'Ce mois' },
+    { key: 'tout', label: 'Tout' },
+  ]
+  const typeFilters = [
+    { key: 'tout', label: 'Tout' },
+    { key: 'recharge', label: 'Recharge' },
+    { key: 'course', label: 'Course' },
+    { key: 'virement', label: 'Virement' },
+    { key: 'bonus', label: 'Bonus' },
+  ]
+
+  const handleExport = useCallback(() => {
+    // Generate CSV from filtered transactions
+    const header = 'Date,Type,Description,Montant,Statut,Methode'
+    const rows = filteredTransactions.map(tx => {
+      const esc = (s: string) => `"${s.replace(/"/g, '""')}"`
+      return [
+        esc(tx.date),
+        esc(tx.type),
+        esc(tx.title),
+        tx.amount.toFixed(0),
+        esc(tx.status),
+        esc(tx.method || 'Wallet'),
+      ].join(',')
+    })
+    const csv = [header, ...rows].join('\n')
+
+    // Trigger download via Blob
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    const today = new Date().toISOString().slice(0, 10)
+    link.href = url
+    link.download = `mova_transactions_${today}.csv`
+    link.click()
+    URL.revokeObjectURL(url)
+
+    toast.success('Export téléchargé !')
+  }, [filteredTransactions])
+
+  // Group transactions by dateGroup
+  const groupedTransactions = useMemo(() => {
+    const groups: Record<string, Transaction[]> = {}
+    filteredTransactions.forEach((tx) => {
+      if (!groups[tx.dateGroup]) groups[tx.dateGroup] = []
+      groups[tx.dateGroup].push(tx)
+    })
+    return groups
+  }, [filteredTransactions])
+
+  return (
+    <div className="space-y-5">
+      {/* Summary Cards */}
+      <div className="grid grid-cols-3 gap-2">
+        <Card className="border-emerald-200 dark:border-emerald-800">
+          <CardContent className="p-3 text-center">
+            <div className="flex items-center justify-center gap-1 mb-1">
+              <ArrowDown className="size-3 text-emerald-600" />
+              <span className="text-[10px] text-muted-foreground">Credits</span>
+            </div>
+            <p className="text-sm font-bold text-emerald-600">{fmtShort(totalCredits)}</p>
+          </CardContent>
+        </Card>
+        <Card className="border-red-200 dark:border-red-800">
+          <CardContent className="p-3 text-center">
+            <div className="flex items-center justify-center gap-1 mb-1">
+              <ArrowUp className="size-3 text-red-500" />
+              <span className="text-[10px] text-muted-foreground">Debits</span>
+            </div>
+            <p className="text-sm font-bold text-red-500">{fmtShort(totalDebits)}</p>
+          </CardContent>
+        </Card>
+        <Card className="border-emerald-200 dark:border-emerald-800">
+          <CardContent className="p-3 text-center">
+            <div className="flex items-center justify-center gap-1 mb-1">
+              <TrendingUp className="size-3 text-emerald-600" />
+              <span className="text-[10px] text-muted-foreground">Net</span>
+            </div>
+            <p className={`text-sm font-bold ${netAmount >= 0 ? 'text-emerald-600' : 'text-red-500'}`}>
+              {netAmount >= 0 ? '+' : '-'}{fmtShort(Math.abs(netAmount))}
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Filter Bar - Date */}
+      <Card>
+        <CardContent className="p-3">
+          <div className="flex items-center gap-2 mb-3">
+            <Filter className="size-4 text-muted-foreground" />
+            <span className="text-sm font-medium">Periode</span>
+          </div>
+          <div className="flex gap-2 flex-wrap">
+            {dateFilters.map((f) => (
+              <Button
+                key={f.key}
+                size="sm"
+                variant={dateFilter === f.key ? 'default' : 'outline'}
+                className={
+                  dateFilter === f.key
+                    ? 'bg-emerald-600 hover:bg-emerald-700 text-xs'
+                    : 'text-xs'
+                }
+                onClick={() => setDateFilter(f.key)}
+              >
+                {f.label}
+              </Button>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Filter Bar - Type */}
+      <Card>
+        <CardContent className="p-3">
+          <div className="flex items-center gap-2 mb-3">
+            <Search className="size-4 text-muted-foreground" />
+            <span className="text-sm font-medium">Type</span>
+          </div>
+          <div className="flex gap-2 flex-wrap">
+            {typeFilters.map((f) => (
+              <Button
+                key={f.key}
+                size="sm"
+                variant={typeFilter === f.key ? 'default' : 'outline'}
+                className={
+                  typeFilter === f.key
+                    ? 'bg-emerald-600 hover:bg-emerald-700 text-xs'
+                    : 'text-xs'
+                }
+                onClick={() => setTypeFilter(f.key)}
+              >
+                {f.label}
+              </Button>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Export Button */}
+      <Button
+        variant="outline"
+        className="w-full border-emerald-200 dark:border-emerald-800 text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-900/20"
+        onClick={handleExport}
+      >
+        <Download className="size-4 mr-2" />
+        Exporter en CSV
+      </Button>
+
+      {/* Transaction List with Date Groups */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base flex items-center gap-2">
+            <Receipt className="size-4 text-emerald-600" />
+            Historique des transactions
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="p-0 pb-2">
+          {isLoading ? (
+            <div className="p-4 space-y-3">
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="flex items-center gap-3">
+                  <Skeleton className="size-10 rounded-full" />
+                  <div className="flex-1 space-y-1.5">
+                    <Skeleton className="h-4 w-3/4" />
+                    <Skeleton className="h-3 w-1/2" />
+                  </div>
+                  <Skeleton className="h-4 w-16" />
+                </div>
+              ))}
+            </div>
+          ) : filteredTransactions.length > 0 ? (
+            <ScrollArea className="max-h-[500px]">
+              <div>
+                {Object.entries(groupedTransactions).map(([dateGroup, txs]) => (
+                  <div key={dateGroup}>
+                    {/* Date Group Header */}
+                    <div className="px-4 py-2 bg-muted/40">
+                      <p className="text-xs font-semibold text-muted-foreground">{dateGroup}</p>
+                    </div>
+                    <div className="divide-y">
+                      {txs.map((tx) => (
+                        <TransactionRow key={tx.id} tx={tx} showTime />
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </ScrollArea>
+          ) : (
+            <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
+              <Receipt className="size-10 mb-2 opacity-40" />
+              <p className="text-sm">Aucune transaction trouvee</p>
+              <p className="text-xs mt-1">Modifiez les filtres pour voir plus de resultats</p>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
+
+function StatistiquesTab({ transactions }: { transactions: Transaction[] }) {
+  const [period, setPeriod] = useState('mois')
+  const hasRealData = transactions.length > 0
+
+  const periodFilters = [
+    { key: 'semaine', label: 'Cette semaine' },
+    { key: 'mois', label: 'Ce mois' },
+    { key: 'trimestre', label: 'Les 3 derniers mois' },
+  ]
+
+  // ── Compute spending breakdown from real transactions ───────────────────
+  function computeDynamicSpending() {
+    const debits = transactions.filter(tx => tx.amount < 0)
+    if (debits.length === 0) return spendingBreakdown
+
+    const byType = new Map<string, number>()
+    for (const tx of debits) {
+      byType.set(tx.type, (byType.get(tx.type) || 0) + Math.abs(tx.amount))
+    }
+    const total = Array.from(byType.values()).reduce((s, a) => s + a, 0)
+
+    return Array.from(byType.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([type, amount]) => ({
+        label: typeLabels[type]?.label || type,
+        amount,
+        percentage: total > 0 ? Math.round((amount / total) * 100) : 0,
+        color: typeLabels[type]?.color || 'bg-stone-400',
+      }))
+  }
+
+  function computeDynamicIncome() {
+    const credits = transactions.filter(tx => tx.amount > 0)
+    if (credits.length === 0) return incomeSources
+
+    const byType = new Map<string, number>()
+    for (const tx of credits) {
+      byType.set(tx.type, (byType.get(tx.type) || 0) + tx.amount)
+    }
+
+    return Array.from(byType.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([type, amount]) => ({
+        label: typeLabels[type]?.label || type,
+        amount,
+        color: typeLabels[type]?.color || 'bg-stone-400',
+      }))
+  }
+
+  function computeDynamicMonthlyTrend() {
+    if (transactions.length === 0) return monthlyTrend
+
+    const monthMap = new Map<string, { key: string; label: string; amount: number }>()
+
+    for (const tx of transactions) {
+      let monthKey: string
+      let monthLabel: string
+      if (tx.dateGroup === "Aujourd'hui" || tx.dateGroup === 'Hier') {
+        const now = new Date()
+        monthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+        monthLabel = now.toLocaleDateString('fr-FR', { month: 'short' })
+      } else {
+        const parts = tx.dateGroup.split(' ')
+        if (parts.length >= 2) {
+          const monthName = parts[1]
+          const year = parts[2] || new Date().getFullYear().toString()
+          monthKey = `${year}-${monthName}`
+          monthLabel = monthName
+        } else {
+          continue
+        }
+      }
+
+      const existing = monthMap.get(monthKey)
+      if (existing) {
+        existing.amount += Math.abs(tx.amount)
+      } else {
+        monthMap.set(monthKey, { key: monthKey, label: monthLabel, amount: Math.abs(tx.amount) })
+      }
+    }
+
+    const sorted = Array.from(monthMap.values())
+      .sort((a, b) => a.key.localeCompare(b.key))
+      .slice(-6)
+
+    if (sorted.length === 0) return monthlyTrend
+    return sorted.map(m => ({ month: m.label, amount: m.amount }))
+  }
+
+  const activeSpending = hasRealData ? computeDynamicSpending() : spendingBreakdown
+  const activeIncome = hasRealData ? computeDynamicIncome() : incomeSources
+  const activeTrend = hasRealData ? computeDynamicMonthlyTrend() : monthlyTrend
+
+  const maxSpending = Math.max(...activeSpending.map((s) => s.amount), 1)
+  const maxIncome = Math.max(...activeIncome.map((s) => s.amount), 1)
+  const maxTrend = Math.max(...activeTrend.map((m) => m.amount), 1)
+  const totalSpending = activeSpending.reduce((s, item) => s + item.amount, 0)
+
+  return (
+    <div className="space-y-5">
+      {!hasRealData && (
+        <Card className="border-amber-200 dark:border-amber-800 bg-amber-50/50 dark:bg-amber-900/10">
+          <CardContent className="p-4 flex items-center gap-3">
+            <BarChart3 className="size-5 text-amber-500 flex-shrink-0" />
+            <div>
+              <p className="text-sm font-medium text-amber-700 dark:text-amber-400">Données non disponibles</p>
+              <p className="text-xs text-amber-600 dark:text-amber-500 mt-0.5">Données disponibles après des transactions. Les statistiques ci-dessous sont des exemples illustratifs.</p>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Period Selector */}
+      <Card>
+        <CardContent className="p-3">
+          <div className="flex gap-2">
+            {periodFilters.map((p) => (
+              <Button
+                key={p.key}
+                size="sm"
+                variant={period === p.key ? 'default' : 'outline'}
+                className={`flex-1 text-xs ${period === p.key ? 'bg-emerald-600 hover:bg-emerald-700' : ''}`}
+                onClick={() => setPeriod(p.key)}
+              >
+                {p.label}
+              </Button>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Total Spent */}
+      <Card>
+        <CardContent className="p-4 text-center">
+          <p className="text-xs text-muted-foreground mb-1">Total depenses ({period === 'mois' ? 'ce mois' : period === 'semaine' ? 'cette semaine' : '3 mois'})</p>
+          <p className="text-3xl font-bold text-red-500">{fmt(totalSpending)}</p>
+        </CardContent>
+      </Card>
+
+      {/* Spending Breakdown */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base flex items-center gap-2">
+            <BarChart3 className="size-4 text-emerald-600" />
+            Repartition des depenses
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {activeSpending.map((item) => (
+            <div key={item.label} className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-sm">{item.label}</span>
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-semibold">{fmtShort(item.amount)}</span>
+                  <Badge variant="outline" className="text-[10px] px-1.5 py-0 border-muted-foreground/20">{item.percentage}%</Badge>
+                </div>
+              </div>
+              <div className="w-full h-2.5 rounded-full bg-muted/50 overflow-hidden">
+                <motion.div
+                  className={`h-full rounded-full ${item.color}`}
+                  initial={{ width: 0 }}
+                  animate={{ width: `${(item.amount / maxSpending) * 100}%` }}
+                  transition={{ duration: 0.8, ease: 'easeOut' }}
+                />
+              </div>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+
+      {/* Income Sources */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base flex items-center gap-2">
+            <TrendingUp className="size-4 text-emerald-600" />
+            Sources de revenus
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {activeIncome.map((item) => (
+            <div key={item.label} className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-sm">{item.label}</span>
+                <span className="text-sm font-semibold text-emerald-600">{fmtShort(item.amount)}</span>
+              </div>
+              <div className="w-full h-2.5 rounded-full bg-muted/50 overflow-hidden">
+                <motion.div
+                  className={`h-full rounded-full ${item.color}`}
+                  initial={{ width: 0 }}
+                  animate={{ width: `${(item.amount / maxIncome) * 100}%` }}
+                  transition={{ duration: 0.8, ease: 'easeOut', delay: 0.2 }}
+                />
+              </div>
+            </div>
+          ))}
+          <Separator />
+          <div className="flex items-center justify-between pt-1">
+            <span className="text-sm font-medium">Total revenus</span>
+            <span className="text-sm font-bold text-emerald-600">
+              {fmtShort(activeIncome.reduce((s, i) => s + i.amount, 0))}
+            </span>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Monthly Trend - Simple Bar Chart */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base flex items-center gap-2">
+            <BarChart3 className="size-4 text-emerald-600" />
+            Tendance mensuelle
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="flex items-end justify-between gap-2 h-40 px-2">
+            {activeTrend.map((item, index) => {
+              const height = (item.amount / maxTrend) * 100
+              return (
+                <div key={item.month} className="flex flex-col items-center gap-1.5 flex-1">
+                  <span className="text-[10px] text-muted-foreground font-medium">
+                    {item.amount >= 1000 ? `${Math.floor(item.amount / 1000)}K` : item.amount}
+                  </span>
+                  <motion.div
+                    className="w-full rounded-t-md bg-emerald-500 min-h-[4px]"
+                    initial={{ height: 0 }}
+                    animate={{ height: `${height}%` }}
+                    transition={{ duration: 0.6, ease: 'easeOut', delay: index * 0.1 }}
+                  />
+                  <span className="text-[10px] text-muted-foreground">{item.month}</span>
+                </div>
+              )
+            })}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Payment Methods Pie */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base flex items-center gap-2">
+            <PieChart className="size-4 text-emerald-600" />
+            Méthodes de paiement
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {/* Visual Pie Representation */}
+          <div className="flex items-center justify-center py-4">
+            <div className="relative w-36 h-36">
+              <svg viewBox="0 0 100 100" className="w-full h-full -rotate-90">
+                {paymentMethods.map((method, index) => {
+                  const offset = paymentMethods.slice(0, index).reduce((s, m) => s + m.percentage, 0)
+                  const dashArray = `${method.percentage} ${100 - method.percentage}`
+                  const colors = ['#10b981', '#f59e0b', '#a8a29e']
+                  return (
+                    <circle
+                      key={method.label}
+                      cx="50"
+                      cy="50"
+                      r="40"
+                      fill="none"
+                      stroke={colors[index]}
+                      strokeWidth="20"
+                      strokeDasharray={dashArray}
+                      strokeDashoffset={-offset}
+                      className="transition-all duration-700"
+                    />
+                  )
+                })}
+              </svg>
+              <div className="absolute inset-0 flex items-center justify-center">
+                <div className="text-center">
+                  <p className="text-[10px] text-muted-foreground">Total</p>
+                  <p className="text-sm font-bold">100%</p>
+                </div>
+              </div>
+            </div>
+          </div>
+          {/* Legend */}
+          <div className="space-y-2">
+            {paymentMethods.map((method) => (
+              <div key={method.label} className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <div className={`w-3 h-3 rounded-full ${method.color}`} />
+                  <span className="text-sm">{method.label}</span>
+                </div>
+                <span className="text-sm font-semibold">{method.percentage}%</span>
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
+
+// ── Main Component ───────────────────────────────────────────────────────────
+
+export default function WalletView() {
+  const { user, goBack } = useAppStore()
+  const { theme, setTheme } = useTheme()
+  const [activeTab, setActiveTab] = useState<TabValue>('accueil')
+  const [showNotifications, setShowNotifications] = useState(false)
+  const [showBalance, setShowBalance] = useState(true)
+  const [mounted, setMounted] = useState(false)
+
+  // ── Real API Data ─────────────────────────────────────────────────────────
+  const userId = user?.id || ''
+  const { data: walletData, isLoading: walletLoading } = useWallet(userId)
+  const { data: promotions = [], isLoading: isLoadingPromotions } = usePromotions(true)
+
+  // Derive balance and transactions from wallet API
+  const balance = walletData?.balance ?? 0
+  const transactions: Transaction[] = useMemo(
+    () => (walletData?.recentTransactions ?? []).map(mapWalletTransaction),
+    [walletData?.recentTransactions],
+  )
+
+  useEffect(() => { queueMicrotask(() => setMounted(true)) }, [])
+
+  const toggleBalance = useCallback(() => {
+    setShowBalance((prev) => !prev)
+  }, [])
+
+  const handleNavigate = useCallback((tab: TabValue) => {
+    setActiveTab(tab)
+  }, [])
+
+  const initials = user?.name
+    ? user.name
+        .split(' ')
+        .map((n) => n[0])
+        .join('')
+        .toUpperCase()
+        .slice(0, 2)
+    : 'U'
+
+  const tabItems: Array<{
+    key: TabValue
+    label: string
+    icon: React.ReactNode
+  }> = [
+    { key: 'accueil', label: 'Accueil', icon: <Wallet className="size-5" /> },
+    { key: 'recharger', label: 'Recharger', icon: <Plus className="size-5" /> },
+    { key: 'envoyer', label: 'Envoyer', icon: <Send className="size-5" /> },
+    { key: 'activite', label: 'Activite', icon: <Receipt className="size-5" /> },
+    { key: 'statistiques', label: 'Stats', icon: <BarChart3 className="size-5" /> },
+  ]
+
+  return (
+    <div className="min-h-screen bg-background flex flex-col">
+      {/* ── Top Navigation Bar ──────────────────────────────────────── */}
+      <div className="sticky top-0 z-50 mova-glass border-b">
+        <div className="max-w-2xl mx-auto flex items-center justify-between px-4 py-3">
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={goBack}
+            className="rounded-full"
+          >
+            <ArrowLeft className="size-5" />
+          </Button>
+          <h1 className="text-lg font-bold flex items-center gap-2">
+            <Wallet className="size-5 text-emerald-600" />
+            Mon Portefeuille
+          </h1>
+          {mounted && (
+            <button
+              onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+              className="p-2 rounded-lg hover:bg-accent transition-colors"
+              aria-label="Changer de theme"
+            >
+              {theme === 'dark' ? <Sun className="size-4 text-amber-400" /> : <Moon className="size-4 text-slate-600" />}
+            </button>
+          )}
+          <Button
+            variant="ghost"
+            size="icon"
+            className="rounded-full relative"
+            onClick={() => setShowNotifications(true)}
+          >
+            <Bell className="size-5" />
+            <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-red-500" />
+          </Button>
+        </div>
+      </div>
+
+      {/* ── Main Content ────────────────────────────────────────────── */}
+      <div className="flex-1 overflow-y-auto pb-24">
+        <div className="max-w-2xl mx-auto px-4 py-4">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={activeTab}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.2 }}
+            >
+              {activeTab === 'accueil' && (
+                <AccueilTab
+                  balance={balance}
+                  showBalance={showBalance}
+                  toggleBalance={toggleBalance}
+                  onNavigate={handleNavigate}
+                  transactions={transactions}
+                  isLoadingTransactions={walletLoading}
+                  promotions={promotions}
+                  isLoadingPromotions={isLoadingPromotions}
+                  walletLoading={walletLoading}
+                />
+              )}
+              {activeTab === 'recharger' && <RechargerTab balance={balance} userId={userId} />}
+              {activeTab === 'envoyer' && <EnvoyerTab balance={balance} transactions={transactions} rawTransactions={walletData?.recentTransactions ?? []} userId={userId} />}
+              {activeTab === 'activite' && (
+                <ActiviteTab
+                  transactions={transactions}
+                  isLoading={walletLoading}
+                />
+              )}
+              {activeTab === 'statistiques' && <StatistiquesTab transactions={transactions} />}
+            </motion.div>
+          </AnimatePresence>
+        </div>
+      </div>
+
+      {/* ── Bottom Tab Bar ──────────────────────────────────────────── */}
+      <div className="fixed bottom-0 left-0 right-0 z-50 mova-glass border-t bg-background/95 backdrop-blur-md">
+        <div className="max-w-2xl mx-auto">
+          <div className="flex items-center justify-around px-2 py-1.5">
+            {tabItems.map((tab) => (
+              <button
+                key={tab.key}
+                onClick={() => setActiveTab(tab.key)}
+                className={`flex flex-col items-center gap-0.5 py-2 px-3 rounded-xl transition-all duration-200 min-w-[56px] ${
+                  activeTab === tab.key
+                    ? 'text-emerald-600'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <div className="relative">
+                  {tab.icon}
+                  {activeTab === tab.key && (
+                    <motion.div
+                      layoutId="walletTabIndicator"
+                      className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-5 h-0.5 rounded-full bg-emerald-600"
+                      transition={{ type: 'spring', stiffness: 350, damping: 30 }}
+                    />
+                  )}
+                </div>
+                <span className={`text-[10px] ${activeTab === tab.key ? 'font-semibold' : 'font-medium'}`}>
+                  {tab.label}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+      <NotificationPanel open={showNotifications} onOpenChange={setShowNotifications} />
+    </div>
+  )
+}

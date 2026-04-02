@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: mova-app
+    runtime: docker
+    plan: free
+    envVars:
+      - key: DATABASE_URL
+        value: file:/app/db/custom.db
+      - key: NODE_ENV
+        value: production
+      - key: NEXT_TELEMETRY_DISABLED
+        value: "1"
+    disk:
+      name: mova-db
+      mountPath: /app/db
+      sizeGB: 1
