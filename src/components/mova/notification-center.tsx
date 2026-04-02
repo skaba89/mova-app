@@ -3,12 +3,16 @@
 /**
  * MOVA Notification Center
  * =========================
- * A full notification center that can be opened from the bell icon.
- * Shows notifications grouped by today/yesterday/earlier with full
- * read/unread management, push notification settings, and demo data.
+ * Full notification center with real-time badge updates,
+ * smart polling (15 s when open, stopped when closed),
+ * API-backed CRUD operations, and a refresh button.
+ *
+ * Exports:
+ * - NotificationCenter (default) — Main Sheet component
+ * - useNotificationCount() — Hook returning live unread count for badges
  */
 
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useAppStore } from '@/lib/mova/store'
 import { usePushNotifications } from '@/hooks/use-push-notifications'
 import { toast } from 'sonner'
@@ -20,7 +24,6 @@ import {
 } from '@/components/ui/sheet'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Card } from '@/components/ui/card'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Separator } from '@/components/ui/separator'
 import {
@@ -37,6 +40,7 @@ import {
   BellRing,
   Settings,
   ChevronRight,
+  RefreshCw,
 } from 'lucide-react'
 
 // ─── Types ──────────────────────────────────────────────────────────────
@@ -47,7 +51,7 @@ interface NotificationItem {
   title: string
   message: string
   type: string
-  status: string
+  status: 'read' | 'unread'
   data: string | null
   createdAt: string
 }
@@ -63,8 +67,8 @@ const DEMO_NOTIFICATIONS: NotificationItem[] = [
   {
     id: 'demo-1',
     userId: 'demo',
-    title: 'Course acceptée !',
-    message: 'Mamadou Diallo accepte votre course de Kipé vers Centre-ville. Arrivée estimée : 5 min.',
+    title: 'Course acceptee !',
+    message: 'Mamadou Diallo accepte votre course de Kipe vers Centre-ville. Arrivee estimee : 5 min.',
     type: 'ride',
     status: 'unread',
     data: null,
@@ -73,7 +77,7 @@ const DEMO_NOTIFICATIONS: NotificationItem[] = [
   {
     id: 'demo-2',
     userId: 'demo',
-    title: 'Promotion spéciale',
+    title: 'Promotion speciale',
     message: 'Profitez de -20% sur votre prochaine course avec le code BIENVENUE. Valable jusqu\'au 31 janvier.',
     type: 'promo',
     status: 'unread',
@@ -83,8 +87,8 @@ const DEMO_NOTIFICATIONS: NotificationItem[] = [
   {
     id: 'demo-3',
     userId: 'demo',
-    title: 'Paiement reçu',
-    message: 'Votre paiement de 8 500 GNF via Orange Money a été confirmé avec succès.',
+    title: 'Paiement recu',
+    message: 'Votre paiement de 8 500 GNF via Orange Money a ete confirme avec succes.',
     type: 'wallet',
     status: 'unread',
     data: null,
@@ -93,8 +97,8 @@ const DEMO_NOTIFICATIONS: NotificationItem[] = [
   {
     id: 'demo-4',
     userId: 'demo',
-    title: 'Course terminée',
-    message: 'Votre course de Aéroport Gbessia vers Madina est terminée. Notez votre chauffeur !',
+    title: 'Course terminee',
+    message: 'Votre course de Aeroport Gbessia vers Madina est terminee. Notez votre chauffeur !',
     type: 'ride',
     status: 'read',
     data: null,
@@ -104,7 +108,7 @@ const DEMO_NOTIFICATIONS: NotificationItem[] = [
     id: 'demo-5',
     userId: 'demo',
     title: 'Livraison en cours',
-    message: 'Votre colis est en route vers l\'adresse de livraison. Suivez-le en temps réel.',
+    message: 'Votre colis est en route vers l\'adresse de livraison. Suivez-le en temps reel.',
     type: 'delivery',
     status: 'read',
     data: null,
@@ -113,8 +117,8 @@ const DEMO_NOTIFICATIONS: NotificationItem[] = [
   {
     id: 'demo-6',
     userId: 'demo',
-    title: 'Alerte de sécurité',
-    message: 'Partagez votre trajet en direct avec vos proches pour voyager en toute sécurité.',
+    title: 'Alerte de securite',
+    message: 'Partagez votre trajet en direct avec vos proches pour voyager en toute securite.',
     type: 'safety',
     status: 'read',
     data: null,
@@ -124,13 +128,74 @@ const DEMO_NOTIFICATIONS: NotificationItem[] = [
     id: 'demo-7',
     userId: 'demo',
     title: 'Bienvenue sur MOVA !',
-    message: 'Merci d\'avoir rejoint MOVA. Découvrez toutes nos fonctionnalités de déplacement à Conakry.',
+    message: 'Merci d\'avoir rejoint MOVA. Decouvrez toutes nos fonctionnalites de deplacement a Conakry.',
     type: 'system',
     status: 'read',
     data: null,
     createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 7).toISOString(),
   },
 ]
+
+// ─── Shared Unread Count Store ──────────────────────────────────────────
+
+let globalUnreadCount = 0
+const countListeners = new Set<() => void>()
+
+function setGlobalUnreadCount(count: number) {
+  if (globalUnreadCount === count) return
+  globalUnreadCount = count
+  for (const listener of countListeners) {
+    listener()
+  }
+}
+
+/**
+ * Hook returning the current unread notification count.
+ * Polls the API independently (every 30 s) so that badges
+ * stay up-to-date even when the notification panel is closed.
+ */
+export function useNotificationCount(): number {
+  const { user, token } = useAppStore()
+  const userId = user?.id
+  const [localCount, setLocalCount] = useState(globalUnreadCount)
+
+  // Subscribe to global count changes (from NotificationCenter)
+  useEffect(() => {
+    const listener = () => setLocalCount(globalUnreadCount)
+    countListeners.add(listener)
+    return () => {
+      countListeners.delete(listener)
+    }
+  }, [])
+
+  // Independent polling for the badge (always active)
+  useEffect(() => {
+    if (!userId) return
+
+    function fetchCount() {
+      const headers: Record<string, string> = {}
+      if (token) headers['Authorization'] = `Bearer ${token}`
+      fetch(`/api/mova/notifications?userId=${userId}`, { headers })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((json) => {
+          if (json?.data?.unreadCount !== undefined) {
+            setGlobalUnreadCount(json.data.unreadCount)
+          }
+        })
+        .catch(() => {
+          setGlobalUnreadCount(
+            DEMO_NOTIFICATIONS.filter((n) => n.status === 'unread').length,
+          )
+        })
+    }
+
+    queueMicrotask(fetchCount)
+    const interval = setInterval(fetchCount, 30000)
+    return () => clearInterval(interval)
+  }, [userId, token])
+
+  return localCount
+}
 
 // ─── Helpers ────────────────────────────────────────────────────────────
 
@@ -179,9 +244,9 @@ function getTypeBadge(type: string) {
     case 'promo':
       return <Badge variant="secondary" className="bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 text-[10px] h-5 px-1.5">Promo</Badge>
     case 'safety':
-      return <Badge variant="secondary" className="bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400 text-[10px] h-5 px-1.5">Sécurité</Badge>
+      return <Badge variant="secondary" className="bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400 text-[10px] h-5 px-1.5">Securite</Badge>
     default:
-      return <Badge variant="secondary" className="text-[10px] h-5 px-1.5">Système</Badge>
+      return <Badge variant="secondary" className="text-[10px] h-5 px-1.5">Systeme</Badge>
   }
 }
 
@@ -194,7 +259,7 @@ function timeAgo(dateStr: string): string {
   const diffHr = Math.floor(diffMin / 60)
   const diffDay = Math.floor(diffHr / 24)
 
-  if (diffSec < 60) return 'À l\'instant'
+  if (diffSec < 60) return 'A l\'instant'
   if (diffMin < 60) return `il y a ${diffMin} min`
   if (diffHr < 24) return `il y a ${diffHr}h`
   if (diffDay < 7) return `il y a ${diffDay}j`
@@ -249,6 +314,20 @@ function groupNotifications(notifications: NotificationItem[]): { group: TimeGro
   }
 
   return result
+}
+
+/** Map API `read: boolean` to component `status` field */
+function mapApiToItem(apiNotif: { id: string; userId: string; type: string; title: string; message: string; read: boolean; createdAt: string }): NotificationItem {
+  return {
+    id: apiNotif.id,
+    userId: apiNotif.userId,
+    title: apiNotif.title,
+    message: apiNotif.message,
+    type: apiNotif.type,
+    status: apiNotif.read ? 'read' : 'unread',
+    data: null,
+    createdAt: apiNotif.createdAt,
+  }
 }
 
 // ─── Notification Row ──────────────────────────────────────────────────
@@ -337,10 +416,10 @@ function PushSettings() {
   } = usePushNotifications()
 
   const permissionLabel: Record<string, string> = {
-    default: 'Non demandé',
-    granted: 'Autorisé',
-    denied: 'Refusé',
-    unavailable: 'Non supporté',
+    default: 'Non demande',
+    granted: 'Autorise',
+    denied: 'Refuse',
+    unavailable: 'Non supporte',
   }
 
   const permissionColor: Record<string, string> = {
@@ -371,7 +450,7 @@ function PushSettings() {
 
       {!isSupported ? (
         <p className="text-xs text-muted-foreground">
-          Les notifications push ne sont pas supportées par votre navigateur.
+          Les notifications push ne sont pas supportees par votre navigateur.
         </p>
       ) : isSubscribed ? (
         <Button
@@ -382,7 +461,7 @@ function PushSettings() {
           disabled={isLoading}
         >
           <BellOff className="h-3.5 w-3.5 mr-1.5" />
-          {isLoading ? 'Chargement...' : 'Désactiver les notifications push'}
+          {isLoading ? 'Chargement...' : 'Desactiver les notifications push'}
         </Button>
       ) : (
         <Button
@@ -391,9 +470,9 @@ function PushSettings() {
           onClick={() => {
             requestPermission().then((granted) => {
               if (granted) {
-                toast.success('Notifications push activées !')
+                toast.success('Notifications push activees !')
               } else {
-                toast.error('Autorisation refusée. Activez les notifications dans les paramètres de votre navigateur.')
+                toast.error('Autorisation refusee. Activez les notifications dans les parametres de votre navigateur.')
               }
             })
           }}
@@ -405,7 +484,7 @@ function PushSettings() {
       )}
 
       <p className="text-[11px] text-muted-foreground/70 leading-relaxed">
-        Recevez des alertes en temps réel : courses, promos, paiements et alertes de sécurité.
+        Recevez des alertes en temps reel : courses, promos, paiements et alertes de securite.
       </p>
     </div>
   )
@@ -423,7 +502,7 @@ function EmptyState() {
         Aucune notification
       </p>
       <p className="text-xs text-muted-foreground/70 mt-1.5 max-w-[220px] leading-relaxed">
-        Vos alertes de courses, promotions et mises à jour apparaîtront ici.
+        Vos alertes de courses, promotions et mises a jour apparaitront ici.
       </p>
     </div>
   )
@@ -439,44 +518,86 @@ export default function NotificationCenter({ open, onOpenChange }: NotificationC
   const [unreadCount, setUnreadCount] = useState(0)
   const [markingAll, setMarkingAll] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
+  const [isRefreshing, setIsRefreshing] = useState(false)
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
+  // Keep a ref to userId so async functions always read the latest value
+  const userIdRef = useRef(userId)
+  useEffect(() => { userIdRef.current = userId }, [userId])
+  const tokenRef = useRef(token)
+  useEffect(() => { tokenRef.current = token }, [token])
+
   // ── Fetch notifications from backend ──
-  const fetchNotifications = useCallback(async () => {
-    if (!userId) return
+  async function fetchNotifications() {
+    const uid = userIdRef.current
+    if (!uid) return
+
     try {
       const headers: Record<string, string> = {}
-      if (token) headers['Authorization'] = `Bearer ${token}`
+      const tk = tokenRef.current
+      if (tk) headers['Authorization'] = `Bearer ${tk}`
+
       const res = await fetch(
-        `/api/mova/notifications?userId=${userId}&limit=50&offset=0`,
-        { headers }
+        `/api/mova/notifications?userId=${uid}&limit=50&offset=0`,
+        { headers },
       )
+
       if (res.ok) {
         const json = await res.json()
-        const fetched: NotificationItem[] = json.data || []
-        // If no real notifications, use demo data
-        setNotifications(fetched.length > 0 ? fetched : DEMO_NOTIFICATIONS)
-        setUnreadCount(json.meta?.unreadCount ?? DEMO_NOTIFICATIONS.filter(n => n.status === 'unread').length)
+        const fetched = json.data?.notifications
+        const count = json.data?.unreadCount
+
+        if (Array.isArray(fetched) && fetched.length > 0) {
+          setNotifications(fetched.map(mapApiToItem))
+          const resolvedCount = typeof count === 'number' ? count : fetched.filter((n: { read: boolean }) => !n.read).length
+          setUnreadCount(resolvedCount)
+          setGlobalUnreadCount(resolvedCount)
+        } else {
+          // No real notifications -- fall back to demo data
+          const demoCount = DEMO_NOTIFICATIONS.filter((n) => n.status === 'unread').length
+          setNotifications(DEMO_NOTIFICATIONS)
+          setUnreadCount(demoCount)
+          setGlobalUnreadCount(demoCount)
+        }
       } else {
-        // Use demo data on error
+        const demoCount = DEMO_NOTIFICATIONS.filter((n) => n.status === 'unread').length
         setNotifications(DEMO_NOTIFICATIONS)
-        setUnreadCount(DEMO_NOTIFICATIONS.filter(n => n.status === 'unread').length)
+        setUnreadCount(demoCount)
+        setGlobalUnreadCount(demoCount)
       }
     } catch {
-      // Use demo data on network error
+      const demoCount = DEMO_NOTIFICATIONS.filter((n) => n.status === 'unread').length
       setNotifications(DEMO_NOTIFICATIONS)
-      setUnreadCount(DEMO_NOTIFICATIONS.filter(n => n.status === 'unread').length)
+      setUnreadCount(demoCount)
+      setGlobalUnreadCount(demoCount)
     }
-  }, [userId])
+  }
 
-  // ── Initial fetch + polling ──
+  // ── Initial fetch on mount (always) ──
   useEffect(() => {
-    fetchNotifications()
-    pollRef.current = setInterval(fetchNotifications, 30000)
-    return () => {
-      if (pollRef.current) clearInterval(pollRef.current)
+    queueMicrotask(fetchNotifications)
+  }, [])
+
+  // ── Smart polling: 15 s when open, stopped when closed ──
+  useEffect(() => {
+    if (open) {
+      // Fetch immediately when opening, then every 15 s
+      fetchNotifications()
+      pollRef.current = setInterval(fetchNotifications, 15000)
+    } else {
+      // Stop polling when closed
+      if (pollRef.current) {
+        clearInterval(pollRef.current)
+        pollRef.current = null
+      }
     }
-  }, [fetchNotifications])
+    return () => {
+      if (pollRef.current) {
+        clearInterval(pollRef.current)
+        pollRef.current = null
+      }
+    }
+  }, [open])
 
   // Reset settings view when opening
   useEffect(() => {
@@ -485,65 +606,96 @@ export default function NotificationCenter({ open, onOpenChange }: NotificationC
     }
   }, [open])
 
-  // ── Mark single as read ──
-  const markAsRead = useCallback(async (id: string) => {
+  // ── Mark single as read (calls PATCH API) ──
+  async function markAsRead(id: string) {
+    const uid = userIdRef.current
     try {
       const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-      if (token) headers['Authorization'] = `Bearer ${token}`
-      await fetch('/api/mova/notifications/' + id, {
+      const tk = tokenRef.current
+      if (tk) headers['Authorization'] = `Bearer ${tk}`
+      await fetch(`/api/mova/notifications/${id}?userId=${uid}`, {
         method: 'PATCH',
         headers,
-        body: JSON.stringify({ status: 'read' }),
+        body: JSON.stringify({ read: true }),
+      })
+    } catch {
+      // Non-critical: still update locally
+    }
+    setNotifications((prev) =>
+      prev.map((n) => (n.id === id ? { ...n, status: 'read' as const } : n)),
+    )
+    setUnreadCount((c) => {
+      const next = Math.max(0, c - 1)
+      setGlobalUnreadCount(next)
+      return next
+    })
+  }
+
+  // ── Mark all as read (calls POST /read-all API) ──
+  async function markAllAsRead() {
+    setMarkingAll(true)
+    const uid = userIdRef.current
+    try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+      const tk = tokenRef.current
+      if (tk) headers['Authorization'] = `Bearer ${tk}`
+
+      const res = await fetch('/api/mova/notifications/read-all', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ userId: uid }),
+      })
+      if (res.ok) {
+        setNotifications((prev) => prev.map((n) => ({ ...n, status: 'read' as const })))
+        setUnreadCount(0)
+        setGlobalUnreadCount(0)
+        toast.success('Toutes les notifications ont ete marquees comme lues')
+      }
+    } catch {
+      // Still update locally
+      setNotifications((prev) => prev.map((n) => ({ ...n, status: 'read' as const })))
+      setUnreadCount(0)
+      setGlobalUnreadCount(0)
+      toast.success('Toutes les notifications ont ete marquees comme lues')
+    } finally {
+      setMarkingAll(false)
+    }
+  }
+
+  // ── Delete notification (calls DELETE API) ──
+  async function deleteNotification(id: string) {
+    const uid = userIdRef.current
+    setNotifications((prev) => {
+      const n = prev.find((item) => item.id === id)
+      if (n?.status === 'unread') {
+        setUnreadCount((c) => {
+          const next = Math.max(0, c - 1)
+          setGlobalUnreadCount(next)
+          return next
+        })
+      }
+      return prev.filter((item) => item.id !== id)
+    })
+    try {
+      const headers: Record<string, string> = {}
+      const tk = tokenRef.current
+      if (tk) headers['Authorization'] = `Bearer ${tk}`
+      await fetch(`/api/mova/notifications/${id}?userId=${uid}`, {
+        method: 'DELETE',
+        headers,
       })
     } catch {
       // Non-critical
     }
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, status: 'read' } : n))
-    )
-    setUnreadCount((c) => Math.max(0, c - 1))
-  }, [])
+  }
 
-  // ── Mark all as read ──
-  const markAllAsRead = useCallback(async () => {
-    setMarkingAll(true)
-    try {
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-      if (token) headers['Authorization'] = `Bearer ${token}`
-      const res = await fetch('/api/mova/notifications/read-all', {
-        method: 'POST',
-        headers,
-      })
-      if (res.ok) {
-        setNotifications((prev) => prev.map((n) => ({ ...n, status: 'read' })))
-        setUnreadCount(0)
-        toast.success('Toutes les notifications ont été marquées comme lues')
-      }
-    } catch {
-      // Still update locally
-      setNotifications((prev) => prev.map((n) => ({ ...n, status: 'read' })))
-      setUnreadCount(0)
-      toast.success('Toutes les notifications ont été marquées comme lues')
-    } finally {
-      setMarkingAll(false)
-    }
-  }, [])
-
-  // ── Delete notification ──
-  const deleteNotification = useCallback(
-    (id: string) => {
-      setNotifications((prev) => {
-        const n = prev.find((item) => item.id === id)
-        if (n?.status === 'unread') {
-          setUnreadCount((c) => Math.max(0, c - 1))
-        }
-        return prev.filter((item) => item.id !== id)
-      })
-      // Also delete on backend (fire-and-forget)
-      fetch('/api/mova/notifications/' + id, { method: 'DELETE' }).catch(() => {})
-    },
-    []
-  )
+  // ── Manual refresh ──
+  async function handleRefresh() {
+    setIsRefreshing(true)
+    await fetchNotifications()
+    // Brief minimum spin so the user sees feedback
+    setTimeout(() => setIsRefreshing(false), 400)
+  }
 
   const grouped = groupNotifications(notifications)
 
@@ -591,7 +743,7 @@ export default function NotificationCenter({ open, onOpenChange }: NotificationC
                 {markingAll ? 'Chargement...' : 'Tout marquer comme lu'}
               </Button>
             ) : (
-              <span className="text-xs text-muted-foreground">Tout est à jour</span>
+              <span className="text-xs text-muted-foreground">Tout est a jour</span>
             )}
             <span className="text-[11px] text-muted-foreground">
               {notifications.length} notification{notifications.length !== 1 ? 's' : ''}
@@ -605,6 +757,20 @@ export default function NotificationCenter({ open, onOpenChange }: NotificationC
             <PushSettings />
           </div>
         )}
+
+        {/* ── Refresh button ── */}
+        <div className="px-4 py-2 border-b border-border/50">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground hover:bg-accent/50"
+            onClick={handleRefresh}
+            disabled={isRefreshing}
+          >
+            <RefreshCw className={`h-3.5 w-3.5 mr-1.5 transition-transform duration-500 ${isRefreshing ? 'animate-spin' : ''}`} />
+            Actualiser
+          </Button>
+        </div>
 
         {/* ── Notification List ── */}
         <ScrollArea className="flex-1 h-0">
@@ -646,7 +812,7 @@ export default function NotificationCenter({ open, onOpenChange }: NotificationC
               <button
                 className="w-full flex items-center justify-center gap-1.5 text-xs font-medium text-emerald-600 hover:text-emerald-700 transition-colors py-1 rounded-lg hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
                 onClick={() => {
-                  toast.info('Historique complet — à venir')
+                  toast.info('Historique complet -- a venir')
                 }}
               >
                 Voir l'historique complet

@@ -22,11 +22,10 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import {
-  ArrowLeft, Search, MapPin, Eye, Phone, MessageCircle, Share2,
-  Star, Plus, X, ChevronRight, SlidersHorizontal, RefreshCw,
+  AlertCircle, ArrowLeft, Clock, MapPin, Eye, Phone, MessageCircle, Share2,
+  Star, Plus, X, ChevronRight, SlidersHorizontal, RefreshCw, Search,
   Smartphone, Shirt, Building2, Wrench, ShoppingBag, Briefcase, Car, Home,
-  Check, Loader2, Heart, ImagePlus, Tag, Package, Camera, Filter,
-  Sun, Moon, ChevronDown, ArrowUp
+  Check, Loader2, Heart, Tag, Package, Camera, Trash2
 } from 'lucide-react'
 
 // ── Types ──────────────────────────────────────────────────
@@ -349,6 +348,7 @@ export default function MarketplaceView() {
   const [listings, setListings] = useState<ListingItem[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [isRefreshing, setIsRefreshing] = useState(false)
+  const [fetchError, setFetchError] = useState<string | null>(null)
 
   // Filters
   const [searchQuery, setSearchQuery] = useState('')
@@ -377,6 +377,7 @@ export default function MarketplaceView() {
 
   async function fetchListings() {
     setIsLoading(true)
+    setFetchError(null)
     try {
       const params = new URLSearchParams()
       if (selectedCategory !== 'all') params.set('category', selectedCategory)
@@ -388,13 +389,16 @@ export default function MarketplaceView() {
       const res = await fetch(`/api/mova/marketplace?${params.toString()}`)
       const json = await res.json()
 
-      if (json.success && json.data && json.data.length > 0) {
+      if (!res.ok || !json.success) {
+        setFetchError(json.error || 'Erreur lors du chargement des annonces')
+        setListings(DEMO_LISTINGS)
+      } else if (json.data && json.data.length > 0) {
         setListings(json.data)
       } else {
-        // Use demo data if API returns empty (no listings in DB yet)
         setListings(DEMO_LISTINGS)
       }
     } catch {
+      setFetchError('Impossible de se connecter au serveur. Verifiez votre connexion.')
       setListings(DEMO_LISTINGS)
     } finally {
       setIsLoading(false)
@@ -478,7 +482,7 @@ export default function MarketplaceView() {
     }
   }
 
-  function handleCreateListing(data: {
+  async function handleCreateListing(data: {
     title: string
     description: string
     price: string
@@ -486,42 +490,61 @@ export default function MarketplaceView() {
     condition: string
     location: string
   }) {
-    const newListing: ListingItem = {
-      id: `local-${Date.now()}`,
-      title: data.title,
-      description: data.description,
-      price: Number(data.price),
-      currency: 'GNF',
-      category: data.category,
-      condition: data.condition,
-      images: null,
-      location: data.location,
-      lat: null,
-      lng: null,
-      sellerId: user?.id || 'demo',
-      sellerName: user?.name || 'Utilisateur MOVA',
-      sellerPhone: user?.phone || '224621000000',
-      sellerRating: user?.rating || 0,
-      status: 'active',
-      views: 0,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
+    try {
+      const res = await fetch('/api/mova/marketplace', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: data.title,
+          description: data.description,
+          price: Number(data.price),
+          category: data.category,
+          condition: data.condition,
+          location: data.location,
+          sellerId: user?.id || 'demo',
+          sellerName: user?.name || 'Utilisateur MOVA',
+          sellerPhone: user?.phone || '224621000000',
+        }),
+      })
+      const json = await res.json()
+      if (json.success && json.data) {
+        const saved: ListingItem = {
+          id: json.data.id,
+          title: json.data.title,
+          description: json.data.description,
+          price: Number(json.data.price),
+          currency: json.data.currency || 'GNF',
+          category: json.data.category,
+          condition: json.data.condition,
+          images: json.data.images,
+          location: json.data.location,
+          lat: json.data.lat,
+          lng: json.data.lng,
+          sellerId: json.data.sellerId,
+          sellerName: json.data.sellerName,
+          sellerPhone: json.data.sellerPhone,
+          sellerRating: json.data.sellerRating,
+          status: json.data.status,
+          views: json.data.views || 0,
+          createdAt: json.data.createdAt,
+          updatedAt: json.data.updatedAt,
+        }
+        setListings(prev => [saved, ...prev])
+        toast.success('Annonce publiee avec succes')
+      } else {
+        throw new Error(json.error || 'Erreur lors de la publication')
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Erreur lors de la publication'
+      toast.error(msg)
+      throw err
     }
-    setListings(prev => [newListing, ...prev])
-    setShowCreateForm(false)
-    toast.success('Annonce publiée avec succès !')
+  }
 
-    // Also try to persist via API
-    fetch('/api/mova/marketplace', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        ...newListing,
-        sellerId: user?.id || 'demo',
-        sellerName: user?.name || 'Utilisateur MOVA',
-        sellerPhone: user?.phone || '224621000000',
-      }),
-    }).catch(() => {})
+  function handleDeleteListing(id: string) {
+    setListings(prev => prev.filter(l => l.id !== id))
+    setSelectedListing(null)
+    toast.success('Annonce supprimee avec succes')
   }
 
   if (!mounted) return null
@@ -695,6 +718,37 @@ export default function MarketplaceView() {
           )}
         </AnimatePresence>
 
+        {/* ── Error Banner ── */}
+        {fetchError && !isLoading && (
+          <motion.div
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="flex items-start gap-3 p-4 rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800"
+          >
+            <AlertCircle className="h-5 w-5 text-amber-600 dark:text-amber-400 mt-0.5 shrink-0" />
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-medium text-amber-800 dark:text-amber-300">Erreur de chargement</p>
+              <p className="text-xs text-amber-700 dark:text-amber-400 mt-0.5">{fetchError}</p>
+              <p className="text-[10px] text-amber-600 dark:text-amber-500 mt-1">Donnees de demonstration affichees</p>
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-2 h-7 text-xs gap-1.5 border-amber-300 dark:border-amber-700 text-amber-700 dark:text-amber-400 hover:bg-amber-100 dark:hover:bg-amber-900/30"
+                onClick={() => fetchListings()}
+              >
+                <RefreshCw className="h-3 w-3" />
+                Reessayer
+              </Button>
+            </div>
+            <button
+              onClick={() => setFetchError(null)}
+              className="text-amber-500 hover:text-amber-700 dark:hover:text-amber-300 shrink-0"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </motion.div>
+        )}
+
         {/* ── Listings Grid ── */}
         {isLoading ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -837,6 +891,8 @@ export default function MarketplaceView() {
           isFavorite={favorites.has(selectedListing.id)}
           onToggleFavorite={() => toggleFavorite(selectedListing.id)}
           onClose={() => setSelectedListing(null)}
+          currentUserId={user?.id}
+          onDelete={() => handleDeleteListing(selectedListing.id)}
         />
       )}
 
@@ -857,13 +913,42 @@ function ListingDetailDialog({
   isFavorite,
   onToggleFavorite,
   onClose,
+  currentUserId,
+  onDelete,
 }: {
   listing: ListingItem
   isFavorite: boolean
   onToggleFavorite: () => void
   onClose: () => void
+  currentUserId?: string
+  onDelete: () => void
 }) {
   const catInfo = getCategoryInfo(listing.category)
+  const [isDeleting, setIsDeleting] = useState(false)
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
+  const isOwner = listing.sellerId === currentUserId
+
+  async function handleDelete() {
+    setIsDeleting(true)
+    try {
+      const res = await fetch('/api/mova/marketplace', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: listing.id }),
+      })
+      const json = await res.json()
+      if (json.success) {
+        onDelete()
+      } else {
+        toast.error(json.error || 'Erreur lors de la suppression')
+      }
+    } catch {
+      toast.error('Erreur de connexion. Veuillez reessayer.')
+    } finally {
+      setIsDeleting(false)
+      setShowDeleteConfirm(false)
+    }
+  }
 
   return (
     <Dialog open={!!listing} onOpenChange={() => onClose()}>
@@ -995,7 +1080,7 @@ function ListingDetailDialog({
                     navigator.share({ title: listing.title, text, url: window.location.href })
                   } else {
                     navigator.clipboard.writeText(`${text}\n${window.location.href}`)
-                    toast.success('Lien copié !')
+                    toast.success('Lien copie dans le presse-papier')
                   }
                 }}
               >
@@ -1003,6 +1088,41 @@ function ListingDetailDialog({
                 Partager
               </Button>
             </div>
+            {/* Delete Listing (owner only) */}
+            {isOwner && (
+              showDeleteConfirm ? (
+                <div className="flex gap-2 pt-1">
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    className="flex-1 rounded-xl text-xs"
+                    onClick={handleDelete}
+                    disabled={isDeleting}
+                  >
+                    {isDeleting ? <Loader2 className="h-3 w-3 animate-spin" /> : <Trash2 className="h-3 w-3 mr-1" />}
+                    Oui, supprimer
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="rounded-xl text-xs"
+                    onClick={() => setShowDeleteConfirm(false)}
+                  >
+                    Annuler
+                  </Button>
+                </div>
+              ) : (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="w-full rounded-xl text-xs text-red-600 border-red-200 hover:bg-red-50 dark:text-red-400 dark:border-red-800 dark:hover:bg-red-900/20"
+                  onClick={() => setShowDeleteConfirm(true)}
+                >
+                  <Trash2 className="h-3.5 w-3.5 mr-1.5" />
+                  Supprimer l'annonce
+                </Button>
+              )
+            )}
           </div>
         </div>
       </DialogContent>
@@ -1026,7 +1146,7 @@ function CreateListingDialog({
     category: string
     condition: string
     location: string
-  }) => void
+  }) => Promise<void>
 }) {
   const [step, setStep] = useState(0)
   const [title, setTitle] = useState('')
@@ -1066,23 +1186,26 @@ function CreateListingDialog({
       return
     }
     if (!location) {
-      toast.error('Veuillez sélectionner une commune')
+      toast.error('Veuillez selectionner une commune')
       return
     }
 
     setIsSubmitting(true)
-    // Simulate delay
-    await new Promise(r => setTimeout(r, 800))
-    onSubmit({ title, description, price, category, condition, location })
-    setIsSubmitting(false)
-    // Reset form
-    setStep(0)
-    setTitle('')
-    setDescription('')
-    setPrice('')
-    setCategory('')
-    setCondition('occasion')
-    setLocation('')
+    try {
+      await onSubmit({ title, description, price, category, condition, location })
+      // Reset form on success
+      setStep(0)
+      setTitle('')
+      setDescription('')
+      setPrice('')
+      setCategory('')
+      setCondition('occasion')
+      setLocation('')
+    } catch {
+      // Error already handled by parent
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -1304,12 +1427,5 @@ function CreateListingDialog({
   )
 }
 
-// ── Clock icon (used in detail) ──
-function Clock({ className }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="12" cy="12" r="10" />
-      <polyline points="12 6 12 12 16 14" />
-    </svg>
-  )
-}
+// ── Clock icon (lucide) ──
+// Clock is imported from lucide-react above

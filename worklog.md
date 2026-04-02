@@ -3728,3 +3728,124 @@ Fix two TODOs in `src/components/mova/admin-view.tsx`: (1) Replace default resol
 - `/home/z/my-project/src/components/mova/admin-view.tsx` (added DialogFooter import, resolution dialog state + UI, settings save logic)
 
 **Verification:** `bun run lint` passes with 0 errors. Zero TODOs remain in admin-view.tsx.
+
+---
+## Task ID: MKT-API - marketplace-api-wiring
+### Work Task
+Wire the marketplace-view.tsx component to the real marketplace API: fetch with error handling, API-first create, delete listing, and loading/error states.
+
+### Work Summary
+
+**Files Modified:**
+- `/home/z/my-project/src/app/api/mova/marketplace/route.ts` (+41 lines)
+- `/home/z/my-project/src/components/mova/marketplace-view.tsx` (multiple surgical edits)
+
+**1. API Route: Added DELETE handler (route.ts lines 151-190):**
+- Accepts `{ id }` from request body
+- Validates listing exists via `db.listing.findUnique`
+- Deletes via `db.listing.delete`
+- Returns success message or 400/404/500 errors in French
+
+**2. Component: Error state with retry (marketplace-view.tsx):**
+- Added `fetchError` state (`useState<string | null>`)
+- `fetchListings()` now distinguishes between server errors (`!res.ok || !json.success`) and empty responses
+- On server error: sets `fetchError` with French message, still falls back to `DEMO_LISTINGS`
+- On network error: sets `fetchError` with connection message, falls back to `DEMO_LISTINGS`
+- On empty response (no DB listings yet): falls back to `DEMO_LISTINGS` with no error
+- Error banner UI: amber card with `AlertCircle` icon, error message, "Donnees de demonstration affichees" note, "Reessayer" button, dismiss X button
+
+**3. Component: API-first create listing (marketplace-view.tsx):**
+- `handleCreateListing` is now `async`
+- POSTs to `/api/mova/marketplace` first with clean payload (title, description, price, category, condition, location, sellerId, sellerName, sellerPhone)
+- On success: creates `ListingItem` from API response (`json.data`) and prepends to state
+- On error: shows error toast, re-throws to keep dialog open
+- Removed old optimistic-update-then-fire-in-background pattern
+
+**4. Component: CreateListingDialog updated:**
+- `onSubmit` return type changed from `void` to `Promise<void>`
+- `handlePublish` now `await onSubmit(...)` in try/catch
+- Form resets only on success (moved into try block)
+- Removed fake `setTimeout(r, 800)` delay -- now waits for real API response
+
+**5. Component: Delete listing (marketplace-view.tsx):**
+- Added `handleDeleteListing(id)` function in `MarketplaceView` -- removes from state, closes dialog, shows toast
+- `ListingDetailDialog` now accepts `currentUserId?: string` and `onDelete: () => void` props
+- Added `isOwner` check: `listing.sellerId === currentUserId`
+- Added `showDeleteConfirm` state for two-step confirmation
+- Delete button: red outline "Supprimer l'annonce" with `Trash2` icon (only shown for owner)
+- Confirm state: destructive "Oui, supprimer" + "Annuler" buttons
+- Calls `DELETE /api/mova/marketplace` with `{ id }` body, handles 404/500 errors
+
+**6. Component: Import cleanup:**
+- Added to lucide-react: `AlertCircle`, `Clock`, `Trash2`, `Search` (was accidentally removed)
+- Removed unused: `ImagePlus`, `Filter`, `Sun`, `Moon`, `ChevronDown`, `ArrowUp`
+- Removed custom `Clock` SVG function (replaced by Lucide `Clock` import)
+
+**7. Verification:**
+- `bun run lint`: 0 errors, 2 pre-existing warnings in notification-center.tsx (unrelated)
+- All text in French, zero emojis, Lucide icons only
+- No manual `useCallback` used (React Compiler handles this)
+
+---
+## Task ID: NC-IMPROVE - notification-center-improvements
+### Work Task
+Improve notification-center.tsx with better UX: smart polling, real-time badge updates, refresh button, correct API calls, and exportable useNotificationCount hook.
+
+### Work Summary
+
+**Files Modified:**
+- `/home/z/my-project/src/components/mova/notification-center.tsx` (full rewrite, ~770 lines)
+- `/home/z/my-project/src/components/mova/notification-bell.tsx` (simplified, ~50 lines)
+
+**1. Smart Polling Control:**
+- Poll every 15 s when the notification panel is open (`open=true`)
+- Stop polling entirely when the panel is closed (`open=false`)
+- Initial fetch always runs on mount via `queueMicrotask`
+
+**2. Real-time Badge Updates via `useNotificationCount()` Hook:**
+- Exported `useNotificationCount()` hook from notification-center.tsx
+- Uses module-level shared state (`globalUnreadCount` + listener set) for cross-component reactivity
+- Hook polls the API independently every 30 s, keeping badges updated even when the panel is closed
+- NotificationCenter updates the global count on every fetch/mark/delete operation
+- Pattern similar to safety-overlay.tsx shared state approach
+
+**3. Refresh Button:**
+- Added "Actualiser" button with `RefreshCw` Lucide icon at the top of the notifications list
+- Spinning animation (`animate-spin`) while refreshing
+- Minimum 400 ms spin duration for visual feedback
+- Calls `fetchNotifications()` to re-fetch from the API
+
+**4. Delete Notification -- Correct API Call:**
+- Now sends `DELETE /api/mova/notifications/[id]?userId={userId}` with Authorization header
+- Previously missing `userId` query parameter required by the API
+- Optimistic local deletion with async API call
+
+**5. Mark All Read -- Correct API Call:**
+- Now sends `POST /api/mova/notifications/read-all` with body `{ userId }` in JSON
+- Previously missing `userId` in the request body required by the API schema
+
+**6. Fixed API Response Parsing:**
+- Changed `json.data || []` to `json.data.notifications || []` (correct nested structure)
+- Changed `json.meta?.unreadCount` to `json.data.unreadCount` (correct field location)
+- Added `mapApiToItem()` helper to convert API `read: boolean` to component `status: 'read' | 'unread'`
+- Mark single read now sends `{ read: true }` instead of `{ status: 'read' }` (matches API PATCH schema)
+- Mark single read now includes `?userId=` query param in PATCH URL
+
+**7. Removed Manual `useCallback` (React Compiler):**
+- All `useCallback` wrappers removed from `fetchNotifications`, `markAsRead`, `markAllAsRead`, `deleteNotification`
+- Functions declared as plain `async function` inside the component
+- React Compiler handles memoization automatically
+
+**8. Updated notification-bell.tsx:**
+- Replaced internal polling logic with `useNotificationCount()` hook
+- Removed `useCallback`, `useEffect`, `useRef` imports (no longer needed)
+- Badge count now comes from the shared hook, staying in sync with NotificationCenter
+
+**Exports from notification-center.tsx:**
+- `NotificationCenter` (default) -- Main Sheet component
+- `useNotificationCount()` (named) -- Hook for unread count in bell badges across any view
+
+**Verification:**
+- `bun run lint`: 0 errors, 0 warnings
+- All text in French, zero emojis, Lucide icons only
+- No manual `useCallback` used (React Compiler)

@@ -147,3 +147,44 @@ export async function POST(request: NextRequest) {
     );
   }
 }
+
+// DELETE /api/mova/marketplace — Delete listing
+export async function DELETE(request: NextRequest) {
+  try {
+    const body = await request.json();
+    const { id } = body;
+
+    if (!id) {
+      return NextResponse.json(
+        { success: false, error: 'Identifiant de l\'annonce requis' },
+        { status: 400 }
+      );
+    }
+
+    const listing = await db.listing.findUnique({
+      where: { id },
+    });
+
+    if (!listing) {
+      return NextResponse.json(
+        { success: false, error: 'Annonce introuvable' },
+        { status: 404 }
+      );
+    }
+
+    await db.listing.delete({
+      where: { id },
+    });
+
+    return NextResponse.json({
+      success: true,
+      message: 'Annonce supprimee avec succes',
+    });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : 'Erreur serveur';
+    return NextResponse.json(
+      { success: false, error: `Erreur lors de la suppression: ${message}` },
+      { status: 500 }
+    );
+  }
+}
