@@ -17,6 +17,7 @@ import { Progress } from '@/components/ui/progress'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { WalletTopUp } from '@/components/mova/wallet-topup'
 import { Skeleton } from '@/components/ui/skeleton'
+import NotificationPanel from '@/components/mova/notification-panel'
 import {
   ArrowLeft,
   Wallet,
@@ -1504,6 +1505,7 @@ export default function WalletView() {
   const [activeTab, setActiveTab] = useState<TabValue>('accueil')
   const [showBalance, setShowBalance] = useState(true)
   const [mounted, setMounted] = useState(false)
+  const [showNotifications, setShowNotifications] = useState(false)
 
   // ── Real API Data ─────────────────────────────────────────────────────────
   const userId = user?.id || ''
@@ -1578,7 +1580,7 @@ export default function WalletView() {
             variant="ghost"
             size="icon"
             className="rounded-full relative"
-            onClick={() => toast.info('3 nouvelles notifications')}
+            onClick={() => setShowNotifications(true)}
           >
             <Bell className="size-5" />
             <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-red-500" />
@@ -1656,6 +1658,9 @@ export default function WalletView() {
           </div>
         </div>
       </div>
+
+      {/* Notification Panel */}
+      <NotificationPanel open={showNotifications} onOpenChange={setShowNotifications} />
     </div>
   )
 }

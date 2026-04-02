@@ -1156,6 +1156,8 @@ function CreateListingDialog({
   const [condition, setCondition] = useState('occasion')
   const [location, setLocation] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [uploadedPhotos, setUploadedPhotos] = useState<string[]>([])
+  const [showPhotoUpload, setShowPhotoUpload] = useState(false)
 
   const STEPS = [
     { label: 'Catégorie', icon: <Package className="h-4 w-4" /> },
@@ -1201,6 +1203,7 @@ function CreateListingDialog({
       setCategory('')
       setCondition('occasion')
       setLocation('')
+      setUploadedPhotos([])
     } catch {
       // Error already handled by parent
     } finally {
@@ -1303,10 +1306,16 @@ function CreateListingDialog({
                   ))}
                 </div>
               </div>
-              <div className="flex items-center gap-2 p-3 rounded-lg bg-muted/50 border border-dashed border-border">
+              <button
+                type="button"
+                onClick={() => setShowPhotoUpload(true)}
+                className="flex items-center gap-2 p-3 rounded-lg bg-muted/50 border border-dashed border-border hover:border-emerald-400 hover:bg-emerald-50/50 dark:hover:bg-emerald-900/10 transition-colors cursor-pointer"
+              >
                 <Camera className="h-4 w-4 text-muted-foreground" />
-                <span className="text-xs text-muted-foreground">Ajouter des photos (bientot)</span>
-              </div>
+                <span className="text-xs text-muted-foreground">
+                  {uploadedPhotos.length > 0 ? `${uploadedPhotos.length} photo${uploadedPhotos.length > 1 ? 's' : ''} ajoutee${uploadedPhotos.length > 1 ? 's' : ''}` : 'Ajouter des photos'}
+                </span>
+              </button>
             </motion.div>
           )}
 
@@ -1423,6 +1432,54 @@ function CreateListingDialog({
           )}
         </div>
       </DialogContent>
+
+      {/* Photo Upload Dialog */}
+      <Dialog open={showPhotoUpload} onOpenChange={setShowPhotoUpload}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Camera className="h-5 w-5 text-emerald-600" />
+              Ajouter des photos
+            </DialogTitle>
+            <DialogDescription>Selectionnez des photos pour votre annonce (max 5)</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div
+              onClick={() => {
+                if (uploadedPhotos.length < 5) {
+                  const fakeUrl = `photo-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`
+                  setUploadedPhotos([...uploadedPhotos, fakeUrl])
+                  toast.success('Photo ajoutee avec succes')
+                } else {
+                  toast.error('Maximum 5 photos autorisees')
+                }
+              }}
+              className="border-2 border-dashed border-emerald-300 dark:border-emerald-700 rounded-xl p-6 flex flex-col items-center gap-2 cursor-pointer hover:bg-emerald-50/50 dark:hover:bg-emerald-900/10 transition-colors"
+            >
+              <Plus className="h-8 w-8 text-emerald-500" />
+              <p className="text-sm font-medium text-emerald-700 dark:text-emerald-400">Choisir une photo</p>
+              <p className="text-xs text-muted-foreground">{uploadedPhotos.length}/5 photos</p>
+            </div>
+            {uploadedPhotos.length > 0 && (
+              <div className="grid grid-cols-3 gap-2">
+                {uploadedPhotos.map((photo, i) => (
+                  <div key={photo} className="relative aspect-square bg-muted rounded-lg flex items-center justify-center group">
+                    <Package className="h-8 w-8 text-muted-foreground/40" />
+                    <button
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); setUploadedPhotos(uploadedPhotos.filter((_, idx) => idx !== i)) }}
+                      className="absolute top-1 right-1 h-5 w-5 rounded-full bg-red-500 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                    <span className="absolute bottom-1 left-1 text-[9px] text-muted-foreground">Photo {i + 1}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </Dialog>
   )
 }

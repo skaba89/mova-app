@@ -76,6 +76,7 @@ import {
   Moon,
   Sun,
   Clock,
+  Smartphone,
 } from 'lucide-react'
 
 // ── GNF Formatter ──
@@ -389,6 +390,15 @@ export default function CorporateView() {
   // Local overrides for employees edited in-session (no dedicated API endpoint)
   const [localEmployeeOverrides, setLocalEmployeeOverrides] = useState<Map<string, Employee>>(new Map())
 
+  // Employee status toggle dialog
+  const [confirmDeactivateEmp, setConfirmDeactivateEmp] = useState<Employee | null>(null)
+  // Employee bookings dialog
+  const [selectedEmployeeForBookings, setSelectedEmployeeForBookings] = useState<Employee | null>(null)
+  // Edit cost center dialog
+  const [editingCostCenter, setEditingCostCenter] = useState<CostCenter | null>(null)
+  // Local overrides for cost centers edited in-session
+  const [localCostCenterOverrides, setLocalCostCenterOverrides] = useState<Map<string, Partial<CostCenter>>>(new Map())
+
   const { data: businessData, isLoading: businessLoading, error: businessError } = useBusiness(DEMO_BUSINESS_ID)
   const { data: analyticsData, isLoading: analyticsLoading, error: analyticsError } = useBusinessAnalytics(DEMO_BUSINESS_ID)
   const { data: bookingsResponse, isLoading: bookingsLoading, error: bookingsError } = useBookings({ limit: 50 })
@@ -482,7 +492,12 @@ export default function CorporateView() {
       return override ? { ...e, ...override } : e
     })
   }, [baseEmployees, localEmployeeOverrides])
-  const resolvedCostCenters = apiCostCenters
+  const resolvedCostCenters = apiCostCenters.length > 0 && localCostCenterOverrides.size > 0
+    ? apiCostCenters.map((cc) => {
+        const override = localCostCenterOverrides.get(cc.id)
+        return override ? { ...cc, ...override } : cc
+      })
+    : apiCostCenters
   const resolvedBookings = apiBookings
 
   // Filtered employees
@@ -714,6 +729,8 @@ export default function CorporateView() {
               employees={filteredEmployees}
               onAdd={() => setAddEmpDialog(true)}
               onEditEmployee={setEditingEmployee}
+              onToggleStatus={setConfirmDeactivateEmp}
+              onViewBookings={setSelectedEmployeeForBookings}
               totalMembers={totalMembers}
               activeEmployees={activeEmployees}
               newEmployees={newEmployees}
@@ -725,6 +742,7 @@ export default function CorporateView() {
               totalBudget={totalBudget}
               totalSpent={totalSpent}
               onAdd={() => setAddCenterDialog(true)}
+              onEditCenter={setEditingCostCenter}
             />
           )}
           {activeTab === 'bookings' && (
@@ -795,6 +813,149 @@ export default function CorporateView() {
       <AddCostCenterDialog open={addCenterDialog} onOpenChange={setAddCenterDialog} />
       <PlanDialog open={showPlanDialog} onOpenChange={setShowPlanDialog} />
       <DisableAccountDialog open={disableDialog} onOpenChange={setDisableDialog} />
+
+      {/* Confirm Deactivate Employee Dialog */}
+      <Dialog open={!!confirmDeactivateEmp} onOpenChange={(open) => { if (!open) setConfirmDeactivateEmp(null) }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-red-600">
+              <AlertTriangle className="w-5 h-5" />
+              {confirmDeactivateEmp?.status === 'actif' ? "Desactiver l'employe" : "Reactiver l'employe"}
+            </DialogTitle>
+            <DialogDescription>
+              {confirmDeactivateEmp?.status === 'actif'
+                ? `Voulez-vous vraiment desactiver ${confirmDeactivateEmp?.name} ? L'employe n'aura plus acces aux services de transport.`
+                : `Voulez-vous reactiver ${confirmDeactivateEmp?.name} ? L'employe retrouvera l'acces aux services de transport.`}
+            </DialogDescription>
+          </DialogHeader>
+          {confirmDeactivateEmp && (
+            <div className="space-y-3">
+              <div className="flex items-center gap-3 p-3 rounded-lg bg-muted/50">
+                <Avatar className="h-10 w-10">
+                  <AvatarFallback className="bg-emerald-100 text-emerald-700 text-sm font-medium">
+                    {confirmDeactivateEmp.name.split(' ').map(n => n[0]).join('')}
+                  </AvatarFallback>
+                </Avatar>
+                <div>
+                  <p className="text-sm font-semibold">{confirmDeactivateEmp.name}</p>
+                  <p className="text-xs text-muted-foreground">{confirmDeactivateEmp.department} - {confirmDeactivateEmp.phone}</p>
+                </div>
+              </div>
+            </div>
+          )}
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button variant="outline" onClick={() => setConfirmDeactivateEmp(null)}>Annuler</Button>
+            <Button
+              variant={confirmDeactivateEmp?.status === 'actif' ? 'destructive' : 'default'}
+              className={confirmDeactivateEmp?.status !== 'actif' ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : ''}
+              onClick={() => {
+                if (confirmDeactivateEmp) {
+                  const newStatus = confirmDeactivateEmp.status === 'actif' ? 'inactif' as const : 'actif' as const
+                  setLocalEmployeeOverrides((prev) => {
+                    const next = new Map(prev)
+                    next.set(confirmDeactivateEmp.id, { ...confirmDeactivateEmp, status: newStatus })
+                    return next
+                  })
+                  toast.success(
+                    newStatus === 'actif'
+                      ? `${confirmDeactivateEmp.name} a ete reactive avec succes`
+                      : `${confirmDeactivateEmp.name} a ete desactive avec succes`
+                  )
+                  setConfirmDeactivateEmp(null)
+                }
+              }}
+            >
+              {confirmDeactivateEmp?.status === 'actif' ? <><X className="w-4 h-4" /> Desactiver</> : <><Check className="w-4 h-4" /> Reactiver</>}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Employee Bookings Dialog */}
+      <Dialog open={!!selectedEmployeeForBookings} onOpenChange={(open) => { if (!open) setSelectedEmployeeForBookings(null) }}>
+        <DialogContent className="sm:max-w-2xl max-h-[85vh] flex flex-col">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Briefcase className="w-5 h-5 text-emerald-600" />
+              Courses de {selectedEmployeeForBookings?.name}
+            </DialogTitle>
+            <DialogDescription>
+              {(() => {
+                const empBookings = selectedEmployeeForBookings ? resolvedBookings.filter((b) => b.employee === selectedEmployeeForBookings.name) : []
+                return `${empBookings.length} reservation(s) trouvee(s)`
+              })()}
+            </DialogDescription>
+          </DialogHeader>
+          {selectedEmployeeForBookings && (
+            <div className="max-h-[60vh] overflow-y-auto mova-scrollbar rounded-lg border border-border/50">
+              {(() => {
+                const empBookings = resolvedBookings.filter((b) => b.employee === selectedEmployeeForBookings.name)
+                if (empBookings.length === 0) {
+                  return (
+                    <div className="py-8 text-center">
+                      <Briefcase className="w-8 h-8 text-muted-foreground mx-auto mb-2" />
+                      <p className="text-sm text-muted-foreground">Aucune reservation trouvee pour cet employe</p>
+                    </div>
+                  )
+                }
+                return (
+                  <div className="divide-y divide-border">
+                    {empBookings.map((booking) => (
+                      <div key={booking.id} className="px-4 py-3 flex items-center gap-3 hover:bg-muted/30 transition-colors">
+                        <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                          booking.status === 'Terminee' ? 'bg-emerald-100' :
+                          booking.status === 'Annulee' ? 'bg-red-100' :
+                          booking.status === 'En cours' ? 'bg-amber-100' :
+                          'bg-muted'
+                        }`}>
+                          {booking.status === 'Terminee' ? <Check className="w-4 h-4 text-emerald-600" /> :
+                           booking.status === 'Annulee' ? <X className="w-4 h-4 text-red-600" /> :
+                           booking.status === 'En cours' ? <ArrowUp className="w-4 h-4 text-amber-600" /> :
+                           <Clock className="w-4 h-4 text-muted-foreground" />}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-xs font-medium truncate">{booking.pickup}</span>
+                            <ArrowUp className="w-2.5 h-2.5 text-muted-foreground shrink-0" />
+                            <span className="text-xs font-medium truncate">{booking.dropoff}</span>
+                          </div>
+                          <div className="flex items-center gap-2 mt-0.5">
+                            <span className="text-[10px] text-muted-foreground">{booking.date} {booking.time}</span>
+                          </div>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <p className="text-sm font-semibold">{booking.fare > 0 ? fmt(booking.fare) : '---'}</p>
+                          <StatusBadge status={booking.status} />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )
+              })()}
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setSelectedEmployeeForBookings(null)}>Fermer</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Cost Center Dialog */}
+      <Dialog open={!!editingCostCenter} onOpenChange={(open) => { if (!open) setEditingCostCenter(null) }}>
+        <EditCostCenterDialogContent
+          costCenter={editingCostCenter}
+          onSave={(id, name, budget) => {
+            setLocalCostCenterOverrides((prev) => {
+              const next = new Map(prev)
+              next.set(id, { name, budget })
+              return next
+            })
+            toast.success('Centre de couts mis a jour avec succes')
+            setEditingCostCenter(null)
+          }}
+          onCancel={() => setEditingCostCenter(null)}
+        />
+      </Dialog>
     </div>
   )
 }
@@ -1005,12 +1166,12 @@ function DashboardTab({
 // ══════════════════════════════════════════════════════
 function EmployeesTab({
   search, setSearch, deptFilter, setDeptFilter, statusFilter, setStatusFilter,
-  employees, onAdd, onEditEmployee, totalMembers, activeEmployees, newEmployees,
+  employees, onAdd, onEditEmployee, onToggleStatus, onViewBookings, totalMembers, activeEmployees, newEmployees,
 }: {
   search: string; setSearch: (v: string) => void
   deptFilter: string; setDeptFilter: (v: string) => void
   statusFilter: string; setStatusFilter: (v: string) => void
-  employees: Employee[]; onAdd: () => void; onEditEmployee: (emp: Employee) => void
+  employees: Employee[]; onAdd: () => void; onEditEmployee: (emp: Employee) => void; onToggleStatus: (emp: Employee) => void; onViewBookings: (emp: Employee) => void
   totalMembers: number; activeEmployees: number; newEmployees: number
 }) {
   return (
@@ -1129,11 +1290,16 @@ function EmployeesTab({
                             <Edit className="w-3.5 h-3.5" />
                           </Button>
                           {emp.status === 'actif' && (
-                            <Button variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground hover:text-red-600" onClick={() => toast.info('Employe desactive')}>
+                            <Button variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground hover:text-red-600" onClick={() => onToggleStatus(emp)}>
                               <X className="w-3.5 h-3.5" />
                             </Button>
                           )}
-                          <Button variant="ghost" size="icon" className="h-9 w-9" onClick={() => toast.info(`Courses de ${emp.name}`)}>
+                          {emp.status === 'inactif' && (
+                            <Button variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground hover:text-emerald-600" onClick={() => onToggleStatus(emp)}>
+                              <Check className="w-3.5 h-3.5" />
+                            </Button>
+                          )}
+                          <Button variant="ghost" size="icon" className="h-9 w-9" onClick={() => onViewBookings(emp)}>
                             <Eye className="w-3.5 h-3.5" />
                           </Button>
                         </div>
@@ -1185,11 +1351,13 @@ function CostCentersTab({
   totalBudget,
   totalSpent,
   onAdd,
+  onEditCenter,
 }: {
   costCenters: CostCenter[]
   totalBudget: number
   totalSpent: number
   onAdd: () => void
+  onEditCenter: (center: CostCenter) => void
 }) {
   const remaining = totalBudget - totalSpent
   return (
@@ -1236,7 +1404,7 @@ function CostCentersTab({
                     <p className="text-sm font-semibold">{center.name}</p>
                     <p className="text-xs text-muted-foreground">Budget : {fmtShort(center.budget)} GNF</p>
                   </div>
-                  <Button variant="outline" size="sm" className="text-xs gap-1" onClick={() => toast.info('Modification du centre de couts')}>
+                  <Button variant="outline" size="sm" className="text-xs gap-1" onClick={() => onEditCenter(center)}>
                     <Edit className="w-3 h-3" /> Modifier
                   </Button>
                 </div>
@@ -1468,6 +1636,15 @@ function InvoicesTab({
   companyName: string
 }) {
   const [selectedInvoice, setSelectedInvoice] = useState<(Invoice & { rides: Booking[]; ridesCount: number }) | null>(null)
+  const [showPaymentMethodDialog, setShowPaymentMethodDialog] = useState(false)
+  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState('Virement bancaire')
+
+  const PAYMENT_METHODS = [
+    { value: 'Virement bancaire', description: 'Ecobank Guinee | Compte professionnel', icon: <CreditCard className="w-5 h-5 text-emerald-600" /> },
+    { value: 'Orange Money', description: 'Paiement instantane via Orange Money', icon: <Phone className="w-5 h-5 text-orange-600" /> },
+    { value: 'MTN Mobile Money', description: 'Paiement instantane via MTN Mobile Money', icon: <Phone className="w-5 h-5 text-amber-600" /> },
+    { value: 'Wave', description: 'Paiement via Wave', icon: <Smartphone className="w-5 h-5 text-emerald-600" /> },
+  ]
 
   const invoices = useMemo(
     () => generateInvoicesFromBookings(bookings, companyName),
@@ -1594,12 +1771,58 @@ function InvoicesTab({
               <p className="text-sm font-medium">Virement bancaire</p>
               <p className="text-xs text-muted-foreground">Ecobank Guinee | Compte professionnel</p>
             </div>
-            <Button variant="outline" size="sm" className="text-xs" onClick={() => toast.info('Changement de mode de paiement en cours de developpement')}>
+            <Button variant="outline" size="sm" className="text-xs" onClick={() => { setSelectedPaymentMethod('Virement bancaire'); setShowPaymentMethodDialog(true) }}>
               <Edit className="w-3 h-3 mr-1" /> Modifier
             </Button>
           </div>
         </CardContent>
       </Card>
+
+      {/* Payment Method Dialog */}
+      <Dialog open={showPaymentMethodDialog} onOpenChange={setShowPaymentMethodDialog}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <CreditCard className="w-5 h-5 text-emerald-600" />
+              Changer le mode de paiement
+            </DialogTitle>
+            <DialogDescription>Selectionnez votre methode de paiement preferee</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            {PAYMENT_METHODS.map((method) => (
+              <button
+                key={method.value}
+                className={`w-full flex items-center gap-3 p-3 rounded-lg border transition-all text-left ${
+                  selectedPaymentMethod === method.value
+                    ? 'border-emerald-300 bg-emerald-50 dark:bg-emerald-900/20'
+                    : 'border-border hover:border-emerald-200 hover:bg-muted/50'
+                }`}
+                onClick={() => setSelectedPaymentMethod(method.value)}
+              >
+                <div className="w-10 h-10 rounded-lg bg-muted flex items-center justify-center shrink-0">
+                  {method.icon}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium">{method.value}</p>
+                  <p className="text-xs text-muted-foreground">{method.description}</p>
+                </div>
+                {selectedPaymentMethod === method.value && (
+                  <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+                )}
+              </button>
+            ))}
+          </div>
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button variant="outline" onClick={() => setShowPaymentMethodDialog(false)}>Annuler</Button>
+            <Button onClick={() => {
+              toast.success(`Mode de paiement change en ${selectedPaymentMethod}`)
+              setShowPaymentMethodDialog(false)
+            }} className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5">
+              <Check className="w-4 h-4" /> Confirmer
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Invoice Detail Dialog */}
       <Dialog open={!!selectedInvoice} onOpenChange={(open) => { if (!open) setSelectedInvoice(null) }}>
@@ -2209,5 +2432,59 @@ function EditEmployeeDialog({ employee, onOpenChange, onSave }: { employee: Empl
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+// Edit Cost Center Dialog Content (rendered inside a Dialog from parent)
+function EditCostCenterDialogContent({ costCenter, onSave, onCancel }: { costCenter: CostCenter | null; onSave: (id: string, name: string, budget: number) => void; onCancel: () => void }) {
+  const [form, setForm] = useState({ name: '', budget: '' })
+
+  useEffect(() => {
+    if (costCenter) {
+      queueMicrotask(() => setForm({ name: costCenter.name, budget: String(costCenter.budget) }))
+    }
+  }, [costCenter])
+
+  if (!costCenter) return null
+
+  const handleSubmit = () => {
+    if (!form.name) {
+      toast.error('Veuillez entrer un nom de centre')
+      return
+    }
+    const budget = parseInt(form.budget)
+    if (!budget || budget <= 0) {
+      toast.error('Veuillez entrer un budget valide')
+      return
+    }
+    onSave(costCenter.id, form.name, budget)
+  }
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle className="flex items-center gap-2">
+          <DollarSign className="w-5 h-5 text-emerald-600" />
+          Modifier le centre de couts
+        </DialogTitle>
+        <DialogDescription>Mettez a jour les informations du centre de couts</DialogDescription>
+      </DialogHeader>
+      <div className="space-y-3">
+        <div className="space-y-1.5">
+          <Label className="text-xs">Nom du centre *</Label>
+          <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="h-9" />
+        </div>
+        <div className="space-y-1.5">
+          <Label className="text-xs">Budget mensuel (GNF)</Label>
+          <Input type="number" value={form.budget} onChange={(e) => setForm({ ...form, budget: e.target.value })} className="h-9" />
+        </div>
+      </div>
+      <DialogFooter className="gap-2 sm:gap-0">
+        <Button variant="outline" onClick={onCancel}>Annuler</Button>
+        <Button onClick={handleSubmit} className="gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white">
+          <Check className="w-4 h-4" /> Enregistrer
+        </Button>
+      </DialogFooter>
+    </>
   )
 }

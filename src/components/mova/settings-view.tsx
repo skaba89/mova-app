@@ -48,6 +48,9 @@ export default function SettingsView() {
   const { goBack, logout } = useAppStore()
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const [deleteConfirmText, setDeleteConfirmText] = useState('')
+  const [showTerms, setShowTerms] = useState(false)
+  const [showPrivacy, setShowPrivacy] = useState(false)
+  const [showLicenses, setShowLicenses] = useState(false)
 
   // Load persisted settings from localStorage
   const loadSettings = () => {
@@ -468,19 +471,19 @@ export default function SettingsView() {
               </div>
               <Separator />
               <button className="flex items-center justify-between w-full text-left"
-                onClick={() => toast.info('Page bientot disponible')}>
-                <span className="text-sm">Conditions d'utilisation</span>
+                onClick={() => setShowTerms(true)}>
+                <span className="text-sm">Conditions d&apos;utilisation</span>
                 <ChevronRight className="h-4 w-4 text-muted-foreground" />
               </button>
               <Separator />
               <button className="flex items-center justify-between w-full text-left"
-                onClick={() => toast.info('Page bientot disponible')}>
+                onClick={() => setShowPrivacy(true)}>
                 <span className="text-sm">Politique de confidentialite</span>
                 <ChevronRight className="h-4 w-4 text-muted-foreground" />
               </button>
               <Separator />
               <button className="flex items-center justify-between w-full text-left"
-                onClick={() => toast.info('Page bientot disponible')}>
+                onClick={() => setShowLicenses(true)}>
                 <span className="text-sm">Licences</span>
                 <ChevronRight className="h-4 w-4 text-muted-foreground" />
               </button>
@@ -494,6 +497,132 @@ export default function SettingsView() {
               </div>
             </CardContent>
           </Card>
+
+          {/* Terms of Service Dialog */}
+          <Dialog open={showTerms} onOpenChange={setShowTerms}>
+            <DialogContent className="max-w-lg max-h-[80vh]">
+              <DialogHeader>
+                <DialogTitle>Conditions d&apos;utilisation</DialogTitle>
+                <DialogDescription>Derniere mise a jour : 15 janvier 2025</DialogDescription>
+              </DialogHeader>
+              <ScrollArea className="max-h-[50vh] pr-4">
+                <div className="space-y-4 text-sm leading-relaxed">
+                  <div>
+                    <h4 className="font-semibold text-foreground">1. Objet du service</h4>
+                    <p className="text-muted-foreground mt-1">MOVA est une super-application de mobilite basee en Guinee, offrant des services de transport de personnes (VTC), livraison de colis et documents, covoiturage et portefeuille numerique. L&apos;application met en relation des utilisateurs avec des chauffeurs et livreurs independants.</p>
+                  </div>
+                  <Separator />
+                  <div>
+                    <h4 className="font-semibold text-foreground">2. Utilisation</h4>
+                    <p className="text-muted-foreground mt-1">L&apos;utilisation de MOVA est reservee aux personnes agees de 18 ans et plus. Vous vous engagez a fournir des informations exactes et a respecter les lois guineennes en vigueur. Toute utilisation frauduleuse ou abusive entrainera la suspension de votre compte.</p>
+                  </div>
+                  <Separator />
+                  <div>
+                    <h4 className="font-semibold text-foreground">3. Responsabilite</h4>
+                    <p className="text-muted-foreground mt-1">MOVA agit en tant qu&apos;intermediaire entre les utilisateurs et les prestataires de services. Nous ne garantissons pas la disponibilite permanente du service. MOVA ne saurait etre tenu responsable des dommages indirects resultant de l&apos;utilisation de la plateforme.</p>
+                  </div>
+                  <Separator />
+                  <div>
+                    <h4 className="font-semibold text-foreground">4. Donnees personnelles</h4>
+                    <p className="text-muted-foreground mt-1">Vos donnees sont traitees conformement au RGPD et a la legislation guineenne relative a la protection des donnees personnelles. Vous disposez d&apos;un droit d&apos;acces, de rectification et de suppression de vos donnees. Consultez notre Politique de confidentialite pour plus de details.</p>
+                  </div>
+                  <Separator />
+                  <div>
+                    <h4 className="font-semibold text-foreground">5. Modifications</h4>
+                    <p className="text-muted-foreground mt-1">MOVA se reserve le droit de modifier les presentes conditions a tout moment. Les utilisateurs seront informes de toute modification par notification dans l&apos;application. La poursuite de l&apos;utilisation du service apres modification vaut acceptation des nouvelles conditions.</p>
+                  </div>
+                </div>
+              </ScrollArea>
+              <DialogFooter>
+                <Button onClick={() => setShowTerms(false)} className="mova-gradient text-white">Fermer</Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+
+          {/* Privacy Policy Dialog */}
+          <Dialog open={showPrivacy} onOpenChange={setShowPrivacy}>
+            <DialogContent className="max-w-lg max-h-[80vh]">
+              <DialogHeader>
+                <DialogTitle>Politique de confidentialite</DialogTitle>
+                <DialogDescription>Derniere mise a jour : 15 janvier 2025</DialogDescription>
+              </DialogHeader>
+              <ScrollArea className="max-h-[50vh] pr-4">
+                <div className="space-y-4 text-sm leading-relaxed">
+                  <div>
+                    <h4 className="font-semibold text-foreground">1. Donnees collectees</h4>
+                    <p className="text-muted-foreground mt-1">Nous collectons les donnees necessaires au fonctionnement du service : nom, numero de telephone, position geographique, historique de courses et paiements. Ces donnees sont collectees avec votre consentement explicite lors de l&apos;inscription.</p>
+                  </div>
+                  <Separator />
+                  <div>
+                    <h4 className="font-semibold text-foreground">2. Utilisation</h4>
+                    <p className="text-muted-foreground mt-1">Vos donnees sont utilisees pour : fournir nos services de mobilite, ameliorer l&apos;experience utilisateur, assurer la securite des trajets, detecter les fraudes, et communiquer avec vous concernant votre compte.</p>
+                  </div>
+                  <Separator />
+                  <div>
+                    <h4 className="font-semibold text-foreground">3. Partage</h4>
+                    <p className="text-muted-foreground mt-1">Vos donnees ne sont jamais vendues a des tiers. Elles peuvent etre partagees avec les chauffeurs et livreurs dans le cadre d&apos;une course en cours, avec les autorites competentes en cas de requete legale, et avec nos partenaires de paiement securise.</p>
+                  </div>
+                  <Separator />
+                  <div>
+                    <h4 className="font-semibold text-foreground">4. Securite</h4>
+                    <p className="text-muted-foreground mt-1">Nous mettons en oeuvre des mesures de securite techniques et organisationnelles conformes au RGPD et a la loi guineenne L/2019/057/CNT relative a la protection des donnees personnelles. Toutes les donnees sont chiffrees en transit et au repos.</p>
+                  </div>
+                  <Separator />
+                  <div>
+                    <h4 className="font-semibold text-foreground">5. Vos droits</h4>
+                    <p className="text-muted-foreground mt-1">Conformement au RGPD et a la legislation guineenne, vous disposez des droits suivants : acces, rectification, effacement, portabilite, limitation du traitement et opposition. Pour exercer vos droits, contactez-nous a privacy@mova.gn.</p>
+                  </div>
+                </div>
+              </ScrollArea>
+              <DialogFooter>
+                <Button onClick={() => setShowPrivacy(false)} className="mova-gradient text-white">Fermer</Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+
+          {/* Open Source Licenses Dialog */}
+          <Dialog open={showLicenses} onOpenChange={setShowLicenses}>
+            <DialogContent className="max-w-lg max-h-[80vh]">
+              <DialogHeader>
+                <DialogTitle>Licences open source</DialogTitle>
+                <DialogDescription>Librairies utilisees par MOVA</DialogDescription>
+              </DialogHeader>
+              <ScrollArea className="max-h-[50vh] pr-4">
+                <div className="space-y-3 text-sm">
+                  {[
+                    { name: 'React', license: 'MIT' },
+                    { name: 'Next.js', license: 'MIT' },
+                    { name: 'TypeScript', license: 'Apache 2.0' },
+                    { name: 'Tailwind CSS', license: 'MIT' },
+                    { name: 'shadcn/ui', license: 'MIT' },
+                    { name: 'Socket.IO', license: 'MIT' },
+                    { name: 'Prisma', license: 'Apache 2.0' },
+                    { name: 'Recharts', license: 'MIT' },
+                    { name: 'Lucide React', license: 'ISC' },
+                    { name: 'Framer Motion', license: 'MIT' },
+                    { name: 'Zustand', license: 'MIT' },
+                    { name: 'Sonner', license: 'MIT' },
+                    { name: 'React Hook Form', license: 'MIT' },
+                    { name: 'Zod', license: 'MIT' },
+                    { name: 'class-variance-authority', license: 'Apache 2.0' },
+                    { name: 'clsx', license: 'MIT' },
+                    { name: 'tailwind-merge', license: 'MIT' },
+                    { name: 'date-fns', license: 'MIT' },
+                    { name: 'Commander.js', license: 'MIT' },
+                    { name: 'Vite', license: 'MIT' },
+                  ].map((lib) => (
+                    <div key={lib.name} className="flex items-center justify-between py-2 border-b border-border/50 last:border-0">
+                      <span className="font-medium text-foreground">{lib.name}</span>
+                      <Badge variant="secondary" className="text-[10px]">{lib.license}</Badge>
+                    </div>
+                  ))}
+                </div>
+              </ScrollArea>
+              <DialogFooter>
+                <Button onClick={() => setShowLicenses(false)} className="mova-gradient text-white">Fermer</Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
 
           {/* Delete Account Dialog */}
           <Dialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>

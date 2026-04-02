@@ -41,7 +41,14 @@ import {
   Settings,
   ChevronRight,
   RefreshCw,
+  Filter,
 } from 'lucide-react'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 
 // ─── Types ──────────────────────────────────────────────────────────────
 
@@ -442,6 +449,8 @@ export default function NotificationCenter({ open, onOpenChange }: NotificationC
   const [markingAll, setMarkingAll] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
   const [isRefreshing, setIsRefreshing] = useState(false)
+  const [showFullHistory, setShowFullHistory] = useState(false)
+  const [historyFilter, setHistoryFilter] = useState('all')
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   // Keep a ref to userId so async functions always read the latest value
@@ -730,17 +739,100 @@ export default function NotificationCenter({ open, onOpenChange }: NotificationC
             <div className="px-4 py-3">
               <button
                 className="w-full flex items-center justify-center gap-1.5 text-xs font-medium text-emerald-600 hover:text-emerald-700 transition-colors py-1 rounded-lg hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
-                onClick={() => {
-                  toast.info('Historique complet -- a venir')
-                }}
+                onClick={() => setShowFullHistory(true)}
               >
-                Voir l'historique complet
+                Voir l&apos;historique complet
                 <ChevronRight className="h-3.5 w-3.5" />
               </button>
             </div>
           </>
         )}
       </SheetContent>
+
+      {/* Full History Dialog */}
+      <Dialog open={showFullHistory} onOpenChange={setShowFullHistory}>
+        <DialogContent className="max-w-2xl max-h-[85vh]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Bell className="h-5 w-5 text-emerald-600" />
+              Historique complet des notifications
+            </DialogTitle>
+          </DialogHeader>
+
+          {/* Filter buttons */}
+          <div className="flex items-center gap-2 overflow-x-auto pb-2">
+            <Filter className="h-4 w-4 text-muted-foreground shrink-0" />
+            {[
+              { key: 'all', label: 'Toutes' },
+              { key: 'unread', label: 'Non lues' },
+              { key: 'ride', label: 'Courses' },
+              { key: 'delivery', label: 'Livraisons' },
+              { key: 'system', label: 'Systeme' },
+            ].map((f) => (
+              <Button
+                key={f.key}
+                size="sm"
+                variant={historyFilter === f.key ? 'default' : 'outline'}
+                className={`text-xs shrink-0 ${historyFilter === f.key ? 'bg-emerald-600 hover:bg-emerald-700' : ''}`}
+                onClick={() => setHistoryFilter(f.key)}
+              >
+                {f.label}
+                {f.key === 'unread' && unreadCount > 0 && (
+                  <Badge className="ml-1 bg-white text-emerald-700 text-[9px] h-4 min-w-[16px] px-1">{unreadCount}</Badge>
+                )}
+              </Button>
+            ))}
+          </div>
+
+          <Separator />
+
+          {/* Notification list */}
+          <ScrollArea className="max-h-[50vh]">
+            {(() => {
+              let filtered = notifications
+              if (historyFilter === 'unread') {
+                filtered = notifications.filter(n => n.status === 'unread')
+              } else if (historyFilter === 'ride') {
+                filtered = notifications.filter(n => n.type === 'ride' || n.type === 'wallet')
+              } else if (historyFilter === 'delivery') {
+                filtered = notifications.filter(n => n.type === 'delivery')
+              } else if (historyFilter === 'system') {
+                filtered = notifications.filter(n => n.type === 'system' || n.type === 'promo' || n.type === 'safety')
+              }
+
+              return filtered.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-12 text-center">
+                  <Bell className="h-8 w-8 text-muted-foreground/40 mb-2" />
+                  <p className="text-sm text-muted-foreground">Aucune notification</p>
+                  <p className="text-xs text-muted-foreground/70 mt-1">Aucune notification ne correspond a ce filtre.</p>
+                </div>
+              ) : (
+                <div className="divide-y divide-border/30">
+                  {filtered.map((notification) => (
+                    <NotificationRow
+                      key={notification.id}
+                      notification={notification}
+                      onRead={markAsRead}
+                      onDelete={deleteNotification}
+                    />
+                  ))}
+                </div>
+              )
+            })()}
+          </ScrollArea>
+
+          <div className="flex items-center justify-between pt-2">
+            <span className="text-xs text-muted-foreground">{notifications.length} notification{notifications.length !== 1 ? 's' : ''} au total</span>
+            <Button
+              size="sm"
+              className="mova-gradient text-white"
+              onClick={() => setShowFullHistory(false)}
+            >
+              Fermer
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </Sheet>
   )
 }

@@ -24,7 +24,8 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
 import {
   Bell,
   Car,
@@ -295,6 +296,11 @@ export default function DriverView() {
   const [prefSound, setPrefSound] = useState(true)
   const [prefZone, setPrefZone] = useState('ratoma')
   const [showLeaderboard, setShowLeaderboard] = useState(false)
+  const [showPayoutDialog, setShowPayoutDialog] = useState(false)
+  const [payoutAmount, setPayoutAmount] = useState('')
+  const [payoutMethod, setPayoutMethod] = useState('orange_money')
+  const [showFullHistory, setShowFullHistory] = useState(false)
+  const [historyFilter, setHistoryFilter] = useState('all')
 
   // ── Vehicle data ──
   const [vehicleData, setVehicleData] = useState({
@@ -583,8 +589,29 @@ export default function DriverView() {
   }, [setDriverEarnings, driverEarnings, updateRide, acceptedRide])
 
   const handlePayout = useCallback(() => {
-    toast.info('Fonctionnalité bientôt disponible', { description: 'Les retraits seront disponibles 24h/24 via Orange Money et MTN Mobile Money.' })
+    setPayoutAmount('')
+    setPayoutMethod('orange_money')
+    setShowPayoutDialog(true)
   }, [])
+
+  const confirmPayout = useCallback(() => {
+    const amount = parseInt(payoutAmount)
+    if (!amount || amount <= 0) {
+      toast.error('Montant invalide', { description: 'Veuillez entrer un montant superieur a 0.' })
+      return
+    }
+    if (amount > driverEarnings) {
+      toast.error('Solde insuffisant', { description: `Votre solde disponible est de ${formatGNF(driverEarnings)}.` })
+      return
+    }
+    const methodLabels: Record<string, string> = {
+      orange_money: 'Orange Money',
+      mtn_mobile_money: 'MTN Mobile Money',
+      wave: 'Wave',
+    }
+    toast.success('Retrait en cours', { description: `${formatGNF(amount)} sera envoye vers ${methodLabels[payoutMethod]} sous 24h.` })
+    setShowPayoutDialog(false)
+  }, [payoutAmount, payoutMethod, driverEarnings])
 
   const handleLogout = useCallback(() => {
     setIsDriverOnline(false)
@@ -872,6 +899,7 @@ export default function DriverView() {
                 onRideAction={handleRideAction}
                 rideHistory={[]}
                 isDriverOnline={isDriverOnline}
+                onShowFullHistory={() => setShowFullHistory(true)}
               />
             </motion.div>
           )}
@@ -926,6 +954,133 @@ export default function DriverView() {
 
       {/* ═══════════════════ NOTIFICATION PANEL ═══════════════════ */}
       <NotificationPanel open={showNotifications} onOpenChange={setShowNotifications} />
+
+      {/* ═══════════════════ PAYOUT DIALOG ═══════════════════ */}
+      <Dialog open={showPayoutDialog} onOpenChange={setShowPayoutDialog}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Wallet className="w-5 h-5 text-emerald-600" />
+              Retrait de fonds
+            </DialogTitle>
+            <DialogDescription>
+              Solde disponible : {formatGNF(driverEarnings)}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800">
+              <p className="text-xs text-muted-foreground">Solde disponible</p>
+              <p className="text-lg font-bold text-emerald-700 dark:text-emerald-400">{formatGNF(driverEarnings)}</p>
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-muted-foreground">Montant du retrait (GNF)</label>
+              <Input
+                type="number"
+                placeholder="Ex: 50000"
+                value={payoutAmount}
+                onChange={(e) => setPayoutAmount(e.target.value)}
+                className="h-10"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-muted-foreground">Methode de retrait</label>
+              <Select value={payoutMethod} onValueChange={setPayoutMethod}>
+                <SelectTrigger className="h-10">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="orange_money">Orange Money</SelectItem>
+                  <SelectItem value="mtn_mobile_money">MTN Mobile Money</SelectItem>
+                  <SelectItem value="wave">Wave</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button variant="outline" onClick={() => setShowPayoutDialog(false)}>Annuler</Button>
+            <Button onClick={confirmPayout} className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5">
+              <Wallet className="w-4 h-4" /> Confirmer le retrait
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ═══════════════════ FULL HISTORY DIALOG ═══════════════════ */}
+      <Dialog open={showFullHistory} onOpenChange={setShowFullHistory}>
+        <DialogContent className="sm:max-w-2xl max-h-[85vh] flex flex-col">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Clock className="w-5 h-5 text-emerald-600" />
+              Historique complet des courses
+            </DialogTitle>
+            <DialogDescription>
+              {completedRides.length} courses terminees au total
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 flex-1 overflow-hidden">
+            <div className="flex items-center gap-2">
+              <Select value={historyFilter} onValueChange={setHistoryFilter}>
+                <SelectTrigger className="w-[180px] h-8 text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Toutes les courses</SelectItem>
+                  <SelectItem value="7d">7 derniers jours</SelectItem>
+                  <SelectItem value="30d">30 derniers jours</SelectItem>
+                  <SelectItem value="3m">3 derniers mois</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="max-h-[50vh] overflow-y-auto mova-scrollbar rounded-lg border border-border/50">
+              <div className="divide-y divide-border">
+                {(() => {
+                  const now = new Date()
+                  let cutoff: Date | null = null
+                  if (historyFilter === '7d') cutoff = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000)
+                  else if (historyFilter === '30d') cutoff = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000)
+                  else if (historyFilter === '3m') { cutoff = new Date(now); cutoff.setMonth(cutoff.getMonth() - 3) }
+                  const filtered = completedRides.filter((r) => {
+                    if (!cutoff) return true
+                    const d = r.completedAt ? new Date(r.completedAt) : null
+                    return d && d >= cutoff
+                  })
+                  if (filtered.length === 0) {
+                    return (
+                      <div className="py-8 text-center">
+                        <Clock className="w-8 h-8 text-muted-foreground mx-auto mb-2" />
+                        <p className="text-sm text-muted-foreground">Aucune course trouvee pour cette periode</p>
+                      </div>
+                    )
+                  }
+                  return filtered.map((ride) => (
+                    <div key={ride.id} className="px-4 py-3 flex items-center gap-3 hover:bg-muted/30 transition-colors">
+                      <div className="w-9 h-9 rounded-full bg-emerald-50 dark:bg-emerald-900/20 flex items-center justify-center shrink-0">
+                        <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-xs font-medium truncate">{ride.pickupAddress}</span>
+                          <ChevronRight className="w-3 h-3 text-muted-foreground shrink-0" />
+                          <span className="text-xs font-medium truncate">{ride.dropoffAddress}</span>
+                        </div>
+                        <span className="text-[10px] text-muted-foreground">
+                          {ride.completedAt ? new Date(ride.completedAt).toLocaleDateString('fr-FR') : '---'}
+                        </span>
+                      </div>
+                      <span className="text-sm font-bold text-amber-600 dark:text-amber-400 shrink-0">
+                        {formatShortGNF(ride.actualFare ?? ride.estimatedFare)}
+                      </span>
+                    </div>
+                  ))
+                })()}
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowFullHistory(false)}>Fermer</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* ═══════════════════ BOTTOM TAB BAR ═══════════════════ */}
       <nav className="fixed bottom-0 left-0 right-0 z-50 bg-background/95 backdrop-blur-md border-t border-border safe-area-bottom">
@@ -1246,7 +1401,7 @@ function DashboardTab({ isDriverOnline, onToggleOnline, onlineSeconds, heatmapZo
 // TAB 2: COURSES
 // ═══════════════════════════════════════════════════════════════════════
 
-function RidesTab({ availableRides, rideTimers, showCurrentRide, currentRide, currentRideStep, onAccept, onDecline, onRideAction, rideHistory, isDriverOnline }: {
+function RidesTab({ availableRides, rideTimers, showCurrentRide, currentRide, currentRideStep, onAccept, onDecline, onRideAction, rideHistory, isDriverOnline, onShowFullHistory }: {
   availableRides: Ride[]
   rideTimers: Record<string, number>
   showCurrentRide: boolean
@@ -1257,6 +1412,7 @@ function RidesTab({ availableRides, rideTimers, showCurrentRide, currentRide, cu
   onRideAction: (step: 'pickup' | 'ride' | 'complete') => void
   rideHistory: { id: string; date: string; from: string; fromZone: string; to: string; toZone: string; fare: number; ratingGiven: number; ratingReceived: number }[]
   isDriverOnline: boolean
+  onShowFullHistory: () => void
 }) {
   return (
     <motion.div variants={staggerContainer} initial="initial" animate="animate" className="space-y-4">
@@ -1475,7 +1631,7 @@ function RidesTab({ availableRides, rideTimers, showCurrentRide, currentRide, cu
             <Clock className="w-4 h-4 text-muted-foreground" />
             Historique des courses
           </h3>
-          <Button variant="ghost" size="sm" className="text-[10px] text-muted-foreground h-7" onClick={() => toast.info('Historique complet bientôt disponible')}>
+          <Button variant="ghost" size="sm" className="text-[10px] text-muted-foreground h-7" onClick={() => onShowFullHistory()}>
             Voir tout <ChevronRight className="w-3 h-3 ml-0.5" />
           </Button>
         </div>

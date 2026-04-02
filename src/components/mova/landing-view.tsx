@@ -55,7 +55,14 @@ import {
   TableHead,
   TableCell,
 } from '@/components/ui/table'
-import { toast } from 'sonner'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from '@/components/ui/dialog'
+
 import { useAppStore } from '@/lib/mova/store'
 
 /* ═══════════════════════════════════════════════════════════════════════════════
@@ -1663,7 +1670,43 @@ function DownloadSection({ onReserve }: { onReserve: () => void }) {
 /* ═══════════════════════════════════════════════════════════════════════════════
    FOOTER
    ═══════════════════════════════════════════════════════════════════════════════ */
+const FOOTER_CONTENT: Record<string, { title: string; content: string }> = {
+  'A propos': {
+    title: 'A propos de MOVA',
+    content: 'MOVA est la premiere super-app de mobilite en Guinee. Nous connectons passagers, chauffeurs et livreurs pour offrir une experience de deplacement securisee, abordable et moderne a Conakry et dans toute la Guinee. Notre mission est de rendre la mobilite accessible a tous les Guineens grace a la technologie. MOVA propose des courses VTC, des livraisons de colis, du covoiturage, et bien d\'autres services pour simplifier votre quotidien.',
+  },
+  Carrieres: {
+    title: 'Carrieres',
+    content: 'Rejoignez l\'equipe MOVA et participez a la revolution de la mobilite en Guinee. Nous recherchons des talents passionnes dans les domaines suivants :\n\n- Developpeur Full-Stack (React/Next.js, Node.js)\n- Designer UI/UX\n- Operations Manager\n- Responsable Marketing\n\nPour postuler, envoyez votre CV et lettre de motivation a cv@mova.gn. Nous offrons un environnement de travail dynamique, une formation continue et des avantages competitifs.',
+  },
+  Presse: {
+    title: 'Presse',
+    content: 'MOVA dans les medias. Pour toute demande de presse, kit de presse ou interview, veuillez contacter notre equipe communication a presse@mova.gn.\n\nLe kit de presse MOVA inclut :\n- Logo et charte graphique\n- Photos haute resolution\n- Fiche entreprise\n- Chiffres cles et impact local\n\nDossier de presse disponible sur demande.',
+  },
+  Blog: {
+    title: 'Blog MOVA',
+    content: 'Retrouvez bientot nos articles sur le blog MOVA :\n\n- "Comment MOVA transforme la mobilite a Conakry"\n- "5 conseils pour vos trajets quotidiens"\n- "Decouvrez le covoiturage MOVA"\n- "Avenir de la mobilite urbaine en Guinee"\n\nRestez connecte, le blog arrive prochainement !',
+  },
+  Conditions: {
+    title: 'Conditions d\'utilisation',
+    content: 'Conditions Generales d\'Utilisation de MOVA\n\n1. Acceptation des conditions : En utilisant l\'application MOVA, vous acceptez les presentes conditions generales.\n\n2. Inscription : L\'utilisateur doit fournir des informations exactes et a jour lors de la creation de son compte.\n\n3. Services : MOVA propose des services de transport, livraison et covoiturage. Les tarifs sont calcules automatiquement et affiches avant confirmation.\n\n4. Paiement : Les paiements peuvent etre effectues en especes, par Mobile Money (Orange Money, MTN Money, Wave) ou via le Wallet MOVA.\n\n5. Securite : MOVA s\'engage a assurer la securite de ses utilisateurs grace a la verification des chauffeurs, le suivi GPS en temps reel et le partage de trajet.\n\n6. Responsabilite : MOVA agit en tant qu\'intermediaire entre passagers et chauffeurs. La responsabilite est limitee aux services fournis via l\'application.\n\n7. Donnees personnelles : Conformement a la loi guineenne, MOVA protege vos donnees personnelles.',
+  },
+  Confidentialite: {
+    title: 'Politique de confidentialite',
+    content: 'Politique de Confidentialite MOVA\n\n1. Donnees collectees : Nous collectons votre nom, numero de telephone, localisation GPS, historique de courses et preferences de paiement.\n\n2. Utilisation : Vos donnees sont utilisees pour fournir nos services, ameliorer votre experience et assurer la securite des trajets.\n\n3. Partage : Vos donnees ne sont jamais vendues a des tiers. Elles peuvent etre partagees avec les chauffeurs assignes a vos courses et les autorites competentes en cas d\'urgence.\n\n4. Stockage : Vos donnees sont stockees de maniere securisee sur des serveurs conformes aux normes internationales.\n\n5. Vos droits : Vous pouvez consulter, modifier ou supprimer vos donnees personnelles a tout moment depuis les parametres de l\'application ou en contactant dpo@mova.gn.\n\n6. Cookies : MOVA utilise des cookies essentiels au fonctionnement de l\'application.',
+  },
+  Cookies: {
+    title: 'Politique de cookies',
+    content: 'Politique relative aux cookies de MOVA\n\nMOVA utilise des cookies pour ameliorer votre experience sur l\'application.\n\n1. Cookies essentiels : Necessaires au fonctionnement de base de l\'application (authentification, preferences de langue, session). Ces cookies ne peuvent pas etre desactives.\n\n2. Cookies de performance : Utilises pour analyser l\'utilisation de l\'application et detecter les problemes de performance.\n\n3. Cookies de fonctionnalite : Permettent de memoriser vos preferences (zones favorites, type de vehicule, mode de paiement).\n\n4. Gestion : Vous pouvez gerer vos preferences de cookies dans les parametres de votre navigateur.\n\nPour toute question, contactez-nous a dpo@mova.gn.',
+  },
+}
+
 function Footer({ scrollTo }: { scrollTo: (href: string) => void }) {
+  const [footerDialog, setFooterDialog] = useState<{ open: boolean; title: string; content: string } | null>(null)
+  const openFooterDialog = (item: string) => {
+    const entry = FOOTER_CONTENT[item]
+    if (entry) setFooterDialog({ open: true, title: entry.title, content: entry.content })
+  }
   return (
     <footer className="border-t bg-white dark:bg-emerald-950/30 mt-auto">
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
@@ -1706,7 +1749,7 @@ function Footer({ scrollTo }: { scrollTo: (href: string) => void }) {
             <ul className="space-y-2.5">
               {['A propos', 'Carrieres', 'Presse', 'Blog'].map((item) => (
                 <li key={item}>
-                  <button onClick={() => toast.info('Page en construction')} className="text-sm text-muted-foreground hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors">
+                  <button onClick={() => openFooterDialog(item)} className="text-sm text-muted-foreground hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors">
                     {item}
                   </button>
                 </li>
@@ -1720,7 +1763,7 @@ function Footer({ scrollTo }: { scrollTo: (href: string) => void }) {
             <ul className="space-y-2.5">
               {['Conditions', 'Confidentialite', 'Cookies'].map((item) => (
                 <li key={item}>
-                  <button onClick={() => toast.info('Page en construction')} className="text-sm text-muted-foreground hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors">
+                  <button onClick={() => openFooterDialog(item)} className="text-sm text-muted-foreground hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors">
                     {item}
                   </button>
                 </li>
@@ -1748,6 +1791,17 @@ function Footer({ scrollTo }: { scrollTo: (href: string) => void }) {
           </div>
         </div>
       </div>
+      <Dialog open={footerDialog?.open ?? false} onOpenChange={(open) => { if (!open) setFooterDialog(null) }}>
+        <DialogContent className="max-w-lg max-h-[80vh] overflow-y-auto mova-scrollbar">
+          <DialogHeader>
+            <DialogTitle>{footerDialog?.title}</DialogTitle>
+            <DialogDescription className="sr-only">{footerDialog?.title}</DialogDescription>
+          </DialogHeader>
+          <div className="text-sm text-muted-foreground leading-relaxed whitespace-pre-line">
+            {footerDialog?.content}
+          </div>
+        </DialogContent>
+      </Dialog>
     </footer>
   )
 }

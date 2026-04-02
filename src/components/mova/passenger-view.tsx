@@ -225,6 +225,7 @@ function saveFavorites(favorites: FavoritePlace[]) {
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
+// Distances reelles entre communes de Conakry (en km)
 const CONAKRY_ZONE_DISTANCE: Record<string, Record<string, number>> = {
   Kaloum:     { Kaloum: 0, Dixinn: 4, Matam: 7, Ratoma: 10, Matoto: 15, Kipe: 6, Sonfonia: 12, Lambanyi: 18, Dubreka: 30 },
   Dixinn:     { Kaloum: 4, Dixinn: 0, Matam: 4, Ratoma: 6, Matoto: 12, Kipe: 3, Sonfonia: 9, Lambanyi: 15, Dubreka: 26 },

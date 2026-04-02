@@ -1431,7 +1431,16 @@ const legacyTooltipStyle = {
   boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)',
 }
 
+// Empty state message for charts with no data
+const EmptyChartState = ({ message }: { message?: string }) => (
+  <div className="flex flex-col items-center justify-center py-8 text-center">
+    <Activity className="h-8 w-8 text-muted-foreground/40 mb-2" />
+    <p className="text-sm text-muted-foreground">{message || 'Aucune donnee disponible'}</p>
+  </div>
+)
+
 export function RidesByStatusChart({ data }: { data: StatusData[] }) {
+  if (data.length === 0) return <EmptyChartState />
   const total = data.reduce((sum, d) => sum + d.value, 0)
   return (
     <div className="h-full">
@@ -1453,6 +1462,7 @@ export function RidesByStatusChart({ data }: { data: StatusData[] }) {
 }
 
 export function RidesByZoneChart({ data }: { data: ZoneData[] }) {
+  if (data.length === 0) return <EmptyChartState message="Aucune donnee par zone" />
   return (
     <ResponsiveContainer width="100%" height={220}>
       <BarChart data={data} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
@@ -1467,6 +1477,7 @@ export function RidesByZoneChart({ data }: { data: ZoneData[] }) {
 }
 
 export function MonthlyRevenueChart({ data }: { data: MonthlyRevenueData[] }) {
+  if (data.length === 0) return <EmptyChartState message="Aucun revenu mensuel" />
   return (
     <ResponsiveContainer width="100%" height={220}>
       <BarChart data={data} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
@@ -1487,6 +1498,7 @@ export function MonthlyRevenueChart({ data }: { data: MonthlyRevenueData[] }) {
 }
 
 export function PaymentMethodsChart({ data }: { data: PaymentMethodData[] }) {
+  if (data.length === 0) return <EmptyChartState message="Aucune donnee de paiement" />
   const total = data.reduce((sum, d) => sum + d.value, 0)
   return (
     <div className="h-full">
@@ -1509,6 +1521,7 @@ export function PaymentMethodsChart({ data }: { data: PaymentMethodData[] }) {
 }
 
 export function TopDriversChart({ data }: { data: TopDriverData[] }) {
+  if (data.length === 0) return <EmptyChartState message="Aucun chauffeur" />
   return (
     <ResponsiveContainer width="100%" height={220}>
       <BarChart data={data} layout="vertical" margin={{ top: 5, right: 5, left: 0, bottom: 5 }}>
@@ -1522,6 +1535,7 @@ export function TopDriversChart({ data }: { data: TopDriverData[] }) {
 }
 
 export function IncidentSeverityChart({ data }: { data: SeverityData[] }) {
+  if (data.length === 0) return <EmptyChartState message="Aucun signalement" />
   const total = data.reduce((sum, d) => sum + d.value, 0)
   return (
     <div className="h-full">

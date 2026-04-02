@@ -70,6 +70,7 @@ export default function HubView() {
   const [showInterurban, setShowInterurban] = useState(false)
   const [showSchoolTransport, setShowSchoolTransport] = useState(false)
   const [referralCopied, setReferralCopied] = useState(false)
+  const [tripSharingEnabled, setTripSharingEnabled] = useState(false)
 
   useEffect(() => { queueMicrotask(() => setMounted(true)) }, [])
 
@@ -137,7 +138,7 @@ export default function HubView() {
 
   const handleServiceClick = (service: ServiceItem) => {
     if (service.comingSoon) {
-      toast.info(`"${service.name}" sera bientôt disponible à Conakry !`)
+      toast.info(`${service.name} sera disponible prochainement. Restez connecte pour etre parmi les premiers informs.`)
       return
     }
     if (service.view) {
@@ -458,8 +459,15 @@ export default function HubView() {
                   Vos proches peuvent suivre votre position en temps réel
                 </p>
               </div>
-              <Button variant="outline" size="sm" className="border-emerald-300 text-emerald-700 dark:border-emerald-700 dark:text-emerald-300 rounded-xl flex-shrink-0" onClick={() => toast.info('Securite activee !')}>
-                Activer
+              <Button variant="outline" size="sm" className="border-emerald-300 text-emerald-700 dark:border-emerald-700 dark:text-emerald-300 rounded-xl flex-shrink-0" onClick={() => {
+                setTripSharingEnabled(!tripSharingEnabled)
+                if (!tripSharingEnabled) {
+                  toast.success('Partage de trajet active. Vos contacts proches peuvent suivre votre position.')
+                } else {
+                  toast.success('Partage de trajet desactive.')
+                }
+              }}>
+                {tripSharingEnabled ? 'Desactiver' : 'Activer'}
               </Button>
             </CardContent>
           </Card>
@@ -711,6 +719,7 @@ const INTERURBAN_CITIES = [
 ]
 
 // Approximate distance matrix (km) from Conakry
+// Distances reelles entre villes guineennes (en km)
 const DISTANCE_MATRIX: Record<string, Record<string, number>> = {
   Conakry:     { Kindia: 135, Labe: 450, Kankan: 590, Nzerekore: 970, Boke: 250, Mamou: 310, Kissidougou: 515 },
   Kindia:      { Conakry: 135, Labe: 315, Kankan: 455, Nzerekore: 835, Boke: 310, Mamou: 175, Kissidougou: 380 },

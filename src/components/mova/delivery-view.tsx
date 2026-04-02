@@ -12,7 +12,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Separator } from '@/components/ui/separator'
 import { ScrollArea } from '@/components/ui/scroll-area'
@@ -380,6 +380,8 @@ export default function DeliveryView() {
 
   const [showAddFavorite, setShowAddFavorite] = useState(false)
   const [newFavorite, setNewFavorite] = useState({ label: "", address: "", contact: "", phone: "", landmark: "", icon: "home" as "home" | "building" | "users" })
+  const [editingFavorite, setEditingFavorite] = useState<FavoriteLocation | null>(null)
+  const [editFavoriteData, setEditFavoriteData] = useState<Record<string, string>>({})
 
   // Merchant pre-registration
   const [showMerchantForm, setShowMerchantForm] = useState(false)
@@ -527,6 +529,36 @@ export default function DeliveryView() {
   const handleDeleteFavorite = (id: string) => {
     setFavorites(prev => prev.filter(f => f.id !== id))
     toast.success("Adresse supprimee")
+  }
+
+  const handleOpenEditFavorite = (fav: FavoriteLocation) => {
+    setEditingFavorite(fav)
+    setEditFavoriteData({
+      label: fav.label,
+      address: fav.address,
+      contact: fav.contact,
+      phone: fav.phone,
+      landmark: fav.landmark,
+    })
+  }
+
+  const handleSaveEditFavorite = () => {
+    if (!editingFavorite) return
+    if (!editFavoriteData.label || !editFavoriteData.address) {
+      toast.error("Veuillez remplir le label et l'adresse")
+      return
+    }
+    setFavorites(prev => prev.map(f => f.id === editingFavorite.id ? {
+      ...f,
+      label: editFavoriteData.label,
+      address: editFavoriteData.address,
+      contact: editFavoriteData.contact || '',
+      phone: editFavoriteData.phone || '',
+      landmark: editFavoriteData.landmark || '',
+    } : f))
+    setEditingFavorite(null)
+    setEditFavoriteData({})
+    toast.success("Adresse mise a jour")
   }
 
   const handleMerchantSubmit = async () => {
@@ -1357,7 +1389,7 @@ export default function DeliveryView() {
                               <div className="flex items-center justify-between">
                                 <h3 className="font-semibold text-sm">{fav.label}</h3>
                                 <div className="flex items-center gap-1">
-                                  <Button variant="ghost" size="icon" className="h-9 w-9" onClick={() => toast.info("Modification — à venir")}>
+                                  <Button variant="ghost" size="icon" className="h-9 w-9" onClick={() => handleOpenEditFavorite(fav)}>
                                     <Edit className="w-3.5 h-3.5" />
                                   </Button>
                                   <Button variant="ghost" size="icon" className="h-9 w-9 text-red-500 hover:text-red-600" onClick={() => handleDeleteFavorite(fav.id)}>
@@ -1445,6 +1477,67 @@ export default function DeliveryView() {
                       <Button className="flex-1 mova-gradient text-white hover:opacity-90" onClick={handleAddFavorite}>Ajouter</Button>
                     </div>
                   </div>
+                </DialogContent>
+              </Dialog>
+
+              {/* Edit Favorite Dialog */}
+              <Dialog open={!!editingFavorite} onOpenChange={(open) => { if (!open) setEditingFavorite(null) }}>
+                <DialogContent className="max-w-md">
+                  <DialogHeader>
+                    <DialogTitle className="flex items-center gap-2">
+                      <Edit className="h-5 w-5 text-emerald-600" />
+                      Modifier l&apos;adresse
+                    </DialogTitle>
+                    <DialogDescription>Modifiez les informations de votre adresse favorite.</DialogDescription>
+                  </DialogHeader>
+                  <div className="space-y-4 py-2">
+                    <div className="space-y-2">
+                      <Label>Label *</Label>
+                      <Input
+                        placeholder="Ex: Maison, Bureau..."
+                        value={editFavoriteData.label || ''}
+                        onChange={(e) => setEditFavoriteData(d => ({ ...d, label: e.target.value }))}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label>Adresse *</Label>
+                      <Input
+                        placeholder="Ex: Almamya, Kaloum"
+                        value={editFavoriteData.address || ''}
+                        onChange={(e) => setEditFavoriteData(d => ({ ...d, address: e.target.value }))}
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="space-y-2">
+                        <Label>Contact</Label>
+                        <Input
+                          placeholder="Nom du contact"
+                          value={editFavoriteData.contact || ''}
+                          onChange={(e) => setEditFavoriteData(d => ({ ...d, contact: e.target.value }))}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label>Telephone</Label>
+                        <Input
+                          placeholder="+224 6XX XX XX XX"
+                          value={editFavoriteData.phone || ''}
+                          onChange={(e) => setEditFavoriteData(d => ({ ...d, phone: e.target.value }))}
+                        />
+                      </div>
+                    </div>
+                    <div className="space-y-2">
+                      <Label>Point de repere</Label>
+                      <Input
+                        placeholder="Ex: Pres du marche Madina"
+                        value={editFavoriteData.landmark || ''}
+                        onChange={(e) => setEditFavoriteData(d => ({ ...d, landmark: e.target.value }))}
+                      />
+                    </div>
+                  </div>
+                  <DialogFooter className="gap-2">
+                    <Button variant="outline" onClick={() => setEditingFavorite(null)}>Annuler</Button>
+                    <Button className="mova-gradient text-white hover:opacity-90" onClick={handleSaveEditFavorite}>Enregistrer</Button>
+                  </DialogFooter>
                 </DialogContent>
               </Dialog>
             </motion.div>

@@ -233,18 +233,7 @@ const severityConfig: Record<string, { label: string; color: string; bg: string 
 
 // ──────────────────────────────────────────────
 
-const DEFAULT_ACTIVITY = [
-  { id: 1, type: "ride_completed", icon: CheckCircle2, description: "Course C-2025-010 terminee - Riviera vers Kaloum Port", time: "Il y a 15 min", color: "text-emerald-500" },
-  { id: 2, type: "driver_registered", icon: UserPlus, description: "Nouveau chauffeur inscrit - Abdoul Aziz Bangoura (en attente)", time: "Il y a 32 min", color: "text-amber-500" },
-  { id: 3, type: "payment_received", icon: CreditCard, description: "Paiement recu de 29 500 GNF - Orange Money", time: "Il y a 45 min", color: "text-amber-500" },
-  { id: 4, type: "incident_reported", icon: AlertTriangle, description: "Signalement critique INC-001 - Accident Kipe", time: "Il y a 1h", color: "text-red-500" },
-  { id: 5, type: "ride_completed", icon: CheckCircle2, description: "Course C-2025-007 terminee - Kaloum vers Matam", time: "Il y a 1h30", color: "text-emerald-500" },
-  { id: 6, type: "driver_online", icon: CircleDot, description: "Ibrahim Sylla est en ligne - Zone Matoto", time: "Il y a 2h", color: "text-emerald-500" },
-  { id: 7, type: "payment_received", icon: CreditCard, description: "Paiement recu de 38 000 GNF - Wallet MOVA", time: "Il y a 2h15", color: "text-amber-500" },
-  { id: 8, type: "ride_cancelled", icon: XCircle, description: "Course C-2025-006 annulee - Trop long d'attendre", time: "Il y a 3h", color: "text-red-500" },
-  { id: 9, type: "new_user", icon: UserPlus, description: "Nouveau passager inscrit - Fanta Camara", time: "Il y a 4h", color: "text-amber-500" },
-  { id: 10, type: "incident_resolved", icon: CheckCircle2, description: "Signalement INC-009 resolu - Vehicule nettoyé", time: "Il y a 5h", color: "text-emerald-500" },
-]
+const DEFAULT_ACTIVITY = []
 
 // ──────────────────────────────────────────────
 // Notification API helpers
@@ -296,15 +285,7 @@ function formatRelativeTime(dateStr: string): string {
   return `Il y a ${Math.floor(diff / 86400)}j`
 }
 
-const revenueWeeklyData = [
-  { day: "Lun", amount: 2500000 },
-  { day: "Mar", amount: 3100000 },
-  { day: "Mer", amount: 2800000 },
-  { day: "Jeu", amount: 3500000 },
-  { day: "Ven", amount: 4200000 },
-  { day: "Sam", amount: 1800000 },
-  { day: "Dim", amount: 1500000 },
-]
+const revenueWeeklyData = []
 
 // ridesByStatus, ridesByZone, topEarningDrivers, paymentBreakdown replaced by Recharts data below
 
@@ -312,12 +293,7 @@ const revenueWeeklyData = [
 // Recharts Data
 // ──────────────────────────────────────────────
 
-const ridesByStatusChartData = [
-  { name: "Terminees", value: 95, color: "#10b981" },
-  { name: "Annulees", value: 22, color: "#ef4444" },
-  { name: "En cours", value: 15, color: "#f59e0b" },
-  { name: "En attente", value: 15, color: "#9ca3af" },
-]
+const ridesByStatusChartData = []
 
 const ridesByZoneChartData = [
   { zone: "Kaloum", count: 35 },
@@ -327,35 +303,13 @@ const ridesByZoneChartData = [
   { zone: "Matoto", count: 30 },
 ]
 
-const monthlyRevenueChartData = [
-  { month: "Jan", amount: 52400000 },
-  { month: "Fev", amount: 58600000 },
-  { month: "Mar", amount: 55100000 },
-  { month: "Avr", amount: 63200000 },
-  { month: "Mai", amount: 69800000 },
-  { month: "Juin", amount: 68500000 },
-]
+const monthlyRevenueChartData = []
 
-const paymentMethodsChartData = [
-  { name: "Cash", value: 30825000, color: "#f59e0b" },
-  { name: "Mobile Money", value: 23975000, color: "#f97316" },
-  { name: "Wallet MOVA", value: 13700000, color: "#10b981" },
-]
+const paymentMethodsChartData = []
 
-const topDriversChartData = [
-  { name: "Fal Diallo", earnings: 4850000, rides: 62 },
-  { name: "Ibrahim Sylla", earnings: 4120000, rides: 54 },
-  { name: "Mamadou Diallo", earnings: 3680000, rides: 48 },
-  { name: "Aboubacar Camara", earnings: 2950000, rides: 41 },
-  { name: "Moussa Keita", earnings: 2540000, rides: 35 },
-]
+const topDriversChartData = []
 
-const incidentSeverityChartData = [
-  { name: "Faible", value: 3, color: "#9ca3af" },
-  { name: "Moyen", value: 3, color: "#f59e0b" },
-  { name: "Eleve", value: 2, color: "#f97316" },
-  { name: "Critique", value: 2, color: "#ef4444" },
-]
+const incidentSeverityChartData = []
 
 // ──────────────────────────────────────────────
 // Navigation
@@ -693,19 +647,8 @@ function DashboardSection() {
     })
   }, [recentRides, notificationsActivity])
 
-  // Admin map drivers — simulate positions across Conakry zones
-  const adminMapDrivers = useMemo(() => [
-    { lat: 9.5045, lng: -13.7120, id: 'ad-kaloum-1' },
-    { lat: 9.5100, lng: -13.7050, id: 'ad-kaloum-2' },
-    { lat: 9.5380, lng: -13.6950, id: 'ad-dixinn-1' },
-    { lat: 9.5450, lng: -13.6880, id: 'ad-dixinn-2' },
-    { lat: 9.5560, lng: -13.6700, id: 'ad-matam-1' },
-    { lat: 9.5620, lng: -13.6600, id: 'ad-matam-2' },
-    { lat: 9.5700, lng: -13.6200, id: 'ad-ratoma-1' },
-    { lat: 9.5800, lng: -13.6100, id: 'ad-ratoma-2' },
-    { lat: 9.5920, lng: -13.5700, id: 'ad-matoto-1' },
-    { lat: 9.5980, lng: -13.5600, id: 'ad-matoto-2' },
-  ], [])
+  // Admin map drivers — empty by default, populated from API
+  const adminMapDrivers = useMemo(() => [], [])
 
   if (analyticsLoading) {
     return (
@@ -841,13 +784,22 @@ function DashboardSection() {
             <CardDescription>{stats?.activeDrivers ?? 0} chauffeurs en ligne sur {zones.length} zones</CardDescription>
           </CardHeader>
           <CardContent className="p-4 pt-0">
-            <DynamicMovaMap
-              drivers={adminMapDrivers}
-              showZones
-              interactive
-              showRoute={false}
-              className="h-64 rounded-xl overflow-hidden"
-            />
+            {adminMapDrivers.length === 0 ? (
+              <div className="h-64 rounded-xl bg-muted/30 flex items-center justify-center">
+                <div className="text-center">
+                  <Users className="h-8 w-8 text-muted-foreground/40 mx-auto mb-2" />
+                  <p className="text-sm text-muted-foreground">Aucun chauffeur en ligne</p>
+                </div>
+              </div>
+            ) : (
+              <DynamicMovaMap
+                drivers={adminMapDrivers}
+                showZones
+                interactive
+                showRoute={false}
+                className="h-64 rounded-xl overflow-hidden"
+              />
+            )}
             {/* Legend */}
             <div className="flex items-center gap-4 mt-3 flex-wrap">
               <div className="flex items-center gap-1.5">
