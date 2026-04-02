@@ -1296,7 +1296,7 @@ function PricingSection() {
             <Table>
               <TableHeader>
                 <TableRow className="bg-emerald-50 dark:bg-emerald-900/30 hover:bg-emerald-50 dark:hover:bg-emerald-900/30">
-                  <TableHead className="font-semibold min-w-[160px]">Feature</TableHead>
+                  <TableHead className="font-semibold min-w-[160px]">Fonctionnalite</TableHead>
                   <TableHead className="font-semibold text-center bg-emerald-100 dark:bg-emerald-800/40 min-w-[130px]">
                     <span className="text-emerald-700 dark:text-emerald-300">MOVA</span>
                   </TableHead>
@@ -1334,7 +1334,7 @@ function PricingSection() {
 
 function PricingCell({ value, isMova }: { value: string | boolean | null; isMova?: boolean }) {
   if (value === null) {
-    return <span className="text-sm text-muted-foreground">N/A</span>
+    return <span className="text-sm text-muted-foreground">Indisponible</span>
   }
   if (typeof value === 'boolean') {
     return value ? (

@@ -3985,3 +3985,68 @@ Audit and improve carpool-view, promotions-view, and referral-view for better UX
 - All `fetch()` calls wrapped in try/catch with French error messages
 - Skeleton loading states for all data-dependent sections
 - Empty states with French messages and Lucide icons for all list views
+---
+## Task ID: FINAL-QA - final-quality-pass
+### Work Task
+Final comprehensive quality pass on MOVA super-app focusing on landing page, auth flow, hub view, wallet view, and error boundary.
+
+### Work Summary
+
+**Files Modified:**
+1. `src/components/mova/landing-view.tsx` (2 text fixes)
+
+**Issues Found & Fixed:**
+
+1. **Landing page - English text in pricing table (line 1299):**
+   - "Feature" (English) → "Fonctionnalite" (French)
+   - This was the table header for the pricing comparison section
+
+2. **Landing page - English text in pricing cell (line 1337):**
+   - "N/A" (English) → "Indisponible" (French)
+   - This was displayed when a competitor doesn't offer a feature
+
+**Audit Results (No Changes Needed):**
+
+1. **Landing page CTAs**: All CTAs work correctly:
+   - "Commencer" / "Commencer maintenant" buttons → `handleReserve()` → `setView('auth')` ✅
+   - "Decouvrir nos services" → `scrollTo('#services')` ✅
+   - "Se connecter" buttons → `setView('auth')` ✅
+   - Mobile hamburger menu → closes on navigation ✅
+   - Scroll to section via `scrollTo()` with `querySelector` ✅
+   - No hydration issues (theme toggle guarded with `mounted` state via `queueMicrotask`) ✅
+
+2. **Auth flow**: Fully functional:
+   - 3-step welcome → login → OTP flow works ✅
+   - Google/Apple social login buttons show "bientot disponible" toast ✅
+   - 4-digit OTP auto-verifies (all codes accepted in demo) ✅
+   - Role selection after login (passenger/driver/livreur/admin) works ✅
+   - Demo login flow via API ✅
+   - Signup form with validation ✅
+
+3. **Hub view**: Working correctly:
+   - Service grid with 12 items navigates to correct views ✅
+   - `setView()` type cast includes 'marketplace' in store type ✅
+   - Analytics loaded via `useAnalytics()` hook with Skeleton loading ✅
+   - Promotions loaded via `usePromotions()` hook with loading states ✅
+   - Recent activity from analytics data ✅
+   - Notification panel, loyalty panel, assistant panel integrated ✅
+
+4. **Wallet view**: Working correctly:
+   - Balance loaded via `useWallet()` hook with loading state ✅
+   - Transactions mapped from API via `mapWalletTransaction()` ✅
+   - Promo banner shows active promotion or fallback ✅
+   - Transfer form with phone validation ✅
+   - Top-up via `WalletTopUp` component ✅
+
+5. **Error boundary**: Working correctly:
+   - Class component with `getDerivedStateFromError` ✅
+   - French error message: "Une erreur est survenue" ✅
+   - "Reessayer" button resets error state ✅
+   - "Accueil" button resets + navigates to hub ✅
+   - Uses `useAppStore.getState()` (correct pattern for class components) ✅
+
+**Verification:**
+- `bun run lint`: 0 errors
+- All text in French (no English text remaining in user-facing components)
+- No hydration risks identified
+- All CTAs functional
