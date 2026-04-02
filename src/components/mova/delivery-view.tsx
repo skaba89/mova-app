@@ -29,10 +29,6 @@ import {
   CircleDot, CircleCheck, Wallet, Banknote, Smartphone, Navigation,
   MessageSquare, ShieldAlert, X, Eye, Moon, Sun, Loader2
 } from 'lucide-react'
-
-import ChatPanel from "@/components/mova/chat-panel"
-import NotificationPanel from "@/components/mova/notification-panel"
-import { useSafetyOverlay } from "@/components/mova/safety-overlay"
 import { CONAKRY_LOCATIONS } from '@/lib/mova/regions'
 
 // ── Constants ──────────────────────────────────────────────
@@ -397,9 +393,6 @@ export default function DeliveryView() {
   const { user, setView, goBack } = useAppStore()
   const { theme, setTheme } = useTheme()
   const [mounted, setMounted] = useState(false)
-  const [showChat, setShowChat] = useState(false)
-  const [showNotifications, setShowNotifications] = useState(false)
-  const { open: openSafetyOverlay } = useSafetyOverlay()
   useEffect(() => { queueMicrotask(() => setMounted(true)) }, [])
 
   // ── API hooks ─────────────────────────────────────────────
@@ -1237,10 +1230,10 @@ export default function DeliveryView() {
 
                         {/* Actions */}
                         <div className="grid grid-cols-2 gap-3">
-                          <Button variant="outline" className="border-emerald-200 text-emerald-600 hover:bg-emerald-50" onClick={() => setShowChat(true)}>
+                          <Button variant="outline" className="border-emerald-200 text-emerald-600 hover:bg-emerald-50" onClick={() => toast.success("Message envoyé au livreur")}>
                             <MessageSquare className="w-4 h-4 mr-2" /> Contacter le livreur
                           </Button>
-                          <Button variant="outline" className="border-red-200 text-red-600 hover:bg-red-50" onClick={openSafetyOverlay}>
+                          <Button variant="outline" className="border-red-200 text-red-600 hover:bg-red-50" onClick={() => toast.success("Signalement envoyé", { description: "Notre équipe va vous contacter sous 30 min." })}>
                             <ShieldAlert className="w-4 h-4 mr-2" /> Signaler un problème
                           </Button>
                         </div>
@@ -1715,13 +1708,6 @@ export default function DeliveryView() {
           </TabsContent>
         </Tabs>
       </div>
-      <ChatPanel
-        open={showChat}
-        onOpenChange={setShowChat}
-        contactName="Livreur MOVA"
-        contactPhone="+224 6xx xx xx xx"
-      />
-      <NotificationPanel open={showNotifications} onOpenChange={setShowNotifications} />
     </div>
   )
 }

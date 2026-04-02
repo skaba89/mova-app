@@ -26,7 +26,7 @@ ZONES DE CONAKRY (5 communes):
 TARIFICATION:
 - Base + distance + temps
 - Surge pricing aux heures de pointe (7h-9h et 17h-19h)
-- Estimation en temps réel avant confirmation
+- Estimation en temps reel avant confirmation
 
 PAIEMENTS:
 - Cash (especes)
@@ -45,23 +45,23 @@ SECURITE:
 - Partage de trajet en direct avec contacts de confiance
 - Courses femmes uniquement: option disponible
 - Verification conducteur: photo, plaque, nom affiches
-- Code de sécurité: 4 chiffres à confirmer en début de course
+- Code de securite: 4 chiffres a confirmer en debut de course
 
 PARRAINAGE:
 - Invitez un ami et gagnez 5 000 GNF de credit
-- Le filleul obtient 50% de réduction sur sa première course
+- Le filleul obtient 50% de reduction sur sa premiere course
 - Suivez vos gains dans l'onglet Parrainage
 
 CONSEILS PRATIQUES:
 - Reservez en avance pour les trajets a l'aeroport
 - Le trafic est plus fluide entre 10h et 16h
-- Activez le partage de trajet pour votre sécurité
+- Activez le partage de trajet pour votre securite
 
 REGLES DE REPONSE:
 - Reponds TOUJOURS en francais
-- Sois concis: max 2-3 phrases par réponse
+- Sois concis: max 2-3 phrases par reponse
 - Sois amical et professionnel
-- Si tu ne connais pas la réponse, oriente vers le support MOVA
+- Si tu ne connais pas la reponse, oriente vers le support MOVA
 - Utilise des montants en GNF (Francs guineens)
 - Ne mentionne jamais les concurrents (Uber, Bolt, Yango, Heetch)
 - Propose des actions concretes quand c'est possible`;
@@ -169,7 +169,7 @@ export async function POST(request: NextRequest) {
 
     if (!aiResponse || aiResponse.trim().length === 0) {
       return NextResponse.json(
-        { success: false, error: 'Aucune réponse genérée' },
+        { success: false, error: 'Aucune reponse generee' },
         { status: 500 }
       );
     }
@@ -208,7 +208,7 @@ export async function POST(request: NextRequest) {
         success: true,
         data: {
           response:
-            'Désolé, une erreur technique est survenue. Veuillez réessayer dans un instant ou contacter le support MOVA au +224 620 00 00 00.',
+            'Desole, une erreur technique est survenue. Veuillez reessayer dans un instant ou contacter le support MOVA au +224 620 00 00 00.',
           fallback: true,
         },
       },

@@ -42,13 +42,13 @@ import {
 
 const FAQ_ITEMS = [
   {
-    question: 'Comment créer un compte MOVA ?',
-    answer: 'Pour créer un compte, téléchargez l\'application MOVA, entrez votre numéro de telephone Guinéen (+224), et suivez les étapes de vérification OTP. Vous pouvez aussi utiliser le mode demo pour tester l\'application.',
+    question: 'Comment creer un compte MOVA ?',
+    answer: 'Pour creer un compte, telechargez l\'application MOVA, entrez votre numero de telephone Guineen (+224), et suivez les etapes de verification OTP. Vous pouvez aussi utiliser le mode demo pour tester l\'application.',
     category: 'Compte',
   },
   {
     question: 'Comment reserver une course ?',
-    answer: 'Ouvrez l\'application, entrez votre point de départ et destination, choisissez le type de vehicule (standard, premium, van ou moto), confirmez le tarif estime et attendez qu\'un chauffeur accepte votre course.',
+    answer: 'Ouvrez l\'application, entrez votre point de depart et destination, choisissez le type de vehicule (standard, premium, van ou moto), confirmez le tarif estime et attendez qu\'un chauffeur accepte votre course.',
     category: 'Courses',
   },
   {
@@ -58,12 +58,12 @@ const FAQ_ITEMS = [
   },
   {
     question: 'Comment fonctionne le service MOVA Moto ?',
-    answer: 'MOVA Moto vous connecte avec des motards vérifiés et assurés. Commandez un moto-taxi comme une course classique. Tous nos motards portent un casque de rechange pour le passager et sont équipés d\'un gilet de sécurité.',
+    answer: 'MOVA Moto vous connecte avec des motards verifies et assures. Commandez un moto-taxi comme une course classique. Tous nos motards portent un casque de rechange pour le passager et sont equipes d\'un gilet de securite.',
     category: 'Services',
   },
   {
     question: 'Comment annuler une course ?',
-    answer: 'Vous pouvez annuler une course gratuitement tant qu\'un chauffeur ne l\'a pas encore acceptée. Après acceptation, des frais d\'annulation de 1 000 GNF peuvent s\'appliquer. Sélectionnez une raison d\'annulation pour une meilleure expérience.',
+    answer: 'Vous pouvez annuler une course gratuitement tant qu\'un chauffeur ne l\'a pas encore acceptee. Apres acceptation, des frais d\'annulation de 1 000 GNF peuvent s\'appliquer. Selectionnez une raison d\'annulation pour une meilleure experience.',
     category: 'Courses',
   },
   {
@@ -73,22 +73,22 @@ const FAQ_ITEMS = [
   },
   {
     question: 'Comment fonctionne le programme de parrainage ?',
-    answer: 'Partagez votre code de parrainage avec vos proches. Lorsqu\'un ami s\'inscrit avec votre code et effectue sa première course, vous gagnez 5 000 GNF et votre ami obtient 50% de reduction sur sa première course.',
+    answer: 'Partagez votre code de parrainage avec vos proches. Lorsqu\'un ami s\'inscrit avec votre code et effectue sa premiere course, vous gagnez 5 000 GNF et votre ami obtient 50% de reduction sur sa premiere course.',
     category: 'Parrainage',
   },
   {
     question: 'Le transport interurbain est-il disponible ?',
-    answer: 'Oui, MOVA Interurbain propose des trajets vers Kindia, Labe, Nzerekore, Kankan, Mamou, Boke et d\'autres villes de Guinée. Choisissez entre bus partage, covoiturage ou voiture privée.',
+    answer: 'Oui, MOVA Interurbain propose des trajets vers Kindia, Labe, Nzerekore, Kankan, Mamou, Boke et d\'autres villes de Guinee. Choisissez entre bus partage, covoiturage ou voiture privee.',
     category: 'Services',
   },
   {
-    question: 'Que faire en cas de problème de sécurité ?',
-    answer: 'Utilisez le bouton SOS dans l\'application pour contacter les urgences (Police 117, SAMU 115, Pompiers 118). Vous pouvez aussi signaler un incident directement depuis votre course en cours. MOVA offre un suivi GPS en temps réel et le partage de trajet avec vos contacts.',
-    category: 'Sécurité',
+    question: 'Que faire en cas de probleme de securite ?',
+    answer: 'Utilisez le bouton SOS dans l\'application pour contacter les urgences (Police 117, SAMU 115, Pompiers 118). Vous pouvez aussi signaler un incident directement depuis votre course en cours. MOVA offre un suivi GPS en temps reel et le partage de trajet avec vos contacts.',
+    category: 'Securite',
   },
   {
     question: 'Comment contacter le support client ?',
-    answer: 'Vous pouvez nous contacter via le formulaire ci-dessous, par email a support@mova.gn, par telephone au +224 620 00 00 00, ou directement depuis l\'application via le chat en direct. Notre équipe est disponible 24h/24, 7j/7.',
+    answer: 'Vous pouvez nous contacter via le formulaire ci-dessous, par email a support@mova.gn, par telephone au +224 620 00 00 00, ou directement depuis l\'application via le chat en direct. Notre equipe est disponible 24h/24, 7j/7.',
     category: 'Support',
   },
 ]
@@ -97,7 +97,7 @@ const TICKET_CATEGORIES = [
   { value: 'course', label: 'Probleme de course', icon: Car },
   { value: 'paiement', label: 'Probleme de paiement', icon: CreditCard },
   { value: 'compte', label: 'Probleme de compte', icon: Users },
-  { value: 'sécurité', label: 'Incident de sécurité', icon: Shield },
+  { value: 'securite', label: 'Incident de securite', icon: Shield },
   { value: 'technique', label: 'Bug technique', icon: Zap },
   { value: 'autre', label: 'Autre', icon: FileText },
 ]
@@ -137,7 +137,7 @@ export default function SupportCenter() {
       setSubject('')
       setMessage('')
       setCategory('')
-      toast.success('Message envoyé ! Notre équipe vous répondra sous 24h.')
+      toast.success('Message envoye ! Notre equipe vous repondra sous 24h.')
     }, 1500)
   }
 
@@ -325,7 +325,7 @@ export default function SupportCenter() {
               <div className="space-y-2">
                 <Label className="text-sm font-medium">Message</Label>
                 <Textarea
-                  placeholder="Décrivez votre problème en détail..."
+                  placeholder="Decrivez votre probleme en detail..."
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
                   rows={5}

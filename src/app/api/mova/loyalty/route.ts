@@ -64,14 +64,14 @@ const TIERS: Record<LoyaltyTier, TierConfig> = {
     minPoints: 15000,
     maxPoints: 49999,
     cashbackMultiplier: 3,
-    benefits: ['Cashback x3', 'Annulation gratuite', 'Matching prioritaire', 'Support dédié'],
+    benefits: ['Cashback x3', 'Annulation gratuite', 'Matching prioritaire', 'Support dedie'],
   },
   diamond: {
     name: 'Diamant',
     minPoints: 50000,
     maxPoints: Infinity,
     cashbackMultiplier: 5,
-    benefits: ['Cashback x5', 'Annulation gratuite', 'Matching prioritaire', 'Support dédié', 'Course mensuelle gratuite'],
+    benefits: ['Cashback x5', 'Annulation gratuite', 'Matching prioritaire', 'Support dedie', 'Course mensuelle gratuite'],
   },
 };
 
@@ -195,7 +195,7 @@ export async function POST(request: NextRequest) {
         // 10 pts per 1000 GNF spent on ride
         pointsEarned = Math.floor((rideAmount / 1000) * ACTION_POINTS.ride_completed);
         if (pointsEarned <= 0) pointsEarned = 5; // minimum 5 pts
-        description = `Course terminée (${(rideAmount / 1000).toFixed(0)}k GNF)`;
+        description = `Course terminee (${(rideAmount / 1000).toFixed(0)}k GNF)`;
 
         // Update streak
         const today = new Date().toISOString().split('T')[0];

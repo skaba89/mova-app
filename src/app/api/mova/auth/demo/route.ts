@@ -44,7 +44,7 @@ export async function POST(request: NextRequest) {
 
     if (!user) {
       return NextResponse.json(
-        { success: false, error: 'Utilisateur demo non trouvé. Exécutez le seed.' },
+        { success: false, error: 'Utilisateur demo non trouve. Executez le seed.' },
         { status: 404 }
       )
     }
@@ -84,7 +84,7 @@ export async function POST(request: NextRequest) {
   } catch (error: unknown) {
     if (error instanceof z.ZodError) {
       return NextResponse.json(
-        { success: false, error: error.issues[0]?.message || 'Données invalides' },
+        { success: false, error: error.issues[0]?.message || 'Donnees invalides' },
         { status: 400 }
       )
     }

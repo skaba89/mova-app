@@ -36,7 +36,7 @@ export async function GET(request: NextRequest) {
 
     if (!user) {
       return NextResponse.json(
-        { success: false, error: 'Utilisateur non trouvé' },
+        { success: false, error: 'Utilisateur non trouve' },
         { status: 404 }
       )
     }

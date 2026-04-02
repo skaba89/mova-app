@@ -793,31 +793,6 @@ Stage Summary:
 - Build stable, 0 erreurs
 
 ---
-Task ID: 3
-Agent: dead-button-fixer
-Task: Fix dead buttons and fake actions across MOVA views
-
-Work Log:
-- Fixed safety button in hub-view to open SafetyOverlay via useSafetyOverlay() hook
-- Fixed footer links in landing-view with proper Dialog (7 links: A propos, Carrieres, Presse, Blog, Conditions, Confidentialite, Cookies)
-- Fixed legal page buttons in settings-view with proper Dialog (3 buttons: Conditions d'utilisation, Politique de confidentialite, Licences)
-- Created admin settings API endpoint at /api/mova/settings (GET + PUT) storing to .data/settings.json
-- Wired admin save button to call PUT /api/mova/settings with loading state and success/error toasts
-- Implemented real receipt download in passenger-view via downloadReceipt() function generating .txt files with ride details
-- Wired notification bell in wallet-view to NotificationPanel component
-- Wired notification bell in corporate-view to NotificationPanel component
-- Wired message button in delivery-view to ChatPanel (contactName: "Livreur MOVA")
-- Wired report button in delivery-view to SafetyOverlay via useSafetyOverlay() hook
-- Fixed pre-existing bug in safety-overlay.tsx: SafetyVérification -> SafetyVerification
-- Fixed pre-existing syntax error in corporate-view.tsx: double comma
-
-Stage Summary:
-- 9 dead buttons fixed with real actions across 7 views
-- 1 new API route created (/api/mova/settings with GET + PUT)
-- downloadReceipt() generates real .txt receipt files with ride ID, date, addresses, distance, fare, payment method
-- bun run lint: 0 errors
-
----
 ## Task ID: SCHEMA-FIX - api-route-schema-alignment
 ### Work Task
 Fix all MOVA API routes to align with the updated Prisma schema field names and correct structural bugs.
@@ -3636,34 +3611,3 @@ Wire admin-view.tsx to use the real notifications API instead of hardcoded demo 
 - Adapted the task's suggested fetch URL and response parsing to match the actual API
 
 **Verification:** `bun run lint` passes with 0 errors.
-
----
-Task ID: 2b
-Agent: accent-fixer-batch2
-Task: Fix French accents in passenger, driver, wallet, delivery, carpool views
-
-Work Log:
-- Fixed 8 accent issues in passenger-view.tsx (économique, sécurité, copiées, Réservation confirmée, à ${schedTime}×2, planifiée, estimé)
-- Fixed 16 accent issues in driver-view.tsx (Accès, dédié, élite, Espèces×2, Contrôle, refusée, terminée, élevé, Terminée, Arrivé/départ, bientôt×2, Donné, Reçu, problème)
-- Fixed 24 accent issues in wallet-view.tsx (Crédit reçu, Virement reçu, Reçu avec succès, Virement envoyé, Envoyé avec succès, Envoyer à, spéciale, effectuée avec succès, Méthodes×2, instantané×2, numéro×2, Numéro, réussi, envoyé avec succès, réessayer, sélectionné, Transferts récents, Export téléchargé, Données×2, Transactions récentes, Numéro du destinataire)
-- Fixed 0 accent issues in delivery-view.tsx (already correctly accented)
-- Fixed 1 accent issue in carpool-view.tsx (À venir)
-
-Stage Summary:
-- Total accent corrections: 49 across 5 files
-- bun run lint: 0 errors in target files (2 pre-existing errors in corporate-view.tsx and safety-overlay.tsx unrelated to this task)
-
----
-Task ID: 2d
-Agent: accent-fixer-batch4
-Task: Fix French accents in API route files
-
-Work Log:
-- Searched all .ts files under /src/app/api/ for 20 unaccented French patterns
-- Found and fixed accent issues across 21 files in API routes
-- Patterns fixed: sécurité (2), numéro (6), succès (5), vérifié (1), vérification (3), données (13), trouvé (6), envoyé (1), modifié (1), effectué (1), échoué (1), réessayer (2), Désolé (1), réponse (3), Exécutez (1), dédié (2), temps réel (1), première (1), terminée (1)
-- No instances found for: recu
-
-Stage Summary:
-- Total accent corrections: ~51 across 21 API route files
-- bun run lint: 0 errors

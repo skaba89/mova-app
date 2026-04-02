@@ -5,7 +5,7 @@ import { z } from 'zod/v4'
 export const runtime = 'nodejs'
 
 const otpRequestSchema = z.object({
-  phone: z.string().min(1, 'Numéro de telephone requis'),
+  phone: z.string().min(1, 'Numero de telephone requis'),
   purpose: z.enum(['login', 'register', 'reset', 'verify']).default('login'),
 })
 
@@ -20,7 +20,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           success: false,
-          error: 'Format de numéro invalide. Utilisez le format +224 XXX XXX XXX',
+          error: 'Format de numero invalide. Utilisez le format +224 XXX XXX XXX',
         },
         { status: 400 }
       )
@@ -34,7 +34,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       success: true,
       data: {
-        message: `Code OTP envoyé au ${normalized}`,
+        message: `Code OTP envoye au ${normalized}`,
         // Demo: include code in response
         code: entry.code,
         expiresIn: 300,
@@ -43,7 +43,7 @@ export async function POST(request: NextRequest) {
   } catch (error: unknown) {
     if (error instanceof z.ZodError) {
       return NextResponse.json(
-        { success: false, error: error.issues[0]?.message || 'Données invalides' },
+        { success: false, error: error.issues[0]?.message || 'Donnees invalides' },
         { status: 400 }
       )
     }

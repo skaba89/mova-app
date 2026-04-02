@@ -221,8 +221,8 @@ type GamificationTier = {
 const GAMIFICATION_TIERS: GamificationTier[] = [
   { name: 'Bronze', minRides: 0, maxRides: 49, color: 'text-amber-700 dark:text-amber-500', bg: 'bg-amber-100 dark:bg-amber-900/30', perks: ['Commission standard', 'Support email'] },
   { name: 'Argent', minRides: 50, maxRides: 199, color: 'text-gray-500 dark:text-gray-300', bg: 'bg-gray-100 dark:bg-gray-800', perks: ['Commission -5%', 'Support prioritaire', 'Bonus parrainage +20%'] },
-  { name: 'Or', minRides: 200, maxRides: 499, color: 'text-amber-500 dark:text-amber-400', bg: 'bg-amber-100 dark:bg-amber-900/30', perks: ['Commission -10%', 'Accès anticipé aux nouvelles fonctionnalités', 'Bonus missions x2'] },
-  { name: 'Platine', minRides: 500, maxRides: 9999, color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-100 dark:bg-emerald-900/30', perks: ['Commission -15%', 'Support dédié 24/7', 'Retrait gratuit', 'Badge chauffeur élite'] },
+  { name: 'Or', minRides: 200, maxRides: 499, color: 'text-amber-500 dark:text-amber-400', bg: 'bg-amber-100 dark:bg-amber-900/30', perks: ['Commission -10%', 'Acces anticipé aux nouvelles fonctionnalités', 'Bonus missions x2'] },
+  { name: 'Platine', minRides: 500, maxRides: 9999, color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-100 dark:bg-emerald-900/30', perks: ['Commission -15%', 'Support dedie 24/7', 'Retrait gratuit', 'Badge chauffeur elite'] },
 ]
 
 // localStorage helper for claimed missions
@@ -268,7 +268,7 @@ const WEEKLY_RIDES = [
 ]
 
 const PAYMENT_BREAKDOWN = [
-  { type: 'Espèces', amount: 45000, color: 'bg-amber-500', textColor: 'text-amber-600 dark:text-amber-400' },
+  { type: 'Especes', amount: 45000, color: 'bg-amber-500', textColor: 'text-amber-600 dark:text-amber-400' },
   { type: 'Mobile Money', amount: 55000, color: 'bg-orange-500', textColor: 'text-orange-600 dark:text-orange-400' },
   { type: 'Portefeuille MOVA', amount: 25000, color: 'bg-emerald-500', textColor: 'text-emerald-600 dark:text-emerald-400' },
 ]
@@ -277,7 +277,7 @@ const DOCUMENTS = [
   { name: 'Permis de conduire', status: 'valid' as const, expiry: '15 juin 2026' },
   { name: 'Carte grise', status: 'expiring' as const, expiry: '3 mai 2025' },
   { name: 'Assurance vehicule', status: 'valid' as const, expiry: '30 juillet 2026' },
-  { name: 'Contrôle technique', status: 'missing' as const, expiry: '' },
+  { name: 'Controle technique', status: 'missing' as const, expiry: '' },
 ]
 
 // (GAMIFICATION_TIERS defined above with Mission type)
@@ -556,7 +556,7 @@ export default function DriverView() {
       ? Object.entries(methodMap)
           .filter(([, v]) => v.amount > 0)
           .map(([key, v]) => ({
-            type: key === 'cash' ? 'Espèces' : key === 'mobile_money' ? 'Mobile Money' : 'Portefeuille MOVA',
+            type: key === 'cash' ? 'Especes' : key === 'mobile_money' ? 'Mobile Money' : 'Portefeuille MOVA',
             amount: v.amount,
             color: v.color,
             textColor: v.textColor,
@@ -676,7 +676,7 @@ export default function DriverView() {
       {
         onSuccess: () => {
           setAvailableRides((prev) => prev.filter((r) => r.id !== ride.id))
-          toast('Course refusée', { description: 'Vous ne recevrez plus cette demande.' })
+          toast('Course refusee', { description: 'Vous ne recevrez plus cette demande.' })
         },
         onError: (err) => {
           toast.error('Erreur', { description: err.message || 'Impossible de refuser la course' })
@@ -701,7 +701,7 @@ export default function DriverView() {
             setAcceptedRide(null)
             setDriverEarnings(driverEarnings + fare)
             setShowCurrentRide(false)
-            toast.success('Course terminée !', { description: `+${formatGNF(fare)}` })
+            toast.success('Course terminee !', { description: `+${formatGNF(fare)}` })
           },
           onError: (err) => {
             toast.error('Erreur', { description: err.message || 'Impossible de terminer la course' })
@@ -812,7 +812,7 @@ export default function DriverView() {
       {
         id: 'm4',
         title: 'Accepter 90% des courses',
-        description: `Taux d\'acceptation élevé pour un meilleur score`,
+        description: `Taux d\'acceptation eleve pour un meilleur score`,
         progress: acceptRate,
         target: 0.9,
         reward: 8000,
@@ -1403,7 +1403,7 @@ function RidesTab({ availableRides, rideTimers, showCurrentRide, currentRide, cu
                   <CardTitle className="text-sm font-semibold text-emerald-700 dark:text-emerald-400">Course en cours</CardTitle>
                 </div>
                 <Badge className="bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300 text-[10px] border-0">
-                  {currentRideStep === 'pickup' ? 'En route' : currentRideStep === 'ride' ? 'En course' : 'Terminée'}
+                  {currentRideStep === 'pickup' ? 'En route' : currentRideStep === 'ride' ? 'En course' : 'Terminee'}
                 </Badge>
               </div>
             </CardHeader>
@@ -1479,7 +1479,7 @@ function RidesTab({ availableRides, rideTimers, showCurrentRide, currentRide, cu
                 {currentRideStep === 'pickup' && (
                   <Button onClick={() => onRideAction('ride')} className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white">
                     <Navigation className="w-4 h-4 mr-2" />
-                    Arrivé au point de départ
+                    Arrive au point de depart
                   </Button>
                 )}
                 {currentRideStep === 'ride' && (
@@ -1520,7 +1520,7 @@ function RidesTab({ availableRides, rideTimers, showCurrentRide, currentRide, cu
             <CardContent className="py-8 text-center">
               <Clock className="w-10 h-10 mx-auto text-muted-foreground/40 mb-2" />
               <p className="text-sm text-muted-foreground">Aucune course disponible pour le moment</p>
-              <p className="text-xs text-muted-foreground/60 mt-1">Patientez, de nouvelles courses arrivent bientôt</p>
+              <p className="text-xs text-muted-foreground/60 mt-1">Patientez, de nouvelles courses arrivent bientot</p>
             </CardContent>
           </Card>
         ) : (
@@ -1629,7 +1629,7 @@ function RidesTab({ availableRides, rideTimers, showCurrentRide, currentRide, cu
                       <span className="text-[10px] text-muted-foreground">{ride.date}</span>
                       <div className="flex items-center gap-0.5">
                         <Star className="w-2.5 h-2.5 text-amber-500 fill-amber-500" />
-                        <span className="text-[10px] text-muted-foreground">Donné: {ride.ratingGiven} / Reçu: {ride.ratingReceived}</span>
+                        <span className="text-[10px] text-muted-foreground">Donne: {ride.ratingGiven} / Recu: {ride.ratingReceived}</span>
                       </div>
                     </div>
                   </div>
@@ -2044,7 +2044,7 @@ function ProfileTab({ user, driverInitials, vehicleData, editVehicle, setEditVeh
                       ? 'border-amber-200 dark:border-amber-800 text-amber-600 dark:text-amber-400'
                       : 'border-red-200 dark:border-red-800 text-red-600 dark:text-red-400'
                 }`}>
-                  {doc.status === 'valid' ? 'Valide' : doc.status === 'expiring' ? 'Expire bientôt' : 'Manquant'}
+                  {doc.status === 'valid' ? 'Valide' : doc.status === 'expiring' ? 'Expire bientot' : 'Manquant'}
                 </Badge>
               </div>
             ))}
@@ -2187,7 +2187,7 @@ function ProfileTab({ user, driverInitials, vehicleData, editVehicle, setEditVeh
             </Button>
             <Button variant="outline" className="w-full justify-start h-10 text-xs gap-2.5">
               <MessageCircle className="w-4 h-4 text-muted-foreground" />
-              Signaler un problème
+              Signaler un probleme
               <ChevronRight className="w-3.5 h-3.5 ml-auto text-muted-foreground" />
             </Button>
           </CardContent>

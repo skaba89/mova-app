@@ -78,8 +78,6 @@ import {
   Clock,
 } from 'lucide-react'
 
-import NotificationPanel from "@/components/mova/notification-panel"
-
 // ── GNF Formatter ──
 const fmt = (n: number) => new Intl.NumberFormat('fr-GN').format(n) + ' GNF'
 const fmtShort = (n: number) => {
@@ -106,11 +104,11 @@ const DEMO_BUSINESS_ID = 'biz_demo_001'
 
 // ── Status label mapping ──
 const BOOKING_STATUS_LABELS: Record<string, string> = {
-  scheduled: 'Planifiée',
-  confirmed: 'Confirmée',
+  scheduled: 'Planifiee',
+  confirmed: 'Confirmee',
   in_progress: 'En cours',
-  completed: 'Terminée',
-  cancelled: 'Annulée',
+  completed: 'Terminee',
+  cancelled: 'Annulee',
 }
 
 // ── Types ──
@@ -136,7 +134,7 @@ interface Booking {
   pickup: string
   dropoff: string
   fare: number
-  status: 'Planifiée' | 'Confirmée' | 'En cours' | 'Terminée' | 'Annulée'
+  status: 'Planifiee' | 'Confirmee' | 'En cours' | 'Terminee' | 'Annulee'
 }
 
 interface Invoice {
@@ -187,59 +185,59 @@ const DEMO_COST_CENTERS: CostCenter[] = [
 const DEMO_BOOKINGS: Booking[] = [
   // Decembre 2024
   { id: 'B001', date: '2024-12-19', time: '08:30', employee: 'Mamadou Bah', department: 'Direction', pickup: 'Dixinn', dropoff: 'Aeroport Gbessia', fare: 25000, status: 'En cours' },
-  { id: 'B002', date: '2024-12-19', time: '09:00', employee: 'Sekou Toure', department: 'Commercial', pickup: 'Kaloum', dropoff: 'Matoto', fare: 12000, status: 'Confirmée' },
-  { id: 'B003', date: '2024-12-18', time: '14:30', employee: 'Fatoumata Diallo', department: 'General', pickup: 'Ratoma', dropoff: 'Madina', fare: 8000, status: 'Terminée' },
-  { id: 'B004', date: '2024-12-18', time: '10:15', employee: 'Aminata Conde', department: 'General', pickup: 'Matoto', dropoff: 'Dixinn', fare: 15000, status: 'Terminée' },
-  { id: 'B005', date: '2024-12-19', time: '11:00', employee: 'Ibrahima Soumah', department: 'Logistique', pickup: 'Matam', dropoff: 'Ratoma', fare: 18000, status: 'Planifiée' },
-  { id: 'B006', date: '2024-12-17', time: '16:00', employee: 'Hawa Barry', department: 'Direction', pickup: 'Kaloum', dropoff: 'Matoto', fare: 10000, status: 'Terminée' },
-  { id: 'B007', date: '2024-12-18', time: '08:00', employee: 'Mariama Camara', department: 'Commercial', pickup: 'Matoto', dropoff: 'Kaloum', fare: 15000, status: 'Terminée' },
-  { id: 'B008', date: '2024-12-17', time: '13:00', employee: 'Ousmane Bangoura', department: 'Logistique', pickup: 'Ratoma', dropoff: 'Matam', fare: 0, status: 'Annulée' },
-  { id: 'B009', date: '2024-12-19', time: '07:00', employee: 'Moussa Keita', department: 'Commercial', pickup: 'Dixinn', dropoff: 'Aeroport', fare: 25000, status: 'Planifiée' },
-  { id: 'B010', date: '2024-12-16', time: '09:30', employee: 'Kadiatou Bah', department: 'General', pickup: 'Kaloum', dropoff: 'Ratoma', fare: 9000, status: 'Terminée' },
-  { id: 'B011', date: '2024-12-15', time: '10:00', employee: 'Mamadou Bah', department: 'Direction', pickup: 'Ratoma', dropoff: 'Kaloum', fare: 22000, status: 'Terminée' },
-  { id: 'B012', date: '2024-12-14', time: '08:45', employee: 'Aissatou Fofana', department: 'Direction', pickup: 'Dixinn', dropoff: 'Aeroport Gbessia', fare: 25000, status: 'Terminée' },
-  { id: 'B013', date: '2024-12-12', time: '15:00', employee: 'Sekou Toure', department: 'Commercial', pickup: 'Matoto', dropoff: 'Ratoma', fare: 11000, status: 'Terminée' },
-  { id: 'B014', date: '2024-12-10', time: '07:30', employee: 'Hawa Barry', department: 'Direction', pickup: 'Matoto', dropoff: 'Matam', fare: 14000, status: 'Terminée' },
-  { id: 'B015', date: '2024-12-08', time: '11:30', employee: 'Ibrahima Soumah', department: 'Logistique', pickup: 'Ratoma', dropoff: 'Dixinn', fare: 16000, status: 'Terminée' },
-  { id: 'B016', date: '2024-12-05', time: '09:00', employee: 'Fatoumata Diallo', department: 'General', pickup: 'Kaloum', dropoff: 'Matoto', fare: 13000, status: 'Terminée' },
+  { id: 'B002', date: '2024-12-19', time: '09:00', employee: 'Sekou Toure', department: 'Commercial', pickup: 'Kaloum', dropoff: 'Matoto', fare: 12000, status: 'Confirmee' },
+  { id: 'B003', date: '2024-12-18', time: '14:30', employee: 'Fatoumata Diallo', department: 'General', pickup: 'Ratoma', dropoff: 'Madina', fare: 8000, status: 'Terminee' },
+  { id: 'B004', date: '2024-12-18', time: '10:15', employee: 'Aminata Conde', department: 'General', pickup: 'Matoto', dropoff: 'Dixinn', fare: 15000, status: 'Terminee' },
+  { id: 'B005', date: '2024-12-19', time: '11:00', employee: 'Ibrahima Soumah', department: 'Logistique', pickup: 'Matam', dropoff: 'Ratoma', fare: 18000, status: 'Planifiee' },
+  { id: 'B006', date: '2024-12-17', time: '16:00', employee: 'Hawa Barry', department: 'Direction', pickup: 'Kaloum', dropoff: 'Matoto', fare: 10000, status: 'Terminee' },
+  { id: 'B007', date: '2024-12-18', time: '08:00', employee: 'Mariama Camara', department: 'Commercial', pickup: 'Matoto', dropoff: 'Kaloum', fare: 15000, status: 'Terminee' },
+  { id: 'B008', date: '2024-12-17', time: '13:00', employee: 'Ousmane Bangoura', department: 'Logistique', pickup: 'Ratoma', dropoff: 'Matam', fare: 0, status: 'Annulee' },
+  { id: 'B009', date: '2024-12-19', time: '07:00', employee: 'Moussa Keita', department: 'Commercial', pickup: 'Dixinn', dropoff: 'Aeroport', fare: 25000, status: 'Planifiee' },
+  { id: 'B010', date: '2024-12-16', time: '09:30', employee: 'Kadiatou Bah', department: 'General', pickup: 'Kaloum', dropoff: 'Ratoma', fare: 9000, status: 'Terminee' },
+  { id: 'B011', date: '2024-12-15', time: '10:00', employee: 'Mamadou Bah', department: 'Direction', pickup: 'Ratoma', dropoff: 'Kaloum', fare: 22000, status: 'Terminee' },
+  { id: 'B012', date: '2024-12-14', time: '08:45', employee: 'Aissatou Fofana', department: 'Direction', pickup: 'Dixinn', dropoff: 'Aeroport Gbessia', fare: 25000, status: 'Terminee' },
+  { id: 'B013', date: '2024-12-12', time: '15:00', employee: 'Sekou Toure', department: 'Commercial', pickup: 'Matoto', dropoff: 'Ratoma', fare: 11000, status: 'Terminee' },
+  { id: 'B014', date: '2024-12-10', time: '07:30', employee: 'Hawa Barry', department: 'Direction', pickup: 'Matoto', dropoff: 'Matam', fare: 14000, status: 'Terminee' },
+  { id: 'B015', date: '2024-12-08', time: '11:30', employee: 'Ibrahima Soumah', department: 'Logistique', pickup: 'Ratoma', dropoff: 'Dixinn', fare: 16000, status: 'Terminee' },
+  { id: 'B016', date: '2024-12-05', time: '09:00', employee: 'Fatoumata Diallo', department: 'General', pickup: 'Kaloum', dropoff: 'Matoto', fare: 13000, status: 'Terminee' },
   // Novembre 2024
-  { id: 'B020', date: '2024-11-28', time: '08:15', employee: 'Mamadou Bah', department: 'Direction', pickup: 'Dixinn', dropoff: 'Aeroport Gbessia', fare: 25000, status: 'Terminée' },
-  { id: 'B021', date: '2024-11-25', time: '10:00', employee: 'Sekou Toure', department: 'Commercial', pickup: 'Kaloum', dropoff: 'Matoto', fare: 12000, status: 'Terminée' },
-  { id: 'B022', date: '2024-11-22', time: '14:30', employee: 'Fatoumata Diallo', department: 'General', pickup: 'Ratoma', dropoff: 'Madina', fare: 8000, status: 'Terminée' },
-  { id: 'B023', date: '2024-11-20', time: '09:45', employee: 'Aminata Conde', department: 'General', pickup: 'Matoto', dropoff: 'Dixinn', fare: 15000, status: 'Terminée' },
-  { id: 'B024', date: '2024-11-18', time: '07:00', employee: 'Ibrahima Soumah', department: 'Logistique', pickup: 'Matam', dropoff: 'Ratoma', fare: 18000, status: 'Terminée' },
-  { id: 'B025', date: '2024-11-15', time: '16:30', employee: 'Hawa Barry', department: 'Direction', pickup: 'Kaloum', dropoff: 'Matoto', fare: 10000, status: 'Terminée' },
-  { id: 'B026', date: '2024-11-12', time: '08:00', employee: 'Mariama Camara', department: 'Commercial', pickup: 'Matoto', dropoff: 'Kaloum', fare: 15000, status: 'Terminée' },
-  { id: 'B027', date: '2024-11-10', time: '11:00', employee: 'Moussa Keita', department: 'Commercial', pickup: 'Dixinn', dropoff: 'Ratoma', fare: 9000, status: 'Terminée' },
-  { id: 'B028', date: '2024-11-08', time: '09:30', employee: 'Kadiatou Bah', department: 'General', pickup: 'Kaloum', dropoff: 'Ratoma', fare: 11000, status: 'Terminée' },
-  { id: 'B029', date: '2024-11-05', time: '13:00', employee: 'Aissatou Fofana', department: 'Direction', pickup: 'Dixinn', dropoff: 'Matoto', fare: 20000, status: 'Terminée' },
+  { id: 'B020', date: '2024-11-28', time: '08:15', employee: 'Mamadou Bah', department: 'Direction', pickup: 'Dixinn', dropoff: 'Aeroport Gbessia', fare: 25000, status: 'Terminee' },
+  { id: 'B021', date: '2024-11-25', time: '10:00', employee: 'Sekou Toure', department: 'Commercial', pickup: 'Kaloum', dropoff: 'Matoto', fare: 12000, status: 'Terminee' },
+  { id: 'B022', date: '2024-11-22', time: '14:30', employee: 'Fatoumata Diallo', department: 'General', pickup: 'Ratoma', dropoff: 'Madina', fare: 8000, status: 'Terminee' },
+  { id: 'B023', date: '2024-11-20', time: '09:45', employee: 'Aminata Conde', department: 'General', pickup: 'Matoto', dropoff: 'Dixinn', fare: 15000, status: 'Terminee' },
+  { id: 'B024', date: '2024-11-18', time: '07:00', employee: 'Ibrahima Soumah', department: 'Logistique', pickup: 'Matam', dropoff: 'Ratoma', fare: 18000, status: 'Terminee' },
+  { id: 'B025', date: '2024-11-15', time: '16:30', employee: 'Hawa Barry', department: 'Direction', pickup: 'Kaloum', dropoff: 'Matoto', fare: 10000, status: 'Terminee' },
+  { id: 'B026', date: '2024-11-12', time: '08:00', employee: 'Mariama Camara', department: 'Commercial', pickup: 'Matoto', dropoff: 'Kaloum', fare: 15000, status: 'Terminee' },
+  { id: 'B027', date: '2024-11-10', time: '11:00', employee: 'Moussa Keita', department: 'Commercial', pickup: 'Dixinn', dropoff: 'Ratoma', fare: 9000, status: 'Terminee' },
+  { id: 'B028', date: '2024-11-08', time: '09:30', employee: 'Kadiatou Bah', department: 'General', pickup: 'Kaloum', dropoff: 'Ratoma', fare: 11000, status: 'Terminee' },
+  { id: 'B029', date: '2024-11-05', time: '13:00', employee: 'Aissatou Fofana', department: 'Direction', pickup: 'Dixinn', dropoff: 'Matoto', fare: 20000, status: 'Terminee' },
   // Octobre 2024
-  { id: 'B030', date: '2024-10-28', time: '08:30', employee: 'Mamadou Bah', department: 'Direction', pickup: 'Dixinn', dropoff: 'Aeroport Gbessia', fare: 25000, status: 'Terminée' },
-  { id: 'B031', date: '2024-10-25', time: '10:15', employee: 'Sekou Toure', department: 'Commercial', pickup: 'Kaloum', dropoff: 'Matoto', fare: 12000, status: 'Terminée' },
-  { id: 'B032', date: '2024-10-22', time: '14:00', employee: 'Fatoumata Diallo', department: 'General', pickup: 'Ratoma', dropoff: 'Madina', fare: 8000, status: 'Terminée' },
-  { id: 'B033', date: '2024-10-18', time: '09:00', employee: 'Hawa Barry', department: 'Direction', pickup: 'Kaloum', dropoff: 'Matoto', fare: 10000, status: 'Terminée' },
-  { id: 'B034', date: '2024-10-15', time: '11:30', employee: 'Ibrahima Soumah', department: 'Logistique', pickup: 'Matam', dropoff: 'Ratoma', fare: 18000, status: 'Terminée' },
-  { id: 'B035', date: '2024-10-10', time: '07:45', employee: 'Mariama Camara', department: 'Commercial', pickup: 'Matoto', dropoff: 'Kaloum', fare: 15000, status: 'Terminée' },
-  { id: 'B036', date: '2024-10-05', time: '16:00', employee: 'Aminata Conde', department: 'General', pickup: 'Matoto', dropoff: 'Dixinn', fare: 15000, status: 'Terminée' },
+  { id: 'B030', date: '2024-10-28', time: '08:30', employee: 'Mamadou Bah', department: 'Direction', pickup: 'Dixinn', dropoff: 'Aeroport Gbessia', fare: 25000, status: 'Terminee' },
+  { id: 'B031', date: '2024-10-25', time: '10:15', employee: 'Sekou Toure', department: 'Commercial', pickup: 'Kaloum', dropoff: 'Matoto', fare: 12000, status: 'Terminee' },
+  { id: 'B032', date: '2024-10-22', time: '14:00', employee: 'Fatoumata Diallo', department: 'General', pickup: 'Ratoma', dropoff: 'Madina', fare: 8000, status: 'Terminee' },
+  { id: 'B033', date: '2024-10-18', time: '09:00', employee: 'Hawa Barry', department: 'Direction', pickup: 'Kaloum', dropoff: 'Matoto', fare: 10000, status: 'Terminee' },
+  { id: 'B034', date: '2024-10-15', time: '11:30', employee: 'Ibrahima Soumah', department: 'Logistique', pickup: 'Matam', dropoff: 'Ratoma', fare: 18000, status: 'Terminee' },
+  { id: 'B035', date: '2024-10-10', time: '07:45', employee: 'Mariama Camara', department: 'Commercial', pickup: 'Matoto', dropoff: 'Kaloum', fare: 15000, status: 'Terminee' },
+  { id: 'B036', date: '2024-10-05', time: '16:00', employee: 'Aminata Conde', department: 'General', pickup: 'Matoto', dropoff: 'Dixinn', fare: 15000, status: 'Terminee' },
   // Septembre 2024
-  { id: 'B040', date: '2024-09-26', time: '08:00', employee: 'Mamadou Bah', department: 'Direction', pickup: 'Dixinn', dropoff: 'Kaloum', fare: 12000, status: 'Terminée' },
-  { id: 'B041', date: '2024-09-22', time: '10:30', employee: 'Sekou Toure', department: 'Commercial', pickup: 'Kaloum', dropoff: 'Matoto', fare: 12000, status: 'Terminée' },
-  { id: 'B042', date: '2024-09-18', time: '15:00', employee: 'Fatoumata Diallo', department: 'General', pickup: 'Ratoma', dropoff: 'Madina', fare: 8000, status: 'Terminée' },
-  { id: 'B043', date: '2024-09-15', time: '09:00', employee: 'Ibrahima Soumah', department: 'Logistique', pickup: 'Matam', dropoff: 'Ratoma', fare: 18000, status: 'Terminée' },
-  { id: 'B044', date: '2024-09-10', time: '07:30', employee: 'Hawa Barry', department: 'Direction', pickup: 'Kaloum', dropoff: 'Matoto', fare: 10000, status: 'Terminée' },
-  { id: 'B045', date: '2024-09-05', time: '11:00', employee: 'Aissatou Fofana', department: 'Direction', pickup: 'Dixinn', dropoff: 'Matoto', fare: 20000, status: 'Terminée' },
+  { id: 'B040', date: '2024-09-26', time: '08:00', employee: 'Mamadou Bah', department: 'Direction', pickup: 'Dixinn', dropoff: 'Kaloum', fare: 12000, status: 'Terminee' },
+  { id: 'B041', date: '2024-09-22', time: '10:30', employee: 'Sekou Toure', department: 'Commercial', pickup: 'Kaloum', dropoff: 'Matoto', fare: 12000, status: 'Terminee' },
+  { id: 'B042', date: '2024-09-18', time: '15:00', employee: 'Fatoumata Diallo', department: 'General', pickup: 'Ratoma', dropoff: 'Madina', fare: 8000, status: 'Terminee' },
+  { id: 'B043', date: '2024-09-15', time: '09:00', employee: 'Ibrahima Soumah', department: 'Logistique', pickup: 'Matam', dropoff: 'Ratoma', fare: 18000, status: 'Terminee' },
+  { id: 'B044', date: '2024-09-10', time: '07:30', employee: 'Hawa Barry', department: 'Direction', pickup: 'Kaloum', dropoff: 'Matoto', fare: 10000, status: 'Terminee' },
+  { id: 'B045', date: '2024-09-05', time: '11:00', employee: 'Aissatou Fofana', department: 'Direction', pickup: 'Dixinn', dropoff: 'Matoto', fare: 20000, status: 'Terminee' },
   // Aout 2024
-  { id: 'B050', date: '2024-08-28', time: '08:15', employee: 'Mamadou Bah', department: 'Direction', pickup: 'Dixinn', dropoff: 'Aeroport Gbessia', fare: 25000, status: 'Terminée' },
-  { id: 'B051', date: '2024-08-22', time: '10:00', employee: 'Sekou Toure', department: 'Commercial', pickup: 'Kaloum', dropoff: 'Matoto', fare: 12000, status: 'Terminée' },
-  { id: 'B052', date: '2024-08-18', time: '14:30', employee: 'Fatoumata Diallo', department: 'General', pickup: 'Ratoma', dropoff: 'Madina', fare: 8000, status: 'Terminée' },
-  { id: 'B053', date: '2024-08-12', time: '09:30', employee: 'Ibrahima Soumah', department: 'Logistique', pickup: 'Matam', dropoff: 'Ratoma', fare: 18000, status: 'Terminée' },
-  { id: 'B054', date: '2024-08-08', time: '07:00', employee: 'Mariama Camara', department: 'Commercial', pickup: 'Matoto', dropoff: 'Kaloum', fare: 15000, status: 'Terminée' },
+  { id: 'B050', date: '2024-08-28', time: '08:15', employee: 'Mamadou Bah', department: 'Direction', pickup: 'Dixinn', dropoff: 'Aeroport Gbessia', fare: 25000, status: 'Terminee' },
+  { id: 'B051', date: '2024-08-22', time: '10:00', employee: 'Sekou Toure', department: 'Commercial', pickup: 'Kaloum', dropoff: 'Matoto', fare: 12000, status: 'Terminee' },
+  { id: 'B052', date: '2024-08-18', time: '14:30', employee: 'Fatoumata Diallo', department: 'General', pickup: 'Ratoma', dropoff: 'Madina', fare: 8000, status: 'Terminee' },
+  { id: 'B053', date: '2024-08-12', time: '09:30', employee: 'Ibrahima Soumah', department: 'Logistique', pickup: 'Matam', dropoff: 'Ratoma', fare: 18000, status: 'Terminee' },
+  { id: 'B054', date: '2024-08-08', time: '07:00', employee: 'Mariama Camara', department: 'Commercial', pickup: 'Matoto', dropoff: 'Kaloum', fare: 15000, status: 'Terminee' },
   // Juillet 2024
-  { id: 'B060', date: '2024-07-25', time: '08:30', employee: 'Mamadou Bah', department: 'Direction', pickup: 'Dixinn', dropoff: 'Aeroport Gbessia', fare: 25000, status: 'Terminée' },
-  { id: 'B061', date: '2024-07-20', time: '10:00', employee: 'Sekou Toure', department: 'Commercial', pickup: 'Kaloum', dropoff: 'Matoto', fare: 12000, status: 'Terminée' },
-  { id: 'B062', date: '2024-07-15', time: '14:00', employee: 'Fatoumata Diallo', department: 'General', pickup: 'Ratoma', dropoff: 'Madina', fare: 8000, status: 'Terminée' },
-  { id: 'B063', date: '2024-07-10', time: '09:00', employee: 'Hawa Barry', department: 'Direction', pickup: 'Kaloum', dropoff: 'Matoto', fare: 10000, status: 'Terminée' },
-  { id: 'B064', date: '2024-07-05', time: '11:30', employee: 'Ibrahima Soumah', department: 'Logistique', pickup: 'Matam', dropoff: 'Ratoma', fare: 18000, status: 'Terminée' },
+  { id: 'B060', date: '2024-07-25', time: '08:30', employee: 'Mamadou Bah', department: 'Direction', pickup: 'Dixinn', dropoff: 'Aeroport Gbessia', fare: 25000, status: 'Terminee' },
+  { id: 'B061', date: '2024-07-20', time: '10:00', employee: 'Sekou Toure', department: 'Commercial', pickup: 'Kaloum', dropoff: 'Matoto', fare: 12000, status: 'Terminee' },
+  { id: 'B062', date: '2024-07-15', time: '14:00', employee: 'Fatoumata Diallo', department: 'General', pickup: 'Ratoma', dropoff: 'Madina', fare: 8000, status: 'Terminee' },
+  { id: 'B063', date: '2024-07-10', time: '09:00', employee: 'Hawa Barry', department: 'Direction', pickup: 'Kaloum', dropoff: 'Matoto', fare: 10000, status: 'Terminee' },
+  { id: 'B064', date: '2024-07-05', time: '11:30', employee: 'Ibrahima Soumah', department: 'Logistique', pickup: 'Matam', dropoff: 'Ratoma', fare: 18000, status: 'Terminee' },
 ]
 
 // ── French month names ──
@@ -253,7 +251,7 @@ function generateInvoicesFromBookings(
   bookings: Booking[],
   companyName: string
 ): (Invoice & { rides: Booking[]; ridesCount: number })[] {
-  const completed = bookings.filter((b) => b.status === 'Terminée' && b.fare > 0)
+  const completed = bookings.filter((b) => b.status === 'Terminee' && b.fare > 0)
   if (completed.length === 0) return []
 
   // Group by year-month
@@ -318,16 +316,16 @@ function downloadInvoiceAsText(
     `SIRET      : ${company.siret}`,
     '',
     thin,
-    `Numéro de facture : ${invoice.number}`,
+    `Numero de facture : ${invoice.number}`,
     `Periode            : ${invoice.period}`,
     `Date d'emission    : ${new Date().toLocaleDateString('fr-FR')}`,
-    `Échéance           : ${new Date(invoice.dueDate).toLocaleDateString('fr-FR')}`,
+    `Echeance           : ${new Date(invoice.dueDate).toLocaleDateString('fr-FR')}`,
     `Statut             : ${invoice.status}`,
     thin,
     '',
     `Nombre de courses  : ${invoice.ridesCount}`,
     '',
-    'DÉTAIL DES COURSES',
+    'DETAIL DES COURSES',
     thin,
     '',
     'Date       | Employe              | Trajet                       | Montant (GNF)',
@@ -343,7 +341,7 @@ function downloadInvoiceAsText(
     `TOTAL : ${fmt(invoice.amount)}`,
     '',
     sep,
-    `  généré par MOVA Entreprise`,
+    `  genere par MOVA Entreprise`,
     sep,
   ]
 
@@ -415,7 +413,7 @@ const CENTER_MONTHLY_CHART = [
 
 // ── Chart Configs ──
 const spendChartConfig = {
-  montant: { label: 'Dépenses', color: '#10b981' },
+  montant: { label: 'Depenses', color: '#10b981' },
 }
 
 const centerChartConfig = {
@@ -428,11 +426,11 @@ const centerChartConfig = {
 // ── Helper: Status Badge ──
 function StatusBadge({ status }: { status: string }) {
   const variants: Record<string, string> = {
-    'Planifiée': 'bg-blue-100 text-blue-800 border-blue-200',
-    'Confirmée': 'bg-emerald-100 text-emerald-800 border-emerald-200',
+    'Planifiee': 'bg-blue-100 text-blue-800 border-blue-200',
+    'Confirmee': 'bg-emerald-100 text-emerald-800 border-emerald-200',
     'En cours': 'bg-amber-100 text-amber-800 border-amber-200',
-    'Terminée': 'bg-emerald-100 text-emerald-700 border-emerald-200',
-    'Annulée': 'bg-red-100 text-red-800 border-red-200',
+    'Terminee': 'bg-emerald-100 text-emerald-700 border-emerald-200',
+    'Annulee': 'bg-red-100 text-red-800 border-red-200',
     'Payee': 'bg-emerald-100 text-emerald-800 border-emerald-200',
     'En attente': 'bg-amber-100 text-amber-800 border-amber-200',
     'En retard': 'bg-red-100 text-red-800 border-red-200',
@@ -467,7 +465,6 @@ export default function CorporateView() {
   const { goBack } = useAppStore()
   const { unreadCount } = useNotifications()
   const { theme, setTheme } = useTheme()
-  const [showNotifications, setShowNotifications] = useState(false)
   const [mounted, setMounted] = useState(false)
   const [activeTab, setActiveTab] = useState('dashboard')
 
@@ -624,19 +621,19 @@ export default function CorporateView() {
 
   const handleExport = useCallback((type: string) => {
     if (type === 'employees') {
-      const headers = ['Employé', 'Département', 'Courses', 'Dépenses (GNF)']
+      const headers = ['Employe', 'Departement', 'Courses', 'Depenses (GNF)']
       const rows = resolvedEmployees.map((e) => [
         e.name, e.department, String(e.monthlyRides), String(e.totalSpent),
       ])
       downloadCsv('employes_mova.csv', headers, rows)
-      toast.success('Export des employés généré avec succès')
+      toast.success('Export des employes genere avec succes')
     } else if (type === 'bookings') {
-      const headers = ['Date', 'Employé', 'Département', 'Trajet', 'Montant (GNF)', 'Statut']
+      const headers = ['Date', 'Employe', 'Departement', 'Trajet', 'Montant (GNF)', 'Statut']
       const rows = resolvedBookings.map((b) => [
         b.date, b.employee, b.department, `${b.pickup} > ${b.dropoff}`, String(b.fare), b.status,
       ])
       downloadCsv('reservations_mova.csv', headers, rows)
-      toast.success('Export des réservations généré avec succès')
+      toast.success('Export des reservations genere avec succes')
     }
   }, [resolvedEmployees, resolvedBookings])
 
@@ -683,17 +680,17 @@ export default function CorporateView() {
         }),
       })
       if (res.ok) {
-        toast.success(`Profil de ${emp.name} mis a jour avec succès`)
+        toast.success(`Profil de ${emp.name} mis a jour avec succes`)
       } else {
         // API returned an error — data saved locally
         toast.warning(`Profil de ${emp.name} sauvegarde localement`, {
-          description: 'La synchronisation serveur a échouée. Veuillez réessayer plus tard.',
+          description: 'La synchronisation serveur echouee. Veuillez reessayer plus tard.',
         })
       }
     } catch {
       // No API available or network error — inform user
       toast.warning(`Profil de ${emp.name} sauvegarde localement`, {
-        description: 'Cette fonctionnalité nécessite une intégration serveur. Les données seront perdues au rechargement.',
+        description: 'Cette fonctionnalite necessite une integration serveur. Les donnees seront perdues au rechargement.',
       })
     }
 
@@ -728,7 +725,7 @@ export default function CorporateView() {
                 {theme === 'dark' ? <Sun className="w-5 h-5 text-amber-400" /> : <Moon className="w-5 h-5 text-slate-600" />}
               </button>
             )}
-            <Button variant="ghost" size="icon" className="relative" onClick={() => setShowNotifications(true)}>
+            <Button variant="ghost" size="icon" className="relative" onClick={() => toast.info(unreadCount > 0 ? `${unreadCount} nouvelle(s) notification(s)` : 'Aucune notification')}>
               <Bell className="w-5 h-5" />
               {unreadCount > 0 && <span className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-red-500 text-white text-[10px] flex items-center justify-center font-bold">{unreadCount > 9 ? '9+' : unreadCount}</span>}
             </Button>
@@ -770,7 +767,7 @@ export default function CorporateView() {
                   <p className="text-xs text-red-600 dark:text-red-400 mt-0.5">
                     {apiErrors.map((e) => e.message).join(' · ')}
                   </p>
-                  <p className="text-xs text-muted-foreground mt-1">Les données démo sont affichées.</p>
+                  <p className="text-xs text-muted-foreground mt-1">Les donnees demo sont affichees.</p>
                 </div>
                 <Button
                   variant="ghost"
@@ -905,7 +902,6 @@ export default function CorporateView() {
       <AddCostCenterDialog open={addCenterDialog} onOpenChange={setAddCenterDialog} />
       <PlanDialog open={showPlanDialog} onOpenChange={setShowPlanDialog} />
       <DisableAccountDialog open={disableDialog} onOpenChange={setDisableDialog} />
-      <NotificationPanel open={showNotifications} onOpenChange={setShowNotifications} />
     </div>
   )
 }
@@ -913,9 +909,9 @@ export default function CorporateView() {
 // ── Tab Items ──
 const TAB_ITEMS = [
   { key: 'dashboard', label: 'Tableau de bord', icon: LayoutDashboard },
-  { key: 'employees', label: 'Employés', icon: Users },
+  { key: 'employees', label: 'Employes', icon: Users },
   { key: 'costcenters', label: 'Centres de couts', icon: DollarSign },
-  { key: 'bookings', label: 'Réservations', icon: Briefcase },
+  { key: 'bookings', label: 'Reservations', icon: Briefcase },
   { key: 'invoices', label: 'Factures', icon: FileText },
   { key: 'settings', label: 'Parametres', icon: Settings },
 ]
@@ -957,7 +953,7 @@ function DashboardTab({
               <span className="text-xs text-emerald-600 font-medium">{Math.round((activeEmployees / totalMembers) * 100)}%</span>
             </div>
             <p className="text-xl font-bold">{activeEmployees}<span className="text-muted-foreground text-sm font-normal">/{totalMembers}</span></p>
-            <p className="text-xs text-muted-foreground mt-0.5">Employés actifs</p>
+            <p className="text-xs text-muted-foreground mt-0.5">Employes actifs</p>
           </CardContent>
         </Card>
 
@@ -1040,7 +1036,7 @@ function DashboardTab({
       <Card>
         <CardHeader className="pb-3">
           <div className="flex items-center justify-between">
-            <CardTitle className="text-sm font-semibold">Top employés par dépenses</CardTitle>
+            <CardTitle className="text-sm font-semibold">Top employes par depenses</CardTitle>
             <Badge variant="outline" className="text-xs">Ce mois</Badge>
           </div>
         </CardHeader>
@@ -1074,7 +1070,7 @@ function DashboardTab({
       <Card>
         <CardHeader className="pb-3">
           <div className="flex items-center justify-between">
-            <CardTitle className="text-sm font-semibold">Réservations récentes</CardTitle>
+            <CardTitle className="text-sm font-semibold">Reservations recentes</CardTitle>
             <Badge variant="outline" className="text-xs">5 dernieres</Badge>
           </div>
         </CardHeader>
@@ -1203,7 +1199,7 @@ function EmployeesTab({
       {/* Add Employee Button */}
       <div className="flex justify-end">
         <Button onClick={onAdd} size="sm" className="gap-1.5">
-          <Plus className="w-4 h-4" /> Ajouter un employé
+          <Plus className="w-4 h-4" /> Ajouter un employe
         </Button>
       </div>
 
@@ -1213,7 +1209,7 @@ function EmployeesTab({
           <Card>
             <CardContent className="p-8 text-center">
               <Users className="w-10 h-10 text-muted-foreground mx-auto mb-2" />
-              <p className="text-sm text-muted-foreground">Aucun employé trouvé</p>
+              <p className="text-sm text-muted-foreground">Aucun employe trouve</p>
             </CardContent>
           </Card>
         ) : (
@@ -1240,7 +1236,7 @@ function EmployeesTab({
                             <Edit className="w-3.5 h-3.5" />
                           </Button>
                           {emp.status === 'actif' && (
-                            <Button variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground hover:text-red-600" onClick={() => toast.info('Employé désactivé')}>
+                            <Button variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground hover:text-red-600" onClick={() => toast.info('Employe desactive')}>
                               <X className="w-3.5 h-3.5" />
                             </Button>
                           )}
@@ -1460,7 +1456,7 @@ function BookingsTab({
                 <SelectValue placeholder="Type d'export" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="bookings">Réservations</SelectItem>
+                <SelectItem value="bookings">Reservations</SelectItem>
                 <SelectItem value="employees">Employes</SelectItem>
               </SelectContent>
             </Select>
@@ -1492,7 +1488,7 @@ function BookingsTab({
       <Card>
         <CardHeader className="pb-3">
           <div className="flex items-center justify-between">
-            <CardTitle className="text-sm font-semibold">Réservations</CardTitle>
+            <CardTitle className="text-sm font-semibold">Reservations</CardTitle>
             <Badge variant="outline" className="text-xs">{bookings.length} resultats</Badge>
           </div>
         </CardHeader>
@@ -1559,7 +1555,7 @@ function BookingsTab({
           {bookings.length === 0 && (
             <div className="py-8 text-center">
               <Briefcase className="w-10 h-10 text-muted-foreground mx-auto mb-2" />
-              <p className="text-sm text-muted-foreground">Aucune réservation trouvée</p>
+              <p className="text-sm text-muted-foreground">Aucune reservation trouvee</p>
             </div>
           )}
         </CardContent>
@@ -1599,7 +1595,7 @@ function InvoicesTab({
       contact: COMPANY.contact,
       siret: COMPANY.siret,
     })
-    toast.success(`Facture ${inv.number} téléchargée`)
+    toast.success(`Facture ${inv.number} telechargee`)
   }, [companyName])
 
   return (
@@ -1648,7 +1644,7 @@ function InvoicesTab({
             <div className="py-8 text-center">
               <FileText className="w-10 h-10 text-muted-foreground mx-auto mb-2" />
               <p className="text-sm text-muted-foreground">Aucune facture disponible</p>
-              <p className="text-xs text-muted-foreground mt-1">Les factures sont générées à partir des courses terminées</p>
+              <p className="text-xs text-muted-foreground mt-1">Les factures sont generees a partir des courses terminees</p>
             </div>
           ) : (
             <div className="space-y-3">
@@ -1667,7 +1663,7 @@ function InvoicesTab({
                       <StatusBadge status={inv.status} />
                     </div>
                     <p className="text-xs text-muted-foreground">
-                      {inv.period} | {inv.ridesCount} courses | Échéance : {inv.dueDate}
+                      {inv.period} | {inv.ridesCount} courses | Echeance : {inv.dueDate}
                     </p>
                   </div>
                   <div className="text-right shrink-0">
@@ -1716,7 +1712,7 @@ function InvoicesTab({
       <Dialog open={!!selectedInvoice} onOpenChange={(open) => { if (!open) setSelectedInvoice(null) }}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle className="text-base">Détail de la facture</DialogTitle>
+            <DialogTitle className="text-base">Detail de la facture</DialogTitle>
             <DialogDescription>
               {selectedInvoice?.number} - {selectedInvoice?.period}
             </DialogDescription>
@@ -1732,7 +1728,7 @@ function InvoicesTab({
                   </div>
                 </div>
                 <div className="p-3 rounded-lg bg-muted/50">
-                  <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Échéance</p>
+                  <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Echeance</p>
                   <p className="text-sm font-medium mt-1">{selectedInvoice.dueDate}</p>
                 </div>
                 <div className="p-3 rounded-lg bg-muted/50">
@@ -1791,7 +1787,7 @@ function InvoicesTab({
             </Button>
             {selectedInvoice && (
               <Button className="gap-1.5" onClick={() => handleDownload(selectedInvoice)}>
-                <Download className="w-4 h-4" /> Télécharger la facture
+                <Download className="w-4 h-4" /> Telecharger la facture
               </Button>
             )}
           </DialogFooter>
@@ -1836,7 +1832,7 @@ function SettingsTab({
             <CardTitle className="text-sm font-semibold">Informations de la societe</CardTitle>
             <Button variant="outline" size="sm" className="text-xs gap-1" onClick={() => {
               if (editCompany) {
-                toast.success('Informations mises à jour avec succès')
+                toast.success('Informations mises a jour avec succes')
               }
               setEditCompany(!editCompany)
             }}>
@@ -1971,7 +1967,7 @@ function SettingsTab({
           <Separator />
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm font-medium">Nouvel employé</p>
+              <p className="text-sm font-medium">Nouvel employe</p>
               <p className="text-xs text-muted-foreground">Notifier lors de l&apos;ajout d&apos;un employe</p>
             </div>
             <Switch checked={notifEmployee} onCheckedChange={setNotifEmployee} />
@@ -1988,7 +1984,7 @@ function SettingsTab({
         </CardHeader>
         <CardContent>
           <p className="text-xs text-muted-foreground mb-3">
-            Cette action est irreversible. Tous les données de votre compte entreprise seront supprimées.
+            Cette action est irreversible. Tous les donnees de votre compte entreprise seront supprimees.
           </p>
           <Button variant="outline" className="border-red-200 text-red-600 hover:bg-red-50 text-xs gap-1.5" onClick={onDisable}>
             <X className="w-3.5 h-3.5" /> Desactiver le compte entreprise
@@ -2012,7 +2008,7 @@ function AddEmployeeDialog({ open, onOpenChange }: { open: boolean; onOpenChange
       toast.error('Veuillez remplir tous les champs obligatoires')
       return
     }
-    toast.success(`Employé ${form.name} ajouté avec succès`)
+    toast.success(`Employe ${form.name} ajoute avec succes`)
     onOpenChange(false)
     setForm({ name: '', email: '', phone: '', department: 'General', costCenter: 'General', limit: '200000' })
   }
@@ -2023,9 +2019,9 @@ function AddEmployeeDialog({ open, onOpenChange }: { open: boolean; onOpenChange
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Users className="w-5 h-5 text-emerald-600" />
-            Ajouter un employé
+            Ajouter un employe
           </DialogTitle>
-          <DialogDescription>Remplissez les informations du nouvel employé</DialogDescription>
+          <DialogDescription>Remplissez les informations du nouvel employe</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
           <div className="space-y-1.5">
@@ -2085,7 +2081,7 @@ function AddCostCenterDialog({ open, onOpenChange }: { open: boolean; onOpenChan
       toast.error('Veuillez remplir tous les champs obligatoires')
       return
     }
-    toast.success(`Centre de couts "${form.name}" créé avec succès`)
+    toast.success(`Centre de couts "${form.name}" cree avec succes`)
     onOpenChange(false)
     setForm({ name: '', budget: '500000', manager: '' })
   }
@@ -2117,7 +2113,7 @@ function AddCostCenterDialog({ open, onOpenChange }: { open: boolean; onOpenChan
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Annuler</Button>
           <Button onClick={handleSubmit} className="gap-1.5">
-            <Plus className="w-4 h-4" /> Créer
+            <Plus className="w-4 h-4" /> Creer
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -2131,7 +2127,7 @@ function PlanDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: b
     {
       name: 'Starter',
       price: 'Gratuit',
-      features: ['10 employés maximum', 'Budget : 500K GNF/mois', 'Rapports de base'],
+      features: ['10 employes maximum', 'Budget : 500K GNF/mois', 'Rapports de base'],
       badge: 'Gratuit',
       badgeClass: 'bg-gray-100 text-gray-700',
       current: false,
@@ -2139,7 +2135,7 @@ function PlanDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: b
     {
       name: 'Pro',
       price: '199 000 GNF/mois',
-      features: ['50 employés maximum', 'Budget : 2M GNF/mois', 'Rapports avances', 'Support prioritaire'],
+      features: ['50 employes maximum', 'Budget : 2M GNF/mois', 'Rapports avances', 'Support prioritaire'],
       badge: 'Actuel',
       badgeClass: 'bg-emerald-100 text-emerald-800',
       current: true,
@@ -2147,7 +2143,7 @@ function PlanDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: b
     {
       name: 'Enterprise',
       price: 'Sur mesure',
-      features: ['Employés illimités', 'Budget : 10M GNF/mois', 'Accès API', 'Gestionnaire dédié'],
+      features: ['Employes illimites', 'Budget : 10M GNF/mois', 'Acces API', 'Gestionnaire dedie'],
       badge: 'Premium',
       badgeClass: 'bg-purple-100 text-purple-800',
       current: false,
@@ -2186,7 +2182,7 @@ function PlanDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: b
               </div>
               {!plan.current && (
                 <Button variant="outline" size="sm" className="w-full mt-3 text-xs" onClick={() => {
-                  toast.success(`Demande de changement vers le forfait ${plan.name} envoyée`)
+                  toast.success(`Demande de changement vers le forfait ${plan.name} envoyee`)
                   onOpenChange(false)
                 }}>
                   Choisir {plan.name}
@@ -2216,16 +2212,16 @@ function DisableAccountDialog({ open, onOpenChange }: { open: boolean; onOpenCha
             Desactiver le compte entreprise
           </DialogTitle>
           <DialogDescription>
-            Cette action est irréversible. Toutes les données de votre compte seront définitivement supprimées.
+            Cette action est irreversible. Toutes les donnees de votre compte seront definitivement supprimees.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
           <div className="bg-red-50 border border-red-200 rounded-lg p-3">
             <p className="text-xs text-red-700 font-medium">Attention :</p>
             <ul className="text-xs text-red-600 space-y-1 mt-1">
-              <li>- Tous les employés seront désactivés</li>
-              <li>- L&apos;historique des courses sera supprimé</li>
-              <li>- Les factures en attente seront annulées</li>
+              <li>- Tous les employes seront desactives</li>
+              <li>- L&apos;historique des courses sera supprime</li>
+              <li>- Les factures en attente seront annulees</li>
               <li>- Le budget restant sera perdu</li>
             </ul>
           </div>
@@ -2237,10 +2233,10 @@ function DisableAccountDialog({ open, onOpenChange }: { open: boolean; onOpenCha
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Annuler</Button>
           <Button variant="destructive" className="gap-1.5" onClick={() => {
-            toast.success('Compte désactivé avec succès')
+            toast.success('Compte desactive avec succes')
             onOpenChange(false)
           }}>
-            <X className="w-4 h-4" /> Désactiver définitivement
+            <X className="w-4 h-4" /> Desactiver definitivement
           </Button>
         </DialogFooter>
       </DialogContent>

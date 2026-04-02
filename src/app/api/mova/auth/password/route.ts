@@ -39,7 +39,7 @@ export async function PUT(request: NextRequest) {
 
     if (!user) {
       return NextResponse.json(
-        { success: false, error: 'Utilisateur non trouvé' },
+        { success: false, error: 'Utilisateur non trouve' },
         { status: 404 }
       )
     }
@@ -68,11 +68,11 @@ export async function PUT(request: NextRequest) {
       data: { password: hashedPassword },
     })
 
-    return NextResponse.json({ success: true, message: 'Mot de passe modifié avec succès' })
+    return NextResponse.json({ success: true, message: 'Mot de passe modifie avec succes' })
   } catch (error: unknown) {
     if (error instanceof z.ZodError) {
       return NextResponse.json(
-        { success: false, error: error.issues[0]?.message || 'Données invalides' },
+        { success: false, error: error.issues[0]?.message || 'Donnees invalides' },
         { status: 400 }
       )
     }

@@ -107,8 +107,6 @@ import {
   Calendar,
   Moon,
   Sun,
-  Loader2,
-  Save,
 } from "lucide-react"
 
 // ──────────────────────────────────────────────
@@ -212,13 +210,13 @@ const statusConfig: Record<
     dot: "bg-amber-500",
   },
   completed: {
-    label: "Terminée",
+    label: "Terminee",
     color: "text-emerald-700",
     bg: "bg-emerald-100",
     dot: "bg-emerald-500",
   },
   cancelled: {
-    label: "Annulée",
+    label: "Annulee",
     color: "text-red-700",
     bg: "bg-red-100",
     dot: "bg-red-500",
@@ -228,21 +226,21 @@ const statusConfig: Record<
 const severityConfig: Record<string, { label: string; color: string; bg: string }> = {
   low: { label: "Faible", color: "text-gray-700", bg: "bg-gray-100" },
   medium: { label: "Moyen", color: "text-amber-700", bg: "bg-amber-100" },
-  high: { label: "Élevé", color: "text-orange-700", bg: "bg-orange-100" },
+  high: { label: "Eleve", color: "text-orange-700", bg: "bg-orange-100" },
   critical: { label: "Critique", color: "text-red-700", bg: "bg-red-100" },
 }
 
 // ──────────────────────────────────────────────
 
 const DEFAULT_ACTIVITY = [
-  { id: 1, type: "ride_completed", icon: CheckCircle2, description: "Course C-2025-010 terminée - Riviera vers Kaloum Port", time: "Il y a 15 min", color: "text-emerald-500" },
+  { id: 1, type: "ride_completed", icon: CheckCircle2, description: "Course C-2025-010 terminee - Riviera vers Kaloum Port", time: "Il y a 15 min", color: "text-emerald-500" },
   { id: 2, type: "driver_registered", icon: UserPlus, description: "Nouveau chauffeur inscrit - Abdoul Aziz Bangoura (en attente)", time: "Il y a 32 min", color: "text-amber-500" },
-  { id: 3, type: "payment_received", icon: CreditCard, description: "Paiement reçu de 29 500 GNF - Orange Money", time: "Il y a 45 min", color: "text-amber-500" },
+  { id: 3, type: "payment_received", icon: CreditCard, description: "Paiement recu de 29 500 GNF - Orange Money", time: "Il y a 45 min", color: "text-amber-500" },
   { id: 4, type: "incident_reported", icon: AlertTriangle, description: "Signalement critique INC-001 - Accident Kipe", time: "Il y a 1h", color: "text-red-500" },
-  { id: 5, type: "ride_completed", icon: CheckCircle2, description: "Course C-2025-007 terminée - Kaloum vers Matam", time: "Il y a 1h30", color: "text-emerald-500" },
+  { id: 5, type: "ride_completed", icon: CheckCircle2, description: "Course C-2025-007 terminee - Kaloum vers Matam", time: "Il y a 1h30", color: "text-emerald-500" },
   { id: 6, type: "driver_online", icon: CircleDot, description: "Ibrahim Sylla est en ligne - Zone Matoto", time: "Il y a 2h", color: "text-emerald-500" },
-  { id: 7, type: "payment_received", icon: CreditCard, description: "Paiement reçu de 38 000 GNF - Wallet MOVA", time: "Il y a 2h15", color: "text-amber-500" },
-  { id: 8, type: "ride_cancelled", icon: XCircle, description: "Course C-2025-006 annulée - Trop long d'attendre", time: "Il y a 3h", color: "text-red-500" },
+  { id: 7, type: "payment_received", icon: CreditCard, description: "Paiement recu de 38 000 GNF - Wallet MOVA", time: "Il y a 2h15", color: "text-amber-500" },
+  { id: 8, type: "ride_cancelled", icon: XCircle, description: "Course C-2025-006 annulee - Trop long d'attendre", time: "Il y a 3h", color: "text-red-500" },
   { id: 9, type: "new_user", icon: UserPlus, description: "Nouveau passager inscrit - Fanta Camara", time: "Il y a 4h", color: "text-amber-500" },
   { id: 10, type: "incident_resolved", icon: CheckCircle2, description: "Signalement INC-009 resolu - Vehicule nettoyé", time: "Il y a 5h", color: "text-emerald-500" },
 ]
@@ -314,8 +312,8 @@ const revenueWeeklyData = [
 // ──────────────────────────────────────────────
 
 const ridesByStatusChartData = [
-  { name: "Terminées", value: 95, color: "#10b981" },
-  { name: "Annulées", value: 22, color: "#ef4444" },
+  { name: "Terminees", value: 95, color: "#10b981" },
+  { name: "Annulees", value: 22, color: "#ef4444" },
   { name: "En cours", value: 15, color: "#f59e0b" },
   { name: "En attente", value: 15, color: "#9ca3af" },
 ]
@@ -354,7 +352,7 @@ const topDriversChartData = [
 const incidentSeverityChartData = [
   { name: "Faible", value: 3, color: "#9ca3af" },
   { name: "Moyen", value: 3, color: "#f59e0b" },
-  { name: "Élevé", value: 2, color: "#f97316" },
+  { name: "Eleve", value: 2, color: "#f97316" },
   { name: "Critique", value: 2, color: "#ef4444" },
 ]
 
@@ -588,7 +586,7 @@ function DashboardSection() {
       pending: "#9ca3af", confirmed: "#f59e0b",
     }
     const labelMap: Record<string, string> = {
-      completed: "Terminées", cancelled: "Annulées", in_progress: "En cours",
+      completed: "Terminees", cancelled: "Annulees", in_progress: "En cours",
       pending: "En attente", confirmed: "Confirmees",
     }
     return ridesByStatus.map((r) => ({
@@ -666,11 +664,11 @@ function DashboardSection() {
       let color = "text-emerald-500"
 
       if (isCompleted) {
-        description = `Course ${ride.id} terminée - ${ride.pickupZone} vers ${ride.dropoffZone} (${formatGNF(rideAmount)})`
+        description = `Course ${ride.id} terminee - ${ride.pickupZone} vers ${ride.dropoffZone} (${formatGNF(rideAmount)})`
         icon = CheckCircle2
         color = "text-emerald-500"
       } else if (isCancelled) {
-        description = `Course ${ride.id} annulée - ${passengerName}`
+        description = `Course ${ride.id} annulee - ${passengerName}`
         icon = XCircle
         color = "text-red-500"
       } else if (isInProgress) {
@@ -802,7 +800,7 @@ function DashboardSection() {
         <Card className="hover:shadow-md transition-shadow">
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-semibold">Activite recente</CardTitle>
-            <CardDescription>Derniers événements</CardDescription>
+            <CardDescription>Derniers evenements</CardDescription>
           </CardHeader>
           <CardContent className="p-4 pt-0">
             <div className="space-y-3 max-h-96 overflow-y-auto mova-scrollbar">
@@ -838,7 +836,7 @@ function DashboardSection() {
         {/* Live Map */}
         <Card className="hover:shadow-md transition-shadow">
           <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-semibold">Carte en temps réel</CardTitle>
+            <CardTitle className="text-sm font-semibold">Carte en temps reel</CardTitle>
             <CardDescription>{stats?.activeDrivers ?? 0} chauffeurs en ligne sur {zones.length} zones</CardDescription>
           </CardHeader>
           <CardContent className="p-4 pt-0">
@@ -901,7 +899,7 @@ function RidesSection() {
 
   const reportMutation = useReportIncident({
     onSuccess: () => {
-      toast.success("Signalement créé avec succès")
+      toast.success("Signalement cree avec succes")
       setReportingRide(null)
       setIncidentType("other")
       setIncidentSeverity("medium")
@@ -964,10 +962,10 @@ function RidesSection() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Tous les statuts</SelectItem>
-                <SelectItem value="completed">Terminée</SelectItem>
+                <SelectItem value="completed">Terminee</SelectItem>
                 <SelectItem value="in_progress">En cours</SelectItem>
                 <SelectItem value="pending">En attente</SelectItem>
-                <SelectItem value="cancelled">Annulée</SelectItem>
+                <SelectItem value="cancelled">Annulee</SelectItem>
               </SelectContent>
             </Select>
             <Select value={zoneFilter} onValueChange={setZoneFilter}>
@@ -994,7 +992,7 @@ function RidesSection() {
           <div className="flex items-center justify-between">
             <div>
               <CardTitle className="text-sm font-semibold">Liste des courses</CardTitle>
-              <CardDescription>{filteredRides.length} courses trouvées</CardDescription>
+              <CardDescription>{filteredRides.length} courses trouvees</CardDescription>
             </div>
           </div>
         </CardHeader>
@@ -1059,7 +1057,7 @@ function RidesSection() {
                 {filteredRides.length === 0 && !ridesLoading && (
                   <TableRow>
                     <TableCell colSpan={8} className="text-center py-8 text-muted-foreground text-sm">
-                      Aucune course trouvée
+                      Aucune course trouvee
                     </TableCell>
                   </TableRow>
                 )}
@@ -1075,7 +1073,7 @@ function RidesSection() {
       <Dialog open={!!selectedRide} onOpenChange={() => setSelectedRide(null)}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>Détail de la course {selectedRide?.id}</DialogTitle>
+            <DialogTitle>Detail de la course {selectedRide?.id}</DialogTitle>
             <DialogDescription>Informations completes de la course</DialogDescription>
           </DialogHeader>
           {selectedRide && (
@@ -1141,14 +1139,14 @@ function RidesSection() {
               <Label className="text-sm font-medium">Type d'incident</Label>
               <Select value={incidentType} onValueChange={(v) => setIncidentType(v as IncidentType)}>
                 <SelectTrigger>
-                  <SelectValue placeholder="Sélectionner le type" />
+                  <SelectValue placeholder="Selectionner le type" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="accident">Accident</SelectItem>
                   <SelectItem value="dispute">Litige</SelectItem>
                   <SelectItem value="damage">Dommage</SelectItem>
                   <SelectItem value="lost_item">Objet perdu</SelectItem>
-                  <SelectItem value="safety">Sécurité</SelectItem>
+                  <SelectItem value="safety">Securite</SelectItem>
                   <SelectItem value="other">Autre</SelectItem>
                 </SelectContent>
               </Select>
@@ -1166,7 +1164,7 @@ function RidesSection() {
                 </div>
                 <div className="flex items-center gap-1.5">
                   <RadioGroupItem value="high" id="sev-high" />
-                  <Label htmlFor="sev-high" className="text-xs text-orange-700 font-normal">Élevé</Label>
+                  <Label htmlFor="sev-high" className="text-xs text-orange-700 font-normal">Eleve</Label>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <RadioGroupItem value="critical" id="sev-critical" />
@@ -1177,7 +1175,7 @@ function RidesSection() {
             <div className="space-y-2">
               <Label className="text-sm font-medium">Description</Label>
               <Textarea
-                placeholder="Décrivez l'incident en détail..."
+                placeholder="Decrivez l'incident en detail..."
                 value={incidentDescription}
                 onChange={(e) => setIncidentDescription(e.target.value)}
                 rows={4}
@@ -1497,7 +1495,7 @@ function UsersSection() {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {filteredPassengers.length === 0 && !ridesLoading ? (
           <div className="col-span-full text-center py-12 text-muted-foreground text-sm">
-            Aucun passager trouvé
+            Aucun passager trouve
           </div>
         ) : (
           filteredPassengers.map((p) => (
@@ -1560,7 +1558,7 @@ function UsersSection() {
                         }),
                       })
                       if (!res.ok) throw new Error()
-                      toast.success("Notification envoyée à " + p.name)
+                      toast.success("Notification envoyee a " + p.name)
                     } catch {
                       toast.error("Erreur lors de l'envoi de la notification")
                     }
@@ -1580,7 +1578,7 @@ function UsersSection() {
         <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto mova-scrollbar">
           <DialogHeader>
             <DialogTitle>Historique des courses</DialogTitle>
-            <DialogDescription>Détails du passager et ses réservations</DialogDescription>
+            <DialogDescription>Details du passager et ses reservations</DialogDescription>
           </DialogHeader>
           {selectedPassenger && (
             <div className="space-y-4">
@@ -1623,7 +1621,7 @@ function UsersSection() {
               <div>
                 <p className="text-sm font-semibold mb-2">Reservations recentes</p>
                 {passengerRides.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">Aucune course trouvée</p>
+                  <p className="text-sm text-muted-foreground">Aucune course trouvee</p>
                 ) : (
                   <div className="space-y-2 max-h-80 overflow-y-auto mova-scrollbar">
                     {passengerRides.map((ride) => (
@@ -2010,7 +2008,7 @@ function DriversSection() {
                 <div>
                   <p className="text-sm font-semibold mb-2">Courses recentes</p>
                   {driverRecentRides.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">Aucune course trouvée</p>
+                    <p className="text-sm text-muted-foreground">Aucune course trouvee</p>
                   ) : (
                     <div className="space-y-2 max-h-64 overflow-y-auto mova-scrollbar">
                       {driverRecentRides.map((ride) => (
@@ -2296,7 +2294,7 @@ function IncidentsSection() {
     }
     if (Object.keys(counts).length === 0) return incidentSeverityChartData
     const colorMap: Record<string, string> = { low: "#9ca3af", medium: "#f59e0b", high: "#f97316", critical: "#ef4444" }
-    const labelMap: Record<string, string> = { low: "Faible", medium: "Moyen", high: "Élevé", critical: "Critique" }
+    const labelMap: Record<string, string> = { low: "Faible", medium: "Moyen", high: "Eleve", critical: "Critique" }
     return Object.entries(counts).map(([severity, value]) => ({
       name: labelMap[severity] ?? severity,
       value,
@@ -2399,7 +2397,7 @@ function IncidentsSection() {
                 <SelectItem value="all">Toutes les severites</SelectItem>
                 <SelectItem value="low">Faible</SelectItem>
                 <SelectItem value="medium">Moyen</SelectItem>
-                <SelectItem value="high">Élevé</SelectItem>
+                <SelectItem value="high">Eleve</SelectItem>
                 <SelectItem value="critical">Critique</SelectItem>
               </SelectContent>
             </Select>
@@ -2671,7 +2669,7 @@ function BusinessSection() {
         <CardContent className="p-8 text-center">
           <Building2 className="h-12 w-12 text-muted-foreground mx-auto mb-3" />
           <p className="text-lg font-semibold">Gestion des entreprises</p>
-          <p className="text-sm text-muted-foreground mt-1">Comptes B2B, employés, centres de couts</p>
+          <p className="text-sm text-muted-foreground mt-1">Comptes B2B, employes, centres de couts</p>
           <p className="text-xs text-muted-foreground mt-3">Cette section sera disponible dans la prochaine mise a jour</p>
         </CardContent>
       </Card>
@@ -2700,7 +2698,6 @@ function SettingsSection() {
     notifySMS: true,
     notifyEmail: true,
   })
-  const [isSaving, setIsSaving] = useState(false)
 
   const { data: zonesData } = useZones()
   const zones = zonesData ?? []
@@ -2709,30 +2706,9 @@ function SettingsSection() {
     setSettings((prev) => ({ ...prev, [key]: value }))
   }
 
-  const handleSaveSettings = async () => {
-    setIsSaving(true)
-    try {
-      const res = await fetch('/api/mova/settings', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(settings),
-      })
-      const data = await res.json()
-      if (data.success) {
-        toast.success('Parametres sauvegardes avec succes')
-      } else {
-        toast.error(data.error || 'Erreur lors de la sauvegarde')
-      }
-    } catch {
-      toast.error('Erreur de connexion au serveur')
-    } finally {
-      setIsSaving(false)
-    }
-  }
-
   const updateZoneMutation = useUpdateZone({
     onSuccess: (_data, variables) => {
-      toast.success(variables.data.isActive ? "Zone activée" : "Zone désactivée")
+      toast.success(variables.data.isActive ? "Zone activee" : "Zone desactivee")
     },
     onError: (err) => {
       toast.error("Erreur: " + err.message)
@@ -2830,7 +2806,7 @@ function SettingsSection() {
         <CardHeader>
           <CardTitle className="text-sm font-semibold flex items-center gap-2">
             <MapIcon className="h-4 w-4 text-emerald-600" />
-            Zones opérationnelles
+            Zones operationnelles
           </CardTitle>
           <CardDescription>Activer ou desactiver les zones de service</CardDescription>
         </CardHeader>
@@ -2891,7 +2867,7 @@ function SettingsSection() {
         <CardHeader>
           <CardTitle className="text-sm font-semibold flex items-center gap-2">
             <Globe className="h-4 w-4 text-emerald-600" />
-            Informations générales
+            Informations generales
           </CardTitle>
         </CardHeader>
         <CardContent className="p-4 space-y-3">
@@ -2912,9 +2888,10 @@ function SettingsSection() {
 
       {/* Save Button */}
       <div className="flex justify-end">
-        <Button className="bg-emerald-600 hover:bg-emerald-700" onClick={handleSaveSettings} disabled={isSaving}>
-          {isSaving ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Save className="h-4 w-4 mr-2" />}
-          {isSaving ? 'Sauvegarde...' : 'Sauvegarder les parametres'}
+        {/* TODO: Backend endpoint needed — PUT /api/mova/settings with full settings payload */}
+        <Button className="bg-emerald-600 hover:bg-emerald-700" onClick={() => toast.info("Sauvegarde des parametres — pas encore connecte au backend")}>
+          <Wrench className="h-4 w-4 mr-2" />
+          Sauvegarder les parametres
         </Button>
       </div>
     </div>
@@ -2931,7 +2908,7 @@ const sectionLabels: Record<NavItem, string> = {
   users: "Gestion des utilisateurs",
   drivers: "Gestion des chauffeurs",
   revenue: "Analyse des revenus",
-  zones: "Zones opérationnelles",
+  zones: "Zones operationnelles",
   deliveries: "Gestion des livraisons",
   business: "Comptes entreprises",
   incidents: "Signalements",
@@ -3356,7 +3333,7 @@ export default function AdminView() {
             <div className="mb-6">
               <h2 className="text-xl font-bold">{sectionLabels[activeTab]}</h2>
               <p className="text-sm text-muted-foreground">
-                Vue d'ensemble de l'activite MOVA en temps reel
+                {activeTab === "dashboard" && "Vue d'ensemble de l'activite MOVA en temps reel"}
                 {activeTab === "rides" && "Gerer et suivre toutes les courses de la plate-forme"}
                 {activeTab === "users" && "Gerer les comptes passagers et leur activite"}
                 {activeTab === "drivers" && "Gerer les chauffeurs, approbations et performances"}

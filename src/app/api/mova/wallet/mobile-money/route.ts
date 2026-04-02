@@ -8,7 +8,7 @@ const mobileMoneySchema = z.object({
   userId: z.string().min(1, 'userId requis'),
   amount: z.number().positive('Le montant doit etre positif').min(100, 'Montant minimum: 100 GNF').max(5000000, 'Montant maximum: 5 000 000 GNF'),
   provider: z.enum(['orange_money', 'mtn'], 'Operateur invalide'),
-  phoneNumber: z.string().regex(/^\+224[67]\d{8}$/, 'Format de numéro invalide (+224 XXX XXX XXX)'),
+  phoneNumber: z.string().regex(/^\+224[67]\d{8}$/, 'Format de numero invalide (+224 XXX XXX XXX)'),
   purpose: z.string().min(1, 'Objet du paiement requis').max(100),
 })
 
@@ -103,7 +103,7 @@ export async function POST(request: NextRequest) {
   } catch (error: unknown) {
     if (error instanceof z.ZodError) {
       return NextResponse.json(
-        { success: false, error: error.issues[0]?.message || 'Données invalides' },
+        { success: false, error: error.issues[0]?.message || 'Donnees invalides' },
         { status: 400 }
       )
     }

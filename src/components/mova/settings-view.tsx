@@ -48,7 +48,6 @@ export default function SettingsView() {
   const { goBack, logout } = useAppStore()
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const [deleteConfirmText, setDeleteConfirmText] = useState('')
-  const [showComingSoon, setShowComingSoon] = useState(false)
 
   // Load persisted settings from localStorage
   const loadSettings = () => {
@@ -138,13 +137,13 @@ export default function SettingsView() {
         setShowDeleteDialog(false)
         setDeleteConfirmText('')
         logout()
-        toast.success('Compte supprimé')
+        toast.success('Compte supprime')
       } else {
         const data = await res.json().catch(() => ({}))
         toast.error(data.error || 'Erreur lors de la suppression')
       }
     } catch {
-      toast.error('Erreur réseau')
+      toast.error('Erreur reseau')
     }
   }
 
@@ -194,7 +193,7 @@ export default function SettingsView() {
                   checked={autoLocation}
                   onCheckedChange={(checked) => {
                     setAutoLocation(checked)
-                    toast.success(checked ? 'Localisation automatique activée' : 'Localisation automatique désactivée')
+                    toast.success(checked ? 'Localisation automatique activee' : 'Localisation automatique desactivee')
                   }}
                 />
               </div>
@@ -211,7 +210,7 @@ export default function SettingsView() {
                   checked={autoDetectZone}
                   onCheckedChange={(checked) => {
                     setAutoDetectZone(checked)
-                    toast.success(checked ? 'Detection de zone activée' : 'Detection de zone désactivée')
+                    toast.success(checked ? 'Detection de zone activee' : 'Detection de zone desactivee')
                   }}
                 />
               </div>
@@ -232,7 +231,7 @@ export default function SettingsView() {
                   <Bell className="h-4 w-4 text-muted-foreground" />
                   <div>
                     <p className="text-sm font-medium">Notifications push</p>
-                    <p className="text-xs text-muted-foreground">Alertes sur votre téléphone</p>
+                    <p className="text-xs text-muted-foreground">Alertes sur votre telephone</p>
                   </div>
                 </div>
                 <Switch
@@ -274,14 +273,14 @@ export default function SettingsView() {
                   <Info className="h-4 w-4 text-muted-foreground" />
                   <div>
                     <p className="text-sm font-medium">Offres promotionnelles</p>
-                    <p className="text-xs text-muted-foreground">Recevoir les offres spéciales</p>
+                    <p className="text-xs text-muted-foreground">Recevoir les offres speciales</p>
                   </div>
                 </div>
                 <Switch
                   checked={promoNotifications}
                   onCheckedChange={(checked) => {
                     setPromoNotifications(checked)
-                    toast.success(checked ? 'Offres promotionnelles activées' : 'Offres promotionnelles désactivées')
+                    toast.success(checked ? 'Offres promotionnelles activees' : 'Offres promotionnelles desactivees')
                   }}
                 />
               </div>
@@ -291,7 +290,7 @@ export default function SettingsView() {
                   <CheckCircle2 className="h-4 w-4 text-muted-foreground" />
                   <div>
                     <p className="text-sm font-medium">Mises a jour de course</p>
-                    <p className="text-xs text-muted-foreground">Statut en temps réel</p>
+                    <p className="text-xs text-muted-foreground">Statut en temps reel</p>
                   </div>
                 </div>
                 <Switch
@@ -343,7 +342,7 @@ export default function SettingsView() {
                 <div className="flex items-center gap-3">
                   <Info className="h-4 w-4 text-muted-foreground" />
                   <div>
-                    <p className="text-sm font-medium">Analyse de données</p>
+                    <p className="text-sm font-medium">Analyse de donnees</p>
                     <p className="text-xs text-muted-foreground">Aider a ameliorer MOVA</p>
                   </div>
                 </div>
@@ -351,7 +350,7 @@ export default function SettingsView() {
                   checked={dataAnalytics}
                   onCheckedChange={(checked) => {
                     setDataAnalytics(checked)
-                    toast.success(checked ? 'Analyse de données activée' : 'Analyse de données désactivée')
+                    toast.success(checked ? 'Analyse de donnees activee' : 'Analyse de donnees desactivee')
                   }}
                 />
               </div>
@@ -469,19 +468,19 @@ export default function SettingsView() {
               </div>
               <Separator />
               <button className="flex items-center justify-between w-full text-left"
-                onClick={() => setShowComingSoon(true)}>
+                onClick={() => toast.info('Page bientot disponible')}>
                 <span className="text-sm">Conditions d'utilisation</span>
                 <ChevronRight className="h-4 w-4 text-muted-foreground" />
               </button>
               <Separator />
               <button className="flex items-center justify-between w-full text-left"
-                onClick={() => setShowComingSoon(true)}>
+                onClick={() => toast.info('Page bientot disponible')}>
                 <span className="text-sm">Politique de confidentialite</span>
                 <ChevronRight className="h-4 w-4 text-muted-foreground" />
               </button>
               <Separator />
               <button className="flex items-center justify-between w-full text-left"
-                onClick={() => setShowComingSoon(true)}>
+                onClick={() => toast.info('Page bientot disponible')}>
                 <span className="text-sm">Licences</span>
                 <ChevronRight className="h-4 w-4 text-muted-foreground" />
               </button>
@@ -505,8 +504,8 @@ export default function SettingsView() {
                   Supprimer le compte
                 </DialogTitle>
                 <DialogDescription>
-                  Cette action est irreversible. Toutes vos données, historique de courses,
-                  abonnements et informations de paiement seront définitivement supprimés.
+                  Cette action est irreversible. Toutes vos donnees, historique de courses,
+                  abonnements et informations de paiement seront definitivement supprimes.
                 </DialogDescription>
               </DialogHeader>
               <div className="space-y-4 py-2">
@@ -537,24 +536,9 @@ export default function SettingsView() {
                   disabled={deleteConfirmText !== 'SUPPRIMER'}
                 >
                   <Trash2 className="h-4 w-4 mr-2" />
-                  Supprimer définitivement
+                  Supprimer definitivement
                 </Button>
               </DialogFooter>
-            </DialogContent>
-          </Dialog>
-
-          {/* Coming Soon Dialog */}
-          <Dialog open={showComingSoon} onOpenChange={setShowComingSoon}>
-            <DialogContent className="sm:max-w-md">
-              <DialogHeader>
-                <DialogTitle>Page bientôt disponible</DialogTitle>
-                <DialogDescription>
-                  Cette page est en cours de construction. Revenez bientôt !
-                </DialogDescription>
-              </DialogHeader>
-              <div className="flex justify-end">
-                <Button onClick={() => setShowComingSoon(false)} className="mova-gradient rounded-xl">Compris</Button>
-              </div>
             </DialogContent>
           </Dialog>
         </div>

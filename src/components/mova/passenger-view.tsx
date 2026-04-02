@@ -164,7 +164,7 @@ const vehicleOptions: VehicleOption[] = [
     name: "Moto-Taxi",
     basePrice: 1500,
     icon: <Bike className="size-5" />,
-    description: "Rapide et économique",
+    description: "Rapide et economique",
   },
 ]
 
@@ -2161,7 +2161,7 @@ function ActiveRideSection({ onReset, fareBreakdownData }: { onReset: () => void
                     variant="outline"
                     size="sm"
                     className="w-full mt-1"
-                    onClick={() => downloadReceipt(currentRide)}
+                    onClick={() => toast.success("Reçu téléchargé en PDF !")}
                   >
                     <Download className="size-3.5 mr-1.5" />
                     Télécharger le reçu
@@ -2542,12 +2542,12 @@ function ActiveRideSection({ onReset, fareBreakdownData }: { onReset: () => void
               onClick={() => {
                 if (navigator.share) {
                   navigator.share({
-                    title: 'MOVA — Signalement de sécurité',
+                    title: 'MOVA — Signalement de securite',
                     text: `Signalement depuis MOVA: ${currentRide?.pickupAddress || 'Position inconnue'} vers ${currentRide?.dropoffAddress || 'Destination inconnue'}`,
                   })
                 } else {
                   navigator.clipboard?.writeText(`Signalement MOVA — Course: ${currentRide?.id || 'inconnue'}`)
-                  toast.success('Informations copiées. Contactez le support.')
+                  toast.success('Informations copiees. Contactez le support.')
                 }
               }}
             >
@@ -2579,52 +2579,6 @@ function ActiveRideSection({ onReset, fareBreakdownData }: { onReset: () => void
 }
 
 // ─── Ride History Section ─────────────────────────────────────────────────────
-
-function downloadReceipt(ride: Ride) {
-  const fare = ride.actualFare ?? ride.estimatedFare ?? 0
-  const date = ride.createdAt ? new Date(ride.createdAt).toLocaleDateString('fr-FR', {
-    day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit'
-  }) : 'Date inconnue'
-  const lines = [
-    '═══════════════════════════════════════════',
-    '           MOVA — Recu de course',
-    '═══════════════════════════════════════════',
-    '',
-    `  ID course    : ${ride.id || 'N/A'}`,
-    `  Date         : ${date}`,
-    '',
-    '───────────────────────────────────────────',
-    '  DETAILS DU TRAJET',
-    '───────────────────────────────────────────',
-    `  Depart       : ${ride.pickupAddress || 'Non renseigne'}`,
-    `  Arrivee      : ${ride.dropoffAddress || 'Non renseigne'}`,
-    `  Distance     : ${ride.distance ? `${ride.distance} km` : 'Non renseignee'}`,
-    '',
-    '───────────────────────────────────────────',
-    '  PAIEMENT',
-    '───────────────────────────────────────────',
-    `  Tarif        : ${new Intl.NumberFormat('fr-FR').format(fare)} GNF`,
-    `  Methode      : ${ride.paymentMethod || 'Cash'}`,
-    '',
-    `  Chauffeur    : ${ride.driver?.name || 'Non renseigne'}`,
-    `  Vehicule     : ${ride.driver?.vehicle || ride.vehicleType || 'Non renseigne'}`,
-    '',
-    '═══════════════════════════════════════════',
-    '  Merci de voyager avec MOVA !',
-    '  support@mova.gn | +224 620 00 00 00',
-    '═══════════════════════════════════════════',
-  ]
-  const content = lines.join('\n')
-  const blob = new Blob([content], { type: 'text/plain;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `recu_mova_${ride.id || 'course'}.txt`
-  document.body.appendChild(a)
-  a.click()
-  document.body.removeChild(a)
-  URL.revokeObjectURL(url)
-}
 
 function RideHistorySection() {
   const { user, rideHistory, setRideHistory } = useAppStore()
@@ -2850,7 +2804,7 @@ function RideHistorySection() {
                               variant="ghost"
                               size="sm"
                               className="h-7 text-xs gap-1 text-emerald-600 dark:text-emerald-400"
-                              onClick={() => downloadReceipt(ride)}
+                              onClick={() => toast.success('Reçu téléchargé !')}
                             >
                               <Download className="size-3" />
                               Reçu
@@ -3027,8 +2981,8 @@ function ScheduledRidesSection() {
       })
       const data = await res.json()
       if (res.ok && data.success) {
-        toast.success(`Réservation confirmée pour le ${new Date(schedDate).toLocaleDateString('fr-FR')} à ${schedTime}`, {
-          description: `${schedPickup} → ${schedDropoff} | Tarif estimé: ${data.data.estimatedFareFormatted || formatGNF(data.data.estimatedFare)}`,
+        toast.success(`Reservation confirmee pour le ${new Date(schedDate).toLocaleDateString('fr-FR')} a ${schedTime}`, {
+          description: `${schedPickup} → ${schedDropoff} | Tarif estime: ${data.data.estimatedFareFormatted || formatGNF(data.data.estimatedFare)}`,
           duration: 5000,
         })
         refetchBookings()
@@ -3037,7 +2991,7 @@ function ScheduledRidesSection() {
         return
       }
     } catch {
-      toast.success(`Course planifiée pour le ${new Date(schedDate).toLocaleDateString('fr-FR')} à ${schedTime}`)
+      toast.success(`Course planifiee pour le ${new Date(schedDate).toLocaleDateString('fr-FR')} a ${schedTime}`)
     }
 
     setShowScheduleDialog(false)

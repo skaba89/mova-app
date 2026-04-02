@@ -82,13 +82,13 @@ export default function ProfileView() {
       const data = await res.json()
       if (res.ok && data.success) {
         useAppStore.getState().setUser(data.data)
-        toast.success('Profil mis a jour avec succès !')
+        toast.success('Profil mis a jour avec succes !')
         setShowEditDialog(false)
       } else {
         toast.error(data.error || 'Erreur lors de la mise a jour')
       }
     } catch {
-      toast.error('Erreur réseau')
+      toast.error('Erreur reseau')
     }
   }
 
@@ -117,7 +117,7 @@ export default function ProfileView() {
       })
       const data = await res.json()
       if (res.ok && data.success) {
-        toast.success('Mot de passe modifié avec succès !')
+        toast.success('Mot de passe modifie avec succes !')
         setShowPasswordDialog(false)
         setOldPassword('')
         setNewPassword('')
@@ -126,13 +126,13 @@ export default function ProfileView() {
         toast.error(data.error || 'Erreur lors de la modification')
       }
     } catch {
-      toast.error('Erreur réseau')
+      toast.error('Erreur reseau')
     }
   }
 
   const handleLogout = () => {
     logout()
-    toast.success('Déconnexion réussie')
+    toast.success('Deconnexion reussie')
   }
 
   const userInitials = user?.name
@@ -370,7 +370,7 @@ export default function ProfileView() {
           {/* Security */}
           <Card>
             <CardHeader className="pb-3">
-              <CardTitle className="text-base">Sécurité</CardTitle>
+              <CardTitle className="text-base">Securite</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               <Dialog open={showPasswordDialog} onOpenChange={setShowPasswordDialog}>
@@ -455,7 +455,7 @@ export default function ProfileView() {
             onClick={handleLogout}
           >
             <LogOut className="h-5 w-5 mr-2" />
-            Se déconnecter
+            Se deconnecter
           </Button>
         </div>
       </ScrollArea>

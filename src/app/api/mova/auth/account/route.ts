@@ -28,7 +28,7 @@ export async function DELETE(request: NextRequest) {
       where: { id: payload.userId },
     })
 
-    return NextResponse.json({ success: true, message: 'Compte supprimé avec succès' })
+    return NextResponse.json({ success: true, message: 'Compte supprime avec succes' })
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Erreur serveur'
     console.error('Account deletion error:', message)

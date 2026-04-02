@@ -130,7 +130,7 @@ export async function POST(request: NextRequest) {
     const phoneRegex = /^\+224\s?[67]\d{2}\s?\d{2}\s?\d{2}\s?\d{2}$/;
     if (!phoneRegex.test(phoneNumber)) {
       return NextResponse.json(
-        { success: false, error: 'Format de numéro invalide. Utilisez +224 6XX XX XX XX ou +224 7XX XX XX XX' },
+        { success: false, error: 'Format de numero invalide. Utilisez +224 6XX XX XX XX ou +224 7XX XX XX XX' },
         { status: 400 }
       );
     }
@@ -263,7 +263,7 @@ export async function GET(request: NextRequest) {
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Erreur serveur';
     return NextResponse.json(
-      { success: false, error: `Erreur lors de la vérification du statut: ${message}` },
+      { success: false, error: `Erreur lors de la verification du statut: ${message}` },
       { status: 500 }
     );
   }

@@ -1,0 +1,70 @@
+# ─── MOVA Dependabot Configuration ──────────────────────────────────────────
+# Automatically creates PRs for dependency updates across three ecosystems:
+#   1. npm (package.json) — weekly, up to 5 open PRs
+#   2. Docker (Dockerfile) — weekly
+#   3. GitHub Actions (.github/workflows/) — weekly
+# ─────────────────────────────────────────────────────────────────────────────
+
+version: 2
+
+updates:
+  # ── npm dependencies (package.json + bun.lock) ─────────────────────────
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      # Check for updates every Monday at 06:00 UTC
+      interval: "weekly"
+      day: "monday"
+    # Limit concurrent open PRs to avoid noise
+    open-pull-requests-limit: 5
+    # Group minor/patch updates together to reduce PR count
+    groups:
+      # Group all minor and patch updates for production dependencies
+      production-dependencies:
+        dependency-type: "production"
+        update-types:
+          - "minor"
+          - "patch"
+      # Group all minor and patch updates for dev dependencies
+      dev-dependencies:
+        dependency-type: "development"
+        update-types:
+          - "minor"
+          - "patch"
+    labels:
+      - "dependencies"
+      - "automated"
+    # Reviewers to notify (customize for your team)
+    # reviewrs:
+    #   - "skaba89"
+    commit-message:
+      prefix: "deps"
+      prefix-development: "deps(dev)"
+
+  # ── Docker base images (Dockerfile) ─────────────────────────────────────
+  # Updates oven/bun and node:20-slim base image versions
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 3
+    labels:
+      - "docker"
+      - "automated"
+    commit-message:
+      prefix: "docker"
+
+  # ── GitHub Actions versions (.github/workflows/) ────────────────────────
+  # Keeps action versions up to date (e.g., actions/checkout, docker/*)
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    labels:
+      - "ci"
+      - "automated"
+    commit-message:
+      prefix: "ci"

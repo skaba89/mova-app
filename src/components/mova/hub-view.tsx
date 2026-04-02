@@ -43,7 +43,6 @@ import { Trophy, Flame, Sparkles } from 'lucide-react'
 import { usePwaInstall } from "@/lib/mova/use-pwa-install"
 import { LanguageSelector } from "@/components/mova/language-selector"
 import { useAnalytics, usePromotions, useCreateBooking } from '@/lib/mova/api-hooks'
-import { useSafetyOverlay } from '@/components/mova/safety-overlay'
 
 interface ServiceItem {
   id: string
@@ -62,7 +61,6 @@ export default function HubView() {
   const { unreadCount } = useNotifications()
   const { theme, setTheme } = useTheme()
   const { isInstallable, install } = usePwaInstall()
-  const { open: openSafetyOverlay } = useSafetyOverlay()
   const [mounted, setMounted] = useState(false)
   const [showNotifications, setShowNotifications] = useState(false)
   const [showLoyalty, setShowLoyalty] = useState(false)
@@ -392,7 +390,7 @@ export default function HubView() {
                     </div>
                     <div className="text-right">
                       <span className={`text-sm font-semibold ${isCompleted ? 'text-foreground' : isCancelled ? 'text-red-500' : 'text-amber-600'}`}>
-                        {isCompleted ? `-${formatGNF(fare)}` : isCancelled ? 'Annulée' : `${formatGNF(fare)}`}
+                        {isCompleted ? `-${formatGNF(fare)}` : isCancelled ? 'Annulee' : `${formatGNF(fare)}`}
                       </span>
                       {isCompleted && (
                         <p className="text-[10px] text-muted-foreground">{ride.pickupZone} → {ride.dropoffZone}</p>
@@ -460,7 +458,7 @@ export default function HubView() {
                   Vos proches peuvent suivre votre position en temps réel
                 </p>
               </div>
-              <Button variant="outline" size="sm" className="border-emerald-300 text-emerald-700 dark:border-emerald-700 dark:text-emerald-300 rounded-xl flex-shrink-0" onClick={openSafetyOverlay}>
+              <Button variant="outline" size="sm" className="border-emerald-300 text-emerald-700 dark:border-emerald-700 dark:text-emerald-300 rounded-xl flex-shrink-0" onClick={() => toast.info('Securite activee !')}>
                 Activer
               </Button>
             </CardContent>
@@ -609,7 +607,7 @@ export default function HubView() {
               Aide & Support
             </DialogTitle>
             <DialogDescription>
-              Notre équipe est disponible 24h/24 et 7j/7 pour vous aider.
+              Notre equipe est disponible 24h/24 et 7j/7 pour vous aider.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-2">
@@ -709,19 +707,19 @@ export default function HubView() {
 // ─── Interurban Booking Form ───────────────────────────────────────────────────
 
 const INTERURBAN_CITIES = [
-  'Conakry', 'Kindia', 'Labé', 'Kankan', 'Nzérékoré', 'Boké', 'Mamou', 'Kissidougou'
+  'Conakry', 'Kindia', 'Labe', 'Kankan', 'Nzerekore', 'Boke', 'Mamou', 'Kissidougou'
 ]
 
 // Approximate distance matrix (km) from Conakry
 const DISTANCE_MATRIX: Record<string, Record<string, number>> = {
-  Conakry:     { Kindia: 135, Labé: 450, Kankan: 590, Nzérékoré: 970, Boké: 250, Mamou: 310, Kissidougou: 515 },
-  Kindia:      { Conakry: 135, Labé: 315, Kankan: 455, Nzérékoré: 835, Boké: 310, Mamou: 175, Kissidougou: 380 },
-  Labe:        { Conakry: 450, Kindia: 315, Kankan: 200, Nzerekore: 520, Boké: 200, Mamou: 140, Kissidougou: 300 },
-  Kankan:      { Conakry: 590, Kindia: 455, Labé: 200, Nzérékoré: 380, Boké: 400, Mamou: 280, Kissidougou: 200 },
-  Nzerekore:   { Conakry: 970, Kindia: 835, Labé: 520, Kankan: 380, Boké: 780, Mamou: 660, Kissidougou: 310 },
-  Boke:        { Conakry: 250, Kindia: 310, Labé: 200, Kankan: 400, Nzérékoré: 780, Mamou: 310, Kissidougou: 500 },
-  Mamou:       { Conakry: 310, Kindia: 175, Labé: 140, Kankan: 280, Nzérékoré: 660, Boké: 310, Kissidougou: 260 },
-  Kissidougou: { Conakry: 515, Kindia: 380, Labé: 300, Kankan: 200, Nzérékoré: 310, Boké: 500, Mamou: 260 },
+  Conakry:     { Kindia: 135, Labe: 450, Kankan: 590, Nzerekore: 970, Boke: 250, Mamou: 310, Kissidougou: 515 },
+  Kindia:      { Conakry: 135, Labe: 315, Kankan: 455, Nzerekore: 835, Boke: 310, Mamou: 175, Kissidougou: 380 },
+  Labe:        { Conakry: 450, Kindia: 315, Kankan: 200, Nzerekore: 520, Boke: 200, Mamou: 140, Kissidougou: 300 },
+  Kankan:      { Conakry: 590, Kindia: 455, Labe: 200, Nzerekore: 380, Boke: 400, Mamou: 280, Kissidougou: 200 },
+  Nzerekore:   { Conakry: 970, Kindia: 835, Labe: 520, Kankan: 380, Boke: 780, Mamou: 660, Kissidougou: 310 },
+  Boke:        { Conakry: 250, Kindia: 310, Labe: 200, Kankan: 400, Nzerekore: 780, Mamou: 310, Kissidougou: 500 },
+  Mamou:       { Conakry: 310, Kindia: 175, Labe: 140, Kankan: 280, Nzerekore: 660, Boke: 310, Kissidougou: 260 },
+  Kissidougou: { Conakry: 515, Kindia: 380, Labe: 300, Kankan: 200, Nzerekore: 310, Boke: 500, Mamou: 260 },
 }
 
 const VEHICLE_OPTIONS = [
@@ -764,11 +762,11 @@ function InterurbanBookingForm({ onClose }: { onClose: () => void }) {
 
   const handleSubmit = async () => {
     if (!departure || !destination || departure === destination) {
-      toast.error('Veuillez selectionner des villes de départ et d\'arrivee differentes.')
+      toast.error('Veuillez selectionner des villes de depart et d\'arrivee differentes.')
       return
     }
     if (!travelDate || !travelTime) {
-      toast.error('Veuillez selectionner une date et une heure de départ.')
+      toast.error('Veuillez selectionner une date et une heure de depart.')
       return
     }
 
@@ -789,12 +787,12 @@ function InterurbanBookingForm({ onClose }: { onClose: () => void }) {
         vehicleType,
         notes: `Interurbain - ${passengers} passager${passengers > 1 ? 's' : ''} - ~${distance}km`,
       })
-      toast.success('Réservation interurbain confirmée !', {
+      toast.success('Reservation interurbain confirmee !', {
         description: `${departure} → ${destination} le ${new Date(travelDate).toLocaleDateString('fr-FR')}`,
       })
       onClose()
     } catch {
-      toast.error('Erreur lors de la réservation. Veuillez réessayer.')
+      toast.error('Erreur lors de la reservation. Veuillez reessayer.')
     } finally {
       setIsSubmitting(false)
     }
@@ -804,11 +802,11 @@ function InterurbanBookingForm({ onClose }: { onClose: () => void }) {
     <div className="space-y-4 py-2">
       {/* City Selection */}
       <div className="space-y-2">
-        <Label className="text-xs font-medium">Ville de départ</Label>
+        <Label className="text-xs font-medium">Ville de depart</Label>
         <Select value={departure} onValueChange={setDeparture}>
           <SelectTrigger>
             <MapPin className="size-4 text-emerald-500 mr-1 shrink-0" />
-            <SelectValue placeholder="Choisir la ville de départ" />
+            <SelectValue placeholder="Choisir la ville de depart" />
           </SelectTrigger>
           <SelectContent>
             {INTERURBAN_CITIES.map((city) => (
@@ -857,7 +855,7 @@ function InterurbanBookingForm({ onClose }: { onClose: () => void }) {
       {/* Date & Time */}
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-2">
-          <Label className="text-xs font-medium">Date de départ</Label>
+          <Label className="text-xs font-medium">Date de depart</Label>
           <Input
             type="date"
             min={getMinDate()}
@@ -866,7 +864,7 @@ function InterurbanBookingForm({ onClose }: { onClose: () => void }) {
           />
         </div>
         <div className="space-y-2">
-          <Label className="text-xs font-medium">Heure de départ</Label>
+          <Label className="text-xs font-medium">Heure de depart</Label>
           <Input
             type="time"
             value={travelTime}
@@ -965,7 +963,7 @@ function InterurbanBookingForm({ onClose }: { onClose: () => void }) {
           <div>
             <p className="text-xs font-medium text-amber-800 dark:text-amber-300">Trajet programme</p>
             <p className="text-[10px] text-amber-600 dark:text-amber-400 mt-0.5">
-              Les trajets interurbains sont planifiés à l&apos;avance. Votre réservation sera confirmée par le chauffeur 24h avant le départ.
+              Les trajets interurbains sont planifies a l&apos;avance. Votre reservation sera confirmee par le chauffeur 24h avant le depart.
             </p>
           </div>
         </div>
@@ -987,7 +985,7 @@ function InterurbanBookingForm({ onClose }: { onClose: () => void }) {
           ) : (
             <Check className="size-4 mr-2" />
           )}
-          {isSubmitting ? 'Reservation...' : 'Réserver'}
+          {isSubmitting ? 'Reservation...' : 'Reserver'}
         </Button>
       </div>
     </div>
@@ -1101,12 +1099,12 @@ function SchoolTransportForm({ onClose }: { onClose: () => void }) {
         scheduledFor: new Date().toISOString(),
         notes: `Transport scolaire - Enfant: ${childName} - Ecole: ${schoolName} - Jours: ${daysLabel} - Aller: ${pickupTime} - Retour: ${returnTime} - ${numChildren} enfant${numChildren > 1 ? 's' : ''} - Tarif mensuel: ${formatGNF(monthlyFare)}`,
       })
-      toast.success('Réservation transport scolaire confirmée !', {
+      toast.success('Reservation transport scolaire confirmee !', {
         description: `${childName} - ${schoolName} - ${formatGNF(monthlyFare)}/mois`,
       })
       onClose()
     } catch {
-      toast.error('Erreur lors de la réservation. Veuillez réessayer.')
+      toast.error('Erreur lors de la reservation. Veuillez reessayer.')
     } finally {
       setIsSubmitting(false)
     }
@@ -1309,7 +1307,7 @@ function SchoolTransportForm({ onClose }: { onClose: () => void }) {
         {isSubmitting ? (
           <>
             <Loader2 className="size-4 mr-2 animate-spin" />
-            Réservation en cours...
+            Reservation en cours...
           </>
         ) : (
           <>

@@ -88,8 +88,8 @@ export async function GET(
           payment.status === 'processing'
             ? 'Veuillez confirmer le paiement sur votre telephone'
             : payment.status === 'completed'
-              ? 'Paiement effectué avec succès'
-              : 'Le paiement a échoué. Veuillez réessayer.',
+              ? 'Paiement effectue avec succes'
+              : 'Le paiement a echoue. Veuillez reessayer.',
         createdAt: payment.createdAt,
         completedAt: payment.completedAt,
       },
@@ -97,7 +97,7 @@ export async function GET(
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Erreur serveur';
     return NextResponse.json(
-      { success: false, error: `Erreur lors de la vérification du statut: ${message}` },
+      { success: false, error: `Erreur lors de la verification du statut: ${message}` },
       { status: 500 }
     );
   }

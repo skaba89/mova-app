@@ -394,7 +394,7 @@ function StepWelcome({
         variants={staggerItem}
       >
         <Shield className="w-3 h-3" />
-        Vos données sont protégées et sécurisées
+        Vos donnees sont protegees et securisees
       </motion.p>
     </motion.div>
   )
@@ -462,7 +462,7 @@ function StepLoginPhone({
       <motion.div className="text-center mb-8" variants={fadeUp} transition={{ delay: 0.1 }}>
         <h2 className="text-2xl font-bold text-foreground">Connexion</h2>
         <p className="text-sm text-muted-foreground mt-2">
-          Entrez votre numéro de telephone
+          Entrez votre numero de telephone
         </p>
       </motion.div>
 
@@ -570,7 +570,7 @@ function StepLoginPhone({
           onClick={onForgotPassword}
           className="text-sm text-muted-foreground hover:text-emerald-600 transition-colors"
         >
-          Mot de passe oublié ?
+          Mot de passe oublie ?
         </button>
         <button
           onClick={onGoSignup}
@@ -627,7 +627,7 @@ function StepOTP({
         setVerifying(true)
         setTimeout(() => {
           setVerifying(false)
-          toast.success('Code vérifié avec succès !')
+          toast.success('Code verifie avec succes !')
           onVerified()
         }, 800)
       }
@@ -641,7 +641,7 @@ function StepOTP({
     setVerifying(true)
     setTimeout(() => {
       setVerifying(false)
-      toast.success('Code vérifié avec succès !')
+      toast.success('Code verifie avec succes !')
       onVerified()
     }, 800)
   }, [otp, verifying, onVerified])
@@ -651,7 +651,7 @@ function StepOTP({
     setCountdown(59)
     setOtp('')
     setError('')
-    toast.info('Un nouveau code a été envoyé')
+    toast.info('Un nouveau code a ete envoye')
   }, [])
 
   const minutes = String(Math.floor(countdown / 60)).padStart(2, '0')
@@ -781,7 +781,7 @@ function StepOTP({
             <Loader2 className="w-5 h-5 animate-spin" />
           ) : (
             <>
-              Vérifier
+              Verifier
               <Shield className="ml-2 w-5 h-5" />
             </>
           )}
@@ -795,7 +795,7 @@ function StepOTP({
             onClick={onModifyNumber}
             className="text-sm text-muted-foreground hover:text-emerald-600 transition-colors"
           >
-            Modifier le numéro
+            Modifier le numero
           </button>
         </motion.div>
       )}
@@ -806,7 +806,7 @@ function StepOTP({
         variants={fadeUp}
         transition={{ delay: 0.45 }}
       >
-        Pour la démo, tous les codes a 4 chiffres sont acceptes
+        Pour la demo, tous les codes a 4 chiffres sont acceptes
       </motion.p>
     </motion.div>
   )
@@ -832,7 +832,7 @@ function StepSelectRole({
     {
       id: 'passenger',
       title: 'Passager',
-      description: 'Réservez des courses et livraisons',
+      description: 'Reservez des courses et livraisons',
       icon: <Car className="w-8 h-8 text-emerald-600" />,
     },
     {
@@ -958,7 +958,7 @@ function StepSignupInfo({
     if (formData.phone.length !== 9) {
       newErrors.phone = 'Numero de telephone invalide (9 chiffres requis)'
     } else if (!/^[56]\d{8}$/.test(formData.phone)) {
-      newErrors.phone = 'Le numéro doit commencer par 6 ou 5'
+      newErrors.phone = 'Le numero doit commencer par 6 ou 5'
     }
     if (formData.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
       newErrors.email = 'Adresse email invalide'
@@ -1041,7 +1041,7 @@ function StepSignupInfo({
       <motion.div className="text-center mb-6" variants={fadeUp} transition={{ delay: 0.1 }}>
         <h2 className="text-2xl font-bold text-foreground">Inscription</h2>
         <p className="text-sm text-muted-foreground mt-2">
-          Créer votre compte MOVA
+          Creer votre compte MOVA
         </p>
       </motion.div>
 
@@ -1268,7 +1268,7 @@ function StepSignupInfo({
                 <Loader2 className="w-5 h-5 animate-spin" />
               ) : (
                 <>
-                  Créer mon compte
+                  Creer mon compte
                   <ArrowRight className="ml-2 w-5 h-5" />
                 </>
               )}
@@ -1458,7 +1458,7 @@ function StepVehicleRegistration({
                   onChange={(e) => updateField('year', e.target.value)}
                   className="w-full h-11 px-3 rounded-xl border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring/50 focus:border-ring transition-colors"
                 >
-                  <option value="">Sélectionner</option>
+                  <option value="">Selectionner</option>
                   {years.map((y) => (
                     <option key={y} value={y}>
                       {y}
@@ -1804,7 +1804,7 @@ export default function AuthView() {
 
   // Forgot password handler (decorative)
   const handleForgotPassword = useCallback(() => {
-    toast.info('Un lien de réinitialisation vous sera envoyé par SMS')
+    toast.info('Un lien de reinitialisation vous sera envoye par SMS')
   }, [])
 
   // Progress steps config based on current flow
@@ -1938,7 +1938,7 @@ export default function AuthView() {
                   <StepOTP
                     phone={loginPhone}
                     title="Verification"
-                    subtitle="Entrez le code envoyé au"
+                    subtitle="Entrez le code envoye au"
                     onVerified={handleLoginOTPVerified}
                     onBack={() => navigateTo(STEP_LOGIN_PHONE)}
                     onModifyNumber={() => navigateTo(STEP_LOGIN_PHONE)}
@@ -1949,7 +1949,7 @@ export default function AuthView() {
               {/* Step 3: Login — Success / Select Role */}
               {currentStep === STEP_LOGIN_SUCCESS && (
                 <motion.div
-                  key="step-login-succèss"
+                  key="step-login-success"
                   custom={direction}
                   variants={slideVariants}
                   initial="enter"
@@ -2036,7 +2036,7 @@ export default function AuthView() {
                   <StepOTP
                     phone={`+224${formData.phone}`}
                     title="Verification"
-                    subtitle="Entrez le code envoyé au"
+                    subtitle="Entrez le code envoye au"
                     onVerified={handleSignupOTPVerified}
                     onBack={() => navigateTo(STEP_SIGNUP_ROLE)}
                     onModifyNumber={() => navigateTo(STEP_SIGNUP_INFO)}

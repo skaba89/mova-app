@@ -55,13 +55,6 @@ import {
   TableHead,
   TableCell,
 } from '@/components/ui/table'
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from '@/components/ui/dialog'
 import { toast } from 'sonner'
 import { useAppStore } from '@/lib/mova/store'
 
@@ -122,8 +115,8 @@ const scaleIn = {
    ═══════════════════════════════════════════════════════════════════════════════ */
 const navLinks = [
   { label: 'Services', href: '#services' },
-  { label: 'Comment ça marche', href: '#how-it-works' },
-  { label: 'Sécurité', href: '#safety' },
+  { label: 'Comment ca marche', href: '#how-it-works' },
+  { label: 'Securite', href: '#safety' },
   { label: 'Temoignages', href: '#testimonials' },
   { label: 'Tarifs', href: '#pricing' },
 ]
@@ -138,7 +131,7 @@ const servicesData: ServiceItem[] = [
   {
     icon: Package,
     title: 'Livraison',
-    desc: 'Envoyez vos colis rapidement et en toute sécurité. Suivi en temps réel inclus.',
+    desc: 'Envoyez vos colis rapidement et en toute securite. Suivi en temps reel inclus.',
     color: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300',
   },
   {
@@ -161,7 +154,7 @@ const servicesData: ServiceItem[] = [
   },
   {
     icon: Shield,
-    title: 'Sécurité',
+    title: 'Securite',
     desc: 'Bouton SOS, partage de trajet, suivi en direct et assurance trajet.',
     color: 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300',
   },
@@ -172,7 +165,7 @@ const stepsData = [
     num: '01',
     icon: Smartphone,
     title: 'Inscrivez-vous',
-    desc: 'Creez votre compte en 30 secondes avec votre numéro',
+    desc: 'Creez votre compte en 30 secondes avec votre numero',
   },
   {
     num: '02',
@@ -184,20 +177,20 @@ const stepsData = [
     num: '03',
     icon: Check,
     title: 'Profitez',
-    desc: 'Suivez votre course en temps réel et payez facilement',
+    desc: 'Suivez votre course en temps reel et payez facilement',
   },
 ]
 
 const safetyData = [
   { icon: Shield, title: 'Bouton SOS', desc: 'Alertez les secours en un tap' },
   { icon: Share2, title: 'Partage de trajet', desc: 'Vos proches suivent votre position' },
-  { icon: Check, title: 'Vérification chauffeurs', desc: 'Tous nos chauffeurs sont vérifiés' },
-  { icon: FileText, title: 'Assurance trajet', desc: 'Chaque course est assurée' },
+  { icon: Check, title: 'Verification chauffeurs', desc: 'Tous nos chauffeurs sont verifies' },
+  { icon: FileText, title: 'Assurance trajet', desc: 'Chaque course est assuree' },
 ]
 
 const countersData = [
   { value: 10000, suffix: '+', label: 'utilisateurs', icon: Users },
-  { value: 500, suffix: '+', label: 'chauffeurs vérifiés', icon: Car },
+  { value: 500, suffix: '+', label: 'chauffeurs verifies', icon: Car },
   { value: 50000, suffix: '+', label: 'courses completees', icon: MapPin },
   { value: 5, suffix: '', label: 'communes couvertes', icon: Map },
   { value: 4.8, suffix: '/5', label: 'note moyenne', icon: Star, decimals: 1 },
@@ -228,7 +221,7 @@ const testimonialsData: TestimonialItem[] = [
     role: 'Passager',
     zone: 'Dixinn',
     rating: 4,
-    quote: 'Le bouton SOS et le partage de trajet me rassurent beaucoup, surtout le soir. MOVA pense vraiment à la sécurité des femmes.',
+    quote: 'Le bouton SOS et le partage de trajet me rassurent beaucoup, surtout le soir. MOVA pense vraiment a la securite des femmes.',
     initials: 'FD',
     bgColor: 'bg-teal-500',
   },
@@ -246,7 +239,7 @@ const testimonialsData: TestimonialItem[] = [
     role: 'Passager',
     zone: 'Matoto',
     rating: 5,
-    quote: 'La livraison de colis est incroyable. J\'ai reçu un paquet de Madina a Kipe en moins d\'une heure. Service top !',
+    quote: 'La livraison de colis est incroyable. J\'ai recu un paquet de Madina a Kipe en moins d\'une heure. Service top !',
     initials: 'KC',
     bgColor: 'bg-purple-500',
   },
@@ -678,7 +671,7 @@ function HeroSection({
                   </div>
                   <p className="text-lg font-bold text-foreground">En route</p>
                   <p className="text-sm text-muted-foreground mt-1">
-                    Arrivée dans 3 min
+                    Arrivee dans 3 min
                   </p>
                   <div className="mt-3 flex justify-center gap-1">
                     <div className="h-2 w-2 rounded-full bg-emerald-500 animate-bounce" style={{ animationDelay: '0ms' }} />
@@ -953,7 +946,7 @@ function LiveRideSection() {
           <motion.div variants={fadeIn}>
             <Badge className="mb-4 px-4 py-1.5 border-emerald-200 bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300 dark:border-emerald-800">
               <MapPin className="mr-1.5 h-3.5 w-3.5" />
-              Temps réel
+              Temps reel
             </Badge>
           </motion.div>
           <motion.h2
@@ -968,7 +961,7 @@ function LiveRideSection() {
             custom={1}
             className="mx-auto mt-4 max-w-2xl text-lg text-muted-foreground"
           >
-            Suivez votre chauffeur en temps réel sur la carte. Exclusif MOVA.
+            Suivez votre chauffeur en temps reel sur la carte. Exclusif MOVA.
           </motion.p>
         </motion.div>
 
@@ -1042,7 +1035,7 @@ function LiveRideSection() {
                       <animate attributeName="opacity" values="0.3;0.1;0.3" dur="2s" repeatCount="indefinite" />
                     </circle>
                     <circle cx={95} cy={200} r="6" fill="#10b981" />
-                    <text x={95} y={185} textAnchor="middle" fill="#10b981" fontSize="9" fontWeight="bold">Départ</text>
+                    <text x={95} y={185} textAnchor="middle" fill="#10b981" fontSize="9" fontWeight="bold">Depart</text>
 
                     {/* Dropoff marker */}
                     <circle cx={250} cy={355} r="10" fill="#ef4444" opacity="0.3">
@@ -1050,7 +1043,7 @@ function LiveRideSection() {
                       <animate attributeName="opacity" values="0.3;0.1;0.3" dur="2s" repeatCount="indefinite" begin="0.5s" />
                     </circle>
                     <circle cx={250} cy={355} r="6" fill="#ef4444" />
-                    <text x={250} y={375} textAnchor="middle" fill="#ef4444" fontSize="9" fontWeight="bold">Arrivée</text>
+                    <text x={250} y={375} textAnchor="middle" fill="#ef4444" fontSize="9" fontWeight="bold">Arrivee</text>
 
                     {/* Zone labels */}
                     {mapZones.map((zone) => (
@@ -1124,12 +1117,12 @@ function LiveRideSection() {
                 <CardContent className="p-6">
                   <div className="flex items-center gap-2 mb-4">
                     <Clock className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
-                    <span className="text-sm font-semibold text-foreground">Temps d&apos;arrivée</span>
+                    <span className="text-sm font-semibold text-foreground">Temps d&apos;arrivee</span>
                   </div>
                   <p className="text-3xl font-bold text-emerald-600 dark:text-emerald-400">
                     {minutes} min {seconds.toString().padStart(2, '0')}s
                   </p>
-                  <p className="text-sm text-muted-foreground mt-1">Arrivée dans {minutes} min {seconds.toString().padStart(2, '0')}s</p>
+                  <p className="text-sm text-muted-foreground mt-1">Arrivee dans {minutes} min {seconds.toString().padStart(2, '0')}s</p>
                 </CardContent>
               </Card>
 
@@ -1159,7 +1152,7 @@ function LiveRideSection() {
                     {[
                       { label: 'Course acceptee', done: true },
                       { label: 'Chauffeur en route', done: true },
-                      { label: 'Arrivée', done: false },
+                      { label: 'Arrivee', done: false },
                     ].map((step, i) => (
                       <div key={step.label} className="flex items-center gap-3">
                         <div className={`flex h-7 w-7 items-center justify-center rounded-full border-2 ${step.done ? 'bg-emerald-500 border-emerald-500' : 'border-muted-foreground/30'}`}>
@@ -1204,7 +1197,7 @@ function HowItWorksSection() {
             custom={0}
             className="text-3xl font-bold tracking-tight sm:text-4xl"
           >
-            Comment ça marche ?
+            Comment ca marche ?
           </motion.h2>
           <motion.p
             variants={fadeUp}
@@ -1382,7 +1375,7 @@ function SafetySection() {
           <motion.div variants={fadeIn}>
             <Badge className="mb-4 px-4 py-1.5 border-emerald-200 bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300 dark:border-emerald-800">
               <Shield className="mr-1.5 h-3.5 w-3.5" />
-              Sécurité
+              Securite
             </Badge>
           </motion.div>
           <motion.h2
@@ -1390,7 +1383,7 @@ function SafetySection() {
             custom={0}
             className="text-3xl font-bold tracking-tight sm:text-4xl"
           >
-            Votre sécurité est notre priorité
+            Votre securite est notre priorite
           </motion.h2>
           <motion.p
             variants={fadeUp}
@@ -1442,7 +1435,7 @@ function SafetySection() {
               <span className="font-semibold text-foreground">Engagement MOVA</span>
             </div>
             <p className="text-sm text-muted-foreground leading-relaxed">
-              Tous nos chauffeurs sont vérifiés : contrôle d&apos;identité, vérification du permis,
+              Tous nos chauffeurs sont verifies : controle d&apos;identite, verification du permis,
               inspection du vehicule et evaluation continue par la communaute.
             </p>
           </div>
@@ -1592,7 +1585,7 @@ function DownloadSection({ onReserve }: { onReserve: () => void }) {
                 custom={2}
                 className="mt-4 max-w-xl text-lg text-emerald-100/90"
               >
-                Téléchargez MOVA et rejoignez des milliers de Conakryens qui se
+                Telechargez MOVA et rejoignez des milliers de Conakryens qui se
                 deplacent autrement.
               </motion.p>
 
@@ -1638,7 +1631,7 @@ function DownloadSection({ onReserve }: { onReserve: () => void }) {
                   <Download className="h-6 w-6 text-white" />
                   <div className="text-left">
                     <p className="text-[10px] text-emerald-100/80 leading-none">
-                      TÉLÉCHARGER SUR
+                      TELECHARGER SUR
                     </p>
                     <p className="text-sm font-semibold text-white leading-tight">
                       App Store
@@ -1657,7 +1650,7 @@ function DownloadSection({ onReserve }: { onReserve: () => void }) {
                   <span>4.8/5 sur Google Play</span>
                 </div>
                 <div className="h-4 w-px bg-white/30" />
-                <span>100K+ téléchargements</span>
+                <span>100K+ telechargements</span>
               </motion.div>
             </motion.div>
           </div>
@@ -1671,7 +1664,6 @@ function DownloadSection({ onReserve }: { onReserve: () => void }) {
    FOOTER
    ═══════════════════════════════════════════════════════════════════════════════ */
 function Footer({ scrollTo }: { scrollTo: (href: string) => void }) {
-  const [showComingSoon, setShowComingSoon] = useState(false)
   return (
     <footer className="border-t bg-white dark:bg-emerald-950/30 mt-auto">
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
@@ -1714,7 +1706,7 @@ function Footer({ scrollTo }: { scrollTo: (href: string) => void }) {
             <ul className="space-y-2.5">
               {['A propos', 'Carrieres', 'Presse', 'Blog'].map((item) => (
                 <li key={item}>
-                  <button onClick={() => setShowComingSoon(true)} className="text-sm text-muted-foreground hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors">
+                  <button onClick={() => toast.info('Page en construction')} className="text-sm text-muted-foreground hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors">
                     {item}
                   </button>
                 </li>
@@ -1728,7 +1720,7 @@ function Footer({ scrollTo }: { scrollTo: (href: string) => void }) {
             <ul className="space-y-2.5">
               {['Conditions', 'Confidentialite', 'Cookies'].map((item) => (
                 <li key={item}>
-                  <button onClick={() => setShowComingSoon(true)} className="text-sm text-muted-foreground hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors">
+                  <button onClick={() => toast.info('Page en construction')} className="text-sm text-muted-foreground hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors">
                     {item}
                   </button>
                 </li>
@@ -1756,19 +1748,6 @@ function Footer({ scrollTo }: { scrollTo: (href: string) => void }) {
           </div>
         </div>
       </div>
-      <Dialog open={showComingSoon} onOpenChange={setShowComingSoon}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Page bientot disponible</DialogTitle>
-            <DialogDescription>
-              Cette page est en cours de construction. Revenez bientot !
-            </DialogDescription>
-          </DialogHeader>
-          <div className="flex justify-end">
-            <Button onClick={() => setShowComingSoon(false)} className="mova-gradient rounded-xl">Compris</Button>
-          </div>
-        </DialogContent>
-      </Dialog>
     </footer>
   )
 }

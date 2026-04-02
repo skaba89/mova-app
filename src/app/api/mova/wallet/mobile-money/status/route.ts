@@ -21,7 +21,7 @@ export async function GET(request: NextRequest) {
     const wallet = await db.wallet.findUnique({ where: { userId } })
     if (!wallet) {
       return NextResponse.json(
-        { success: false, error: 'Portefeuille non trouvé' },
+        { success: false, error: 'Portefeuille non trouve' },
         { status: 404 }
       )
     }

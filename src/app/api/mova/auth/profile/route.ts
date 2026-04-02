@@ -51,7 +51,7 @@ export async function PUT(request: NextRequest) {
     })
     if (existingPhone) {
       return NextResponse.json(
-        { success: false, error: 'Ce numéro de téléphone est deja utilise' },
+        { success: false, error: 'Ce numero de telephone est deja utilise' },
         { status: 409 }
       )
     }
@@ -73,7 +73,7 @@ export async function PUT(request: NextRequest) {
   } catch (error: unknown) {
     if (error instanceof z.ZodError) {
       return NextResponse.json(
-        { success: false, error: error.issues[0]?.message || 'Données invalides' },
+        { success: false, error: error.issues[0]?.message || 'Donnees invalides' },
         { status: 400 }
       )
     }

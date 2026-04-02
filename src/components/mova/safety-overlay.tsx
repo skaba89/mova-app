@@ -132,7 +132,7 @@ function SosButton({ onClick }: { onClick: () => void }) {
       className="fixed bottom-6 right-6 z-50 flex flex-col items-center gap-1 cursor-pointer"
       whileHover={{ scale: 1.08 }}
       whileTap={{ scale: 0.95 }}
-      aria-label="Ouvrir le panneau de sécurité"
+      aria-label="Ouvrir le panneau de securite"
     >
       {/* Pulsing rings behind the button */}
       <span className="absolute inset-0 flex items-center justify-center pointer-events-none">
@@ -240,7 +240,7 @@ function TripSharing({
 
   const removeContact = (id: string) => {
     setContacts(contacts.filter((c) => c.id !== id))
-    toast('Contact d\'urgence supprimé')
+    toast('Contact d\'urgence supprime')
   }
 
   return (
@@ -393,7 +393,7 @@ function AddContactDialog({
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="contact-phone">Numéro de telephone</Label>
+            <Label htmlFor="contact-phone">Numero de telephone</Label>
             <Input
               id="contact-phone"
               placeholder="Ex: +224 661 00 00 00"
@@ -450,7 +450,7 @@ function LiveTracking({
               transition={{ duration: 1.5, repeat: Infinity }}
             />
             <span className="text-sm font-medium text-emerald-800">
-              Votre position est partagee en temps réel
+              Votre position est partagee en temps reel
             </span>
           </div>
 
@@ -554,15 +554,15 @@ function SafetyVerification() {
     <section className="space-y-3">
       <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
         <Lock className="h-4 w-4 text-emerald-600" />
-        Vérification de sécurité
+        Verification de securite
       </h3>
 
       <Card className="mova-card-hover p-4 border-emerald-200 bg-emerald-50/50">
         <div className="space-y-3">
-          {/* Vérification code display */}
+          {/* Verification code display */}
           <div className="text-center">
             <p className="text-xs text-muted-foreground mb-2">
-              Code de vérification
+              Code de verification
             </p>
             <div className="inline-flex items-center gap-1.5 rounded-xl bg-white border-2 border-emerald-300 px-4 py-2.5 shadow-sm">
               {verificationCode.split('-').map((digit, i) => (
@@ -579,7 +579,7 @@ function SafetyVerification() {
           </div>
 
           <p className="text-xs text-center text-muted-foreground">
-            Ce code est vérifié au debut de chaque course
+            Ce code est verifie au debut de chaque course
           </p>
 
           <Separator className="bg-emerald-200/50" />
@@ -602,14 +602,14 @@ function SafetyVerification() {
 function SafetyFeaturesList() {
   const features = [
     {
-      label: 'Vérification conducteur',
-      description: 'Contrôle des documents',
+      label: 'Verification conducteur',
+      description: 'Controle des documents',
       active: true,
       icon: FileText,
     },
     {
       label: 'Partage de trajet en direct',
-      description: 'Suivi GPS en temps réel',
+      description: 'Suivi GPS en temps reel',
       active: true,
       icon: MapPin,
     },
@@ -621,19 +621,19 @@ function SafetyFeaturesList() {
     },
     {
       label: 'Bouton SOS',
-      description: 'Accès rapide aux secours',
+      description: 'Acces rapide aux secours',
       active: true,
       icon: ShieldAlert,
     },
     {
-      label: 'Code de vérification passager',
+      label: 'Code de verification passager',
       description: 'Code unique par course',
       active: true,
       icon: Lock,
     },
     {
-      label: 'Masquage numéro de telephone',
-      description: 'Protection de vos données',
+      label: 'Masquage numero de telephone',
+      description: 'Protection de vos donnees',
       active: true,
       icon: Eye,
     },
@@ -650,13 +650,13 @@ function SafetyFeaturesList() {
       icon: AlertTriangle,
     },
     {
-      label: 'Numéro d\'urgence integre',
+      label: 'Numero d\'urgence integre',
       description: 'Police, SAMU, Pompiers',
       active: true,
       icon: Phone,
     },
     {
-      label: 'Route sécurisée',
+      label: 'Route securisee',
       description: 'Evitement zones dangereuses',
       active: false,
       icon: Route,
@@ -667,7 +667,7 @@ function SafetyFeaturesList() {
     <section className="space-y-3">
       <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
         <ShieldCheck className="h-4 w-4 text-emerald-600" />
-        Fonctionnalités de sécurité
+        Fonctionnalites de securite
       </h3>
 
       <div className="space-y-1.5 max-h-72 overflow-y-auto mova-scrollbar pr-1">
@@ -705,7 +705,7 @@ function SafetyFeaturesList() {
                 <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
               ) : (
                 <Badge variant="secondary" className="text-[10px] shrink-0">
-                  Bientôt
+                  Bientot
                 </Badge>
               )}
             </div>
@@ -743,7 +743,7 @@ function IncidentReportDialog({
       return
     }
     toast.success(
-      'Signalement envoyé. Notre équipe vous contactera dans l\'heure.',
+      'Signalement envoye. Notre equipe vous contactera dans l\'heure.',
       { duration: 5000 }
     )
     resetForm()
@@ -751,7 +751,7 @@ function IncidentReportDialog({
   }
 
   const handleSupport = () => {
-    toast.success('Demande de support envoyée. Un agent vous contactera.')
+    toast.success('Demande de support envoyee. Un agent vous contactera.')
     onOpenChange(false)
   }
 
@@ -764,7 +764,7 @@ function IncidentReportDialog({
             Signaler un incident
           </DialogTitle>
           <DialogDescription>
-            Décrivez la situation afin que nous puissions vous aider rapidement.
+            Decrivez la situation afin que nous puissions vous aider rapidement.
           </DialogDescription>
         </DialogHeader>
 
@@ -780,7 +780,7 @@ function IncidentReportDialog({
               onValueChange={(v) => setReport({ ...report, type: v })}
             >
               <SelectTrigger className="w-full">
-                <SelectValue placeholder="Sélectionnez le type" />
+                <SelectValue placeholder="Selectionnez le type" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="accident">
@@ -816,7 +816,7 @@ function IncidentReportDialog({
               {[
                 { value: 'faible', label: 'Faible', color: 'text-amber-600' },
                 { value: 'moyen', label: 'Moyen', color: 'text-orange-600' },
-                { value: 'eleve', label: 'Élevé', color: 'text-red-500' },
+                { value: 'eleve', label: 'Eleve', color: 'text-red-500' },
                 { value: 'critique', label: 'Critique', color: 'text-red-700' },
               ].map((item) => (
                 <Label
@@ -845,7 +845,7 @@ function IncidentReportDialog({
             </Label>
             <Textarea
               id="incident-desc"
-              placeholder="Décrivez l'incident en détail..."
+              placeholder="Decrivez l'incident en detail..."
               value={report.description}
               onChange={(e) => setReport({ ...report, description: e.target.value })}
               className="min-h-[100px] resize-none"
@@ -975,10 +975,10 @@ export function SafetyOverlay() {
               <div className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-100">
                 <ShieldAlert className="h-4 w-4 text-emerald-700" />
               </div>
-              Centre de Sécurité
+              Centre de Securite
             </SheetTitle>
             <SheetDescription>
-              Gerez votre sécurité et celle de vos proches
+              Gerez votre securite et celle de vos proches
             </SheetDescription>
           </SheetHeader>
 
@@ -1007,7 +1007,7 @@ export function SafetyOverlay() {
 
             <Separator />
 
-            {/* Section 4: Safety Vérification */}
+            {/* Section 4: Safety Verification */}
             <SafetyVerification />
 
             <Separator />

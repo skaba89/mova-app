@@ -52,8 +52,6 @@ import {
   Zap,
 } from 'lucide-react'
 
-import NotificationPanel from "@/components/mova/notification-panel"
-
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
 const fmt = (amount: number) =>
@@ -81,7 +79,7 @@ function mapWalletTransaction(tx: WalletTransactionData): Transaction {
       subtitle = 'Via ' + (tx.provider || 'Mobile Money')
     } else {
       uiType = 'bonus'
-      title = tx.description || 'Crédit reçu'
+      title = tx.description || 'Credit recu'
       subtitle = 'Bonus'
     }
   } else if (tx.type === 'debit') {
@@ -90,12 +88,12 @@ function mapWalletTransaction(tx: WalletTransactionData): Transaction {
     subtitle = tx.method || 'Wallet'
   } else if (tx.type === 'transfer_in') {
     uiType = 'virement'
-    title = tx.description || 'Virement reçu'
-    subtitle = 'Reçu avec succès'
+    title = tx.description || 'Virement recu'
+    subtitle = 'Recu avec succes'
   } else if (tx.type === 'transfer_out') {
     uiType = 'virement'
-    title = tx.description || 'Virement envoyé'
-    subtitle = 'Envoyé avec succès'
+    title = tx.description || 'Virement envoye'
+    subtitle = 'Envoye avec succes'
   }
 
   // Format date
@@ -437,7 +435,7 @@ function AccueilTab({
             </div>
             <div className="min-w-0">
               <p className="text-sm font-semibold">Virement</p>
-              <p className="text-[11px] text-muted-foreground truncate">Envoyer à un contact</p>
+              <p className="text-[11px] text-muted-foreground truncate">Envoyer a un contact</p>
             </div>
           </CardContent>
         </Card>
@@ -479,7 +477,7 @@ function AccueilTab({
           <div className="flex items-center justify-between">
             <CardTitle className="text-base flex items-center gap-2">
               <Receipt className="size-4 text-emerald-600" />
-              Transactions récentes
+              Transactions recentes
             </CardTitle>
             <Button
               variant="ghost"
@@ -582,7 +580,7 @@ function AccueilTab({
               </div>
               <div className="space-y-1 flex-1">
                 <div className="flex items-center gap-2">
-                  <span className="font-semibold text-sm">Offre spéciale!</span>
+                  <span className="font-semibold text-sm">Offre speciale!</span>
                   <Badge className="bg-white/20 text-white text-[10px] hover:bg-white/20 border-0">Limite</Badge>
                 </div>
                 <p className="text-xs text-white/90">
@@ -611,7 +609,7 @@ function RechargerTab({ balance, userId }: { balance: number; userId: string }) 
   const [topUpDefaultAmount, setTopUpDefaultAmount] = useState<number | null>(null)
 
   const handleTopUpSuccess = useCallback((newBalance: number) => {
-    toast.success(`Recharge effectuée avec succès! Nouveau solde: ${fmt(newBalance)}`)
+    toast.success(`Recharge effectuee avec succes! Nouveau solde: ${fmt(newBalance)}`)
     setTopUpOpen(false)
     setTopUpDefaultAmount(null)
   }, [])
@@ -679,7 +677,7 @@ function RechargerTab({ balance, userId }: { balance: number; userId: string }) 
       {/* Payment Methods */}
       <Card>
         <CardHeader className="pb-3">
-          <CardTitle className="text-base">Méthodes de paiement</CardTitle>
+          <CardTitle className="text-base">Methodes de paiement</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="flex items-center gap-3 p-3 rounded-xl border border-orange-200 dark:border-orange-800 bg-orange-50/50 dark:bg-orange-900/10">
@@ -688,7 +686,7 @@ function RechargerTab({ balance, userId }: { balance: number; userId: string }) 
             </div>
             <div className="flex-1">
               <p className="text-sm font-medium">Orange Money</p>
-              <p className="text-xs text-muted-foreground">Paiement instantané</p>
+              <p className="text-xs text-muted-foreground">Paiement instantane</p>
             </div>
             <ChevronRight className="size-4 text-muted-foreground" />
           </div>
@@ -698,7 +696,7 @@ function RechargerTab({ balance, userId }: { balance: number; userId: string }) 
             </div>
             <div className="flex-1">
               <p className="text-sm font-medium">MTN Mobile Money</p>
-              <p className="text-xs text-muted-foreground">Paiement instantané</p>
+              <p className="text-xs text-muted-foreground">Paiement instantane</p>
             </div>
             <ChevronRight className="size-4 text-muted-foreground" />
           </div>
@@ -744,11 +742,11 @@ function EnvoyerTab({ balance, transactions, rawTransactions, userId }: { balanc
 
   const handleSend = useCallback(() => {
     if (!phone.trim()) {
-      toast.error('Veuillez entrer un numéro de téléphone')
+      toast.error('Veuillez entrer un numero de telephone')
       return
     }
     if (!isValidGNPhone(phone.trim())) {
-      toast.error('Numéro de téléphone invalide. Format: +224 6XX XX XX XX')
+      toast.error('Numero de telephone invalide. Format: +224 6XX XX XX XX')
       return
     }
     if (!amount || Number(amount) <= 0) {
@@ -763,13 +761,13 @@ function EnvoyerTab({ balance, transactions, rawTransactions, userId }: { balanc
       { fromUserId: userId, toUserId: phone.trim(), amount: Number(amount) },
       {
         onSuccess: (data) => {
-          toast.success(`Transfert réussi ! ${fmt(data.amount)} envoyé avec succès`)
+          toast.success(`Transfert reussi ! ${fmt(data.amount)} envoye avec succes`)
           setPhone('')
           setAmount('')
           setNote('')
         },
         onError: (err) => {
-          toast.error(err.message || 'Erreur lors du transfert. Veuillez réessayer.')
+          toast.error(err.message || 'Erreur lors du transfert. Veuillez reessayer.')
         },
       }
     )
@@ -781,7 +779,7 @@ function EnvoyerTab({ balance, transactions, rawTransactions, userId }: { balanc
 
   const handleSelectContact = useCallback((contact: FrequentContact) => {
     setPhone(contact.phone)
-    toast.info(`Contact ${contact.name} sélectionné`)
+    toast.info(`Contact ${contact.name} selectionne`)
   }, [])
 
   return (
@@ -810,7 +808,7 @@ function EnvoyerTab({ balance, transactions, rawTransactions, userId }: { balanc
         <CardContent className="space-y-4">
           {/* Phone Input */}
           <div className="space-y-1.5">
-            <label className="text-sm font-medium">Numéro du destinataire</label>
+            <label className="text-sm font-medium">Numero du destinataire</label>
             <div className="relative">
               <Phone className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
               <Input
@@ -935,7 +933,7 @@ function EnvoyerTab({ balance, transactions, rawTransactions, userId }: { balanc
         <CardHeader className="pb-3">
           <CardTitle className="text-base flex items-center gap-2">
             <Clock className="size-4 text-emerald-600" />
-            Transferts récents
+            Transferts recents
           </CardTitle>
         </CardHeader>
         <CardContent className="p-0 pb-2">
@@ -1029,7 +1027,7 @@ function ActiviteTab({
     link.click()
     URL.revokeObjectURL(url)
 
-    toast.success('Export téléchargé !')
+    toast.success('Export telecharge !')
   }, [filteredTransactions])
 
   // Group transactions by dateGroup
@@ -1299,8 +1297,8 @@ function StatistiquesTab({ transactions }: { transactions: Transaction[] }) {
           <CardContent className="p-4 flex items-center gap-3">
             <BarChart3 className="size-5 text-amber-500 flex-shrink-0" />
             <div>
-              <p className="text-sm font-medium text-amber-700 dark:text-amber-400">Données non disponibles</p>
-              <p className="text-xs text-amber-600 dark:text-amber-500 mt-0.5">Données disponibles après des transactions. Les statistiques ci-dessous sont des exemples illustratifs.</p>
+              <p className="text-sm font-medium text-amber-700 dark:text-amber-400">Donnees non disponibles</p>
+              <p className="text-xs text-amber-600 dark:text-amber-500 mt-0.5">Donnees disponibles apres des transactions. Les statistiques ci-dessous sont des exemples illustratifs.</p>
             </div>
           </CardContent>
         </Card>
@@ -1435,7 +1433,7 @@ function StatistiquesTab({ transactions }: { transactions: Transaction[] }) {
         <CardHeader className="pb-3">
           <CardTitle className="text-base flex items-center gap-2">
             <PieChart className="size-4 text-emerald-600" />
-            Méthodes de paiement
+            Methodes de paiement
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -1495,7 +1493,6 @@ export default function WalletView() {
   const { user, goBack } = useAppStore()
   const { theme, setTheme } = useTheme()
   const [activeTab, setActiveTab] = useState<TabValue>('accueil')
-  const [showNotifications, setShowNotifications] = useState(false)
   const [showBalance, setShowBalance] = useState(true)
   const [mounted, setMounted] = useState(false)
 
@@ -1572,7 +1569,7 @@ export default function WalletView() {
             variant="ghost"
             size="icon"
             className="rounded-full relative"
-            onClick={() => setShowNotifications(true)}
+            onClick={() => toast.info('3 nouvelles notifications')}
           >
             <Bell className="size-5" />
             <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-red-500" />
@@ -1650,7 +1647,6 @@ export default function WalletView() {
           </div>
         </div>
       </div>
-      <NotificationPanel open={showNotifications} onOpenChange={setShowNotifications} />
     </div>
   )
 }

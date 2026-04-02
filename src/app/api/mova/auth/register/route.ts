@@ -8,7 +8,7 @@ export const runtime = 'nodejs'
 const registerSchema = z.object({
   name: z.string().min(2, 'Le nom doit avoir au moins 2 caracteres'),
   email: z.email('Email invalide'),
-  phone: z.string().min(10, 'Numéro de telephone invalide'),
+  phone: z.string().min(10, 'Numero de telephone invalide'),
   password: z.string().min(6, 'Le mot de passe doit avoir au moins 6 caracteres'),
   role: z.enum(['passenger', 'driver']).default('passenger'),
 })
@@ -31,7 +31,7 @@ export async function POST(request: NextRequest) {
           success: false,
           error: existingUser.email === email
             ? 'Un compte avec cet email existe deja'
-            : 'Un compte avec ce numéro de téléphone existe deja',
+            : 'Un compte avec ce numero de telephone existe deja',
         },
         { status: 409 }
       )
@@ -87,7 +87,7 @@ export async function POST(request: NextRequest) {
   } catch (error: unknown) {
     if (error instanceof z.ZodError) {
       return NextResponse.json(
-        { success: false, error: error.issues[0]?.message || 'Données invalides' },
+        { success: false, error: error.issues[0]?.message || 'Donnees invalides' },
         { status: 400 }
       )
     }

@@ -45,7 +45,7 @@ export async function GET(
 
     if (!ticket) {
       return NextResponse.json(
-        { success: false, error: 'Ticket non trouvé' },
+        { success: false, error: 'Ticket non trouve' },
         { status: 404 }
       )
     }
@@ -94,7 +94,7 @@ export async function PATCH(
 
     if (index === -1) {
       return NextResponse.json(
-        { success: false, error: 'Ticket non trouvé' },
+        { success: false, error: 'Ticket non trouve' },
         { status: 404 }
       )
     }
@@ -114,7 +114,7 @@ export async function PATCH(
   } catch (error: unknown) {
     if (error instanceof z.ZodError) {
       return NextResponse.json(
-        { success: false, error: error.issues[0]?.message || 'Données invalides' },
+        { success: false, error: error.issues[0]?.message || 'Donnees invalides' },
         { status: 400 }
       )
     }

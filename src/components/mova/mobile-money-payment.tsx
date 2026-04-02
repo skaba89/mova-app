@@ -197,8 +197,8 @@ export function MobileMoneyPayment({
       if (attempts > maxAttempts) {
         if (pollingRef.current) clearInterval(pollingRef.current)
         setStep('error')
-        setErrorMessage('Délai de paiement dépassé. Veuillez réessayer.')
-        onError?.('Délai de paiement dépassé')
+        setErrorMessage('Delai de paiement depasse. Veuillez reessayer.')
+        onError?.('Delai de paiement depasse')
         return
       }
 
@@ -224,8 +224,8 @@ export function MobileMoneyPayment({
             if (pollingRef.current) clearInterval(pollingRef.current)
             if (countdownRef.current) clearInterval(countdownRef.current)
             setStep('error')
-            setErrorMessage('Le paiement a échoué. Veuillez vérifier votre solde et réessayer.')
-            onError?.('Paiement échoué')
+            setErrorMessage('Le paiement a echoue. Veuillez verifier votre solde et reessayer.')
+            onError?.('Paiement echoue')
           }
         }
       } catch {
@@ -241,7 +241,7 @@ export function MobileMoneyPayment({
     // Validate phone number
     const phoneRegex = /^\+224\s?[67]\d{2}\s?\d{2}\s?\d{2}\s?\d{2}$/
     if (!phoneRegex.test(phoneNumber)) {
-      onError?.('Format de numéro invalide. Utilisez +224 6XX XX XX XX ou +224 7XX XX XX XX')
+      onError?.('Format de numero invalide. Utilisez +224 6XX XX XX XX ou +224 7XX XX XX XX')
       return
     }
 
@@ -277,7 +277,7 @@ export function MobileMoneyPayment({
       }
     } catch {
       setStep('error')
-      setErrorMessage('Erreur de connexion. Veuillez verifier votre réseau et réessayer.')
+      setErrorMessage('Erreur de connexion. Veuillez verifier votre reseau et reessayer.')
       onError?.('Erreur de connexion')
     } finally {
       setIsSubmitting(false)
@@ -295,7 +295,7 @@ export function MobileMoneyPayment({
     provider: 'Choisir un operateur',
     details: 'Details du paiement',
     processing: 'Traitement en cours',
-    success: 'Paiement réussi',
+    success: 'Paiement reussi',
     error: 'Erreur de paiement',
   }
 
@@ -328,10 +328,10 @@ export function MobileMoneyPayment({
               {stepTitles[step]}
             </DialogTitle>
             <DialogDescription className="text-white/80 text-sm">
-              {step === 'provider' && 'Sélectionnez votre operateur Mobile Money'}
+              {step === 'provider' && 'Selectionnez votre operateur Mobile Money'}
               {step === 'details' && `${purpose} - ${fmt(amount)}`}
               {step === 'processing' && 'Veuillez confirmer le paiement sur votre telephone'}
-              {step === 'success' && 'Votre paiement a été effectue avec succès'}
+              {step === 'success' && 'Votre paiement a ete effectue avec succes'}
               {step === 'error' && 'Une erreur est survenue lors du paiement'}
             </DialogDescription>
           </DialogHeader>
@@ -384,7 +384,7 @@ export function MobileMoneyPayment({
                     </div>
                     {selectedProvider === 'orange_money' && (
                       <Badge className="absolute top-2 right-2 bg-orange-500 text-white text-[10px] px-1.5 py-0">
-                        Sélectionné
+                        Selectionne
                       </Badge>
                     )}
                   </button>
@@ -409,7 +409,7 @@ export function MobileMoneyPayment({
                     </div>
                     {selectedProvider === 'mtn' && (
                       <Badge className="absolute top-2 right-2 bg-amber-500 text-white text-[10px] px-1.5 py-0">
-                        Sélectionné
+                        Selectionne
                       </Badge>
                     )}
                   </button>
@@ -464,7 +464,7 @@ export function MobileMoneyPayment({
                   </div>
                   <p className="text-xs text-muted-foreground mt-1.5 flex items-center gap-1">
                     <Shield className="size-3 text-emerald-500" />
-                    Votre numéro est sécurisé et ne sera jamais partage
+                    Votre numero est securise et ne sera jamais partage
                   </p>
                 </div>
 
@@ -619,9 +619,9 @@ export function MobileMoneyPayment({
                 </div>
 
                 <div className="text-center space-y-2">
-                  <p className="font-bold text-xl text-emerald-600">Paiement réussi!</p>
+                  <p className="font-bold text-xl text-emerald-600">Paiement reussi!</p>
                   <p className="text-sm text-muted-foreground">
-                    Votre paiement de {fmt(amount)} a été effectue avec succès
+                    Votre paiement de {fmt(amount)} a ete effectue avec succes
                   </p>
                 </div>
 
@@ -629,7 +629,7 @@ export function MobileMoneyPayment({
                 <div className="border rounded-xl overflow-hidden">
                   <div className="bg-muted/50 px-4 py-2">
                     <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                      Reçu de paiement
+                      Recu de paiement
                     </p>
                   </div>
                   <div className="p-4 space-y-3">
@@ -664,7 +664,7 @@ export function MobileMoneyPayment({
                 <div className="flex items-center gap-2 p-3 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800">
                   <MessageSquare className="size-4 text-emerald-600 flex-shrink-0" />
                   <p className="text-xs text-emerald-700 dark:text-emerald-400">
-                    Reçu envoye par SMS a votre numéro de telephone
+                    Reçu envoye par SMS a votre numero de telephone
                   </p>
                 </div>
 
@@ -699,13 +699,13 @@ export function MobileMoneyPayment({
                 </div>
 
                 <div className="text-center space-y-2">
-                  <p className="font-bold text-xl text-red-500">Paiement échoué</p>
+                  <p className="font-bold text-xl text-red-500">Paiement echoue</p>
                   <p className="text-sm text-muted-foreground">{errorMessage}</p>
                 </div>
 
                 <div className="p-3 rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800">
                   <p className="text-xs text-amber-700 dark:text-amber-400">
-                    <strong>Conseil:</strong> Vérifiez que vous avez suffisamment de solde sur votre compte Mobile Money et que votre numéro est correct.
+                    <strong>Conseil:</strong> Verifiez que vous avez suffisamment de solde sur votre compte Mobile Money et que votre numero est correct.
                   </p>
                 </div>
 
@@ -724,7 +724,7 @@ export function MobileMoneyPayment({
                       setErrorMessage('')
                     }}
                   >
-                    Réessayer
+                    Reessayer
                     <ArrowRight className="size-4 ml-2" />
                   </Button>
                 </div>

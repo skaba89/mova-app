@@ -176,7 +176,7 @@ function getPrefIcon(pref: string) {
 
 function getPublishStatusInfo(status: CarpoolStatus) {
   const map: Record<CarpoolStatus, { label: string; className: string }> = {
-    upcoming: { label: 'À venir', className: 'bg-blue-100 text-blue-800 border-blue-200' },
+    upcoming: { label: 'A venir', className: 'bg-blue-100 text-blue-800 border-blue-200' },
     in_progress: { label: 'En cours', className: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
     completed: { label: 'Terminé', className: 'bg-gray-100 text-gray-600 border-gray-200' },
     cancelled: { label: 'Annulé', className: 'bg-red-100 text-red-800 border-red-200' },

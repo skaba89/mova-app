@@ -66,9 +66,9 @@ function formatGNF(amount: number): string {
 }
 
 function getMultiplierLabel(value: number): string {
-  if (value > 1.25) return 'très élevé';
-  if (value > 1.15) return 'élevé';
-  if (value > 1.05) return 'légèrement élevé';
+  if (value > 1.25) return 'tres eleve';
+  if (value > 1.15) return 'eleve';
+  if (value > 1.05) return 'legerement eleve';
   if (value === 1.0) return 'normal';
   return 'reduit';
 }
@@ -195,7 +195,7 @@ export function PricingDisplay({
                 <TrendingUp className="h-4 w-4" />
               </motion.div>
               {meta.isSurge
-                ? `Demande élevée — tarif majore de +${meta.surgePercent}%`
+                ? `Demande elevee — tarif majore de +${meta.surgePercent}%`
                 : 'Conditions particulieres appliquees'}
             </div>
           </motion.div>
@@ -327,7 +327,7 @@ export function PricingDisplay({
             className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
           >
             <Receipt className="h-4 w-4" />
-            <span className="font-medium">Détail du tarif</span>
+            <span className="font-medium">Detail du tarif</span>
             <motion.div
               animate={{ rotate: expanded ? 180 : 0 }}
               transition={{ duration: 0.2 }}
@@ -413,7 +413,7 @@ export function PricingDisplay({
         {/* ---- Info footer ---- */}
         <p className="text-xs text-muted-foreground flex items-start gap-1.5">
           <Info className="h-3.5 w-3.5 mt-0.5 shrink-0" />
-          Le tarif peut varier selon les conditions de trafic en temps réel. Le prix est garanti si verrouillé.
+          Le tarif peut varier selon les conditions de trafic en temps reel. Le prix est garanti si verrouille.
         </p>
       </CardContent>
     </Card>
