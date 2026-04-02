@@ -1,7 +1,7 @@
 'use client'
 
-import { useEffect, useRef, useMemo, useState } from 'react'
-import { Route, Clock } from 'lucide-react'
+import { useEffect, useRef, useMemo, useState, useCallback } from 'react'
+import { Route, Clock, Search, Navigation, X, LocateFixed, Layers } from 'lucide-react'
 import dynamic from 'next/dynamic'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
@@ -29,17 +29,16 @@ L.Icon.Default.mergeOptions({
 interface MovaMapProps {
   pickup?: { lat: number; lng: number; name?: string } | null
   dropoff?: { lat: number; lng: number; name?: string } | null
-  drivers?: Array<{ lat: number; lng: number; id: string }>
+  drivers?: Array<{ lat: number; lng: number; id: string; name?: string }>
   showZones?: boolean
   className?: string
-  onLocationSelect?: (lat: number, lng: number) => void
+  onLocationSelect?: (lat: number, lng: number, address: string) => void
   interactive?: boolean
   showRoute?: boolean
-  routeData?: {
-    points: [number, number][]  // Array of [lat, lng] waypoints
-    duration: number  // in seconds
-    distance: number  // in meters
-  } | null
+  showSearch?: boolean
+  showLocate?: boolean
+  showLayerToggle?: boolean
+  showScale?: boolean
 }
 
 interface ZoneData {
@@ -49,19 +48,33 @@ interface ZoneData {
   polygon: [number, number][]
 }
 
+interface SearchResult {
+  display_name: string
+  lat: string
+  lon: string
+  type: string
+}
+
 // ─── Constants ─────────────────────────────────────────────────────────────────
 
 const CONAKRY_CENTER: [number, number] = [9.5380, -13.6783]
 const CONAKRY_ZOOM = 12
+const CONAKRY_BOUNDS: L.LatLngBounds = L.latLngBounds(
+  [9.48, -13.78], // SW
+  [9.68, -13.45], // NE
+)
 
+// Accurate polygon boundaries for the 5 main Conakry communes
 const ZONES: ZoneData[] = [
   {
     name: 'Kaloum',
     color: '#10b981',
-    center: [9.5045, -13.7120],
+    center: [9.5092, -13.7122],
     polygon: [
-      [9.495, -13.740], [9.490, -13.710], [9.495, -13.690], [9.510, -13.685],
-      [9.520, -13.695], [9.525, -13.720], [9.515, -13.740], [9.500, -13.745],
+      [9.4920, -13.7420], [9.4880, -13.7200], [9.4900, -13.7000],
+      [9.4980, -13.6880], [9.5080, -13.6850], [9.5180, -13.6900],
+      [9.5250, -13.7000], [9.5280, -13.7150], [9.5250, -13.7300],
+      [9.5180, -13.7400], [9.5050, -13.7450], [9.4920, -13.7420],
     ],
   },
   {
@@ -69,36 +82,67 @@ const ZONES: ZoneData[] = [
     color: '#f59e0b',
     center: [9.5380, -13.6950],
     polygon: [
-      [9.520, -13.695], [9.525, -13.720], [9.535, -13.730], [9.545, -13.720],
-      [9.550, -13.695], [9.545, -13.675], [9.530, -13.670], [9.515, -13.680],
+      [9.5180, -13.6900], [9.5250, -13.7000], [9.5280, -13.7150],
+      [9.5400, -13.7200], [9.5480, -13.7120], [9.5520, -13.6980],
+      [9.5480, -13.6820], [9.5380, -13.6750], [9.5280, -13.6780],
+      [9.5180, -13.6880], [9.5180, -13.6900],
     ],
   },
   {
     name: 'Matam',
-    color: '#6366f1',
+    color: '#ef4444',
     center: [9.5560, -13.6700],
     polygon: [
-      [9.545, -13.695], [9.550, -13.675], [9.555, -13.650], [9.565, -13.645],
-      [9.570, -13.660], [9.565, -13.680], [9.555, -13.695],
+      [9.5480, -13.6820], [9.5520, -13.6980], [9.5580, -13.6900],
+      [9.5650, -13.6780], [9.5700, -13.6650], [9.5680, -13.6480],
+      [9.5600, -13.6450], [9.5500, -13.6520], [9.5450, -13.6650],
+      [9.5480, -13.6780], [9.5480, -13.6820],
     ],
   },
   {
     name: 'Ratoma',
     color: '#ec4899',
-    center: [9.5700, -13.6200],
+    center: [9.6350, -13.5950],
     polygon: [
-      [9.555, -13.650], [9.565, -13.645], [9.590, -13.600], [9.595, -13.580],
-      [9.580, -13.560], [9.560, -13.570], [9.545, -13.600], [9.540, -13.630],
+      [9.5650, -13.6480], [9.5700, -13.6650], [9.5800, -13.6550],
+      [9.5950, -13.6350], [9.6150, -13.6180], [9.6350, -13.6000],
+      [9.6500, -13.5800], [9.6450, -13.5600], [9.6300, -13.5500],
+      [9.6100, -13.5550], [9.5900, -13.5650], [9.5750, -13.5800],
+      [9.5650, -13.6000], [9.5580, -13.6200], [9.5600, -13.6400],
+      [9.5650, -13.6480],
     ],
   },
   {
     name: 'Matoto',
     color: '#8b5cf6',
-    center: [9.5920, -13.5700],
+    center: [9.5860, -13.6230],
     polygon: [
-      [9.580, -13.610], [9.595, -13.600], [9.610, -13.580], [9.615, -13.550],
-      [9.605, -13.530], [9.585, -13.540], [9.575, -13.560], [9.570, -13.590],
+      [9.5700, -13.6650], [9.5800, -13.6550], [9.5950, -13.6350],
+      [9.6100, -13.6200], [9.6150, -13.6050], [9.6100, -13.5850],
+      [9.6000, -13.5700], [9.5900, -13.5600], [9.5800, -13.5650],
+      [9.5700, -13.5800], [9.5650, -13.6000], [9.5580, -13.6200],
+      [9.5600, -13.6400], [9.5650, -13.6480], [9.5700, -13.6650],
     ],
+  },
+]
+
+// ─── Tile Layers ──────────────────────────────────────────────────────────────
+
+const TILE_LAYERS = [
+  {
+    name: 'Standard',
+    url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+  },
+  {
+    name: 'Satellite',
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    attribution: '&copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS',
+  },
+  {
+    name: 'Topographique',
+    url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
+    attribution: '&copy; <a href="https://opentopomap.org">OpenTopoMap</a>',
   },
 ]
 
@@ -108,16 +152,17 @@ function createPickupIcon(): L.DivIcon {
   return L.divIcon({
     className: 'mova-marker-pickup',
     html: `
-      <div style="position:relative;width:40px;height:40px;">
-        <div style="position:absolute;inset:0;border-radius:50%;background:rgba(16,185,129,0.25);animation:mova-pulse-ring 2s ease-out infinite;"></div>
-        <div style="position:absolute;inset:6px;border-radius:50%;background:rgba(16,185,129,0.15);animation:mova-pulse-ring 2s ease-out infinite 0.5s;"></div>
-        <div style="position:absolute;inset:10px;border-radius:50%;background:#10b981;border:3px solid white;box-shadow:0 2px 8px rgba(16,185,129,0.5);display:flex;align-items:center;justify-content:center;">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/></svg>
+      <div style="position:relative;width:44px;height:44px;">
+        <div style="position:absolute;inset:0;border-radius:50%;background:rgba(16,185,129,0.2);animation:mova-marker-pulse 2s ease-out infinite;"></div>
+        <div style="position:absolute;inset:4px;border-radius:50%;background:rgba(16,185,129,0.12);animation:mova-marker-pulse 2s ease-out infinite 0.4s;"></div>
+        <div style="position:absolute;inset:8px;border-radius:50%;background:#10b981;border:3px solid white;box-shadow:0 2px 12px rgba(16,185,129,0.5);display:flex;align-items:center;justify-content:center;">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/></svg>
         </div>
+        <div style="position:absolute;bottom:-6px;left:50%;transform:translateX(-50%);background:#10b981;color:white;font-size:9px;font-weight:700;padding:1px 6px;border-radius:4px;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,0.2);">DEPART</div>
       </div>
     `,
-    iconSize: [40, 40],
-    iconAnchor: [20, 20],
+    iconSize: [44, 56],
+    iconAnchor: [22, 22],
   })
 }
 
@@ -125,15 +170,16 @@ function createDropoffIcon(): L.DivIcon {
   return L.divIcon({
     className: 'mova-marker-dropoff',
     html: `
-      <div style="position:relative;width:36px;height:36px;">
-        <div style="position:absolute;inset:4px;border-radius:50%;background:rgba(245,158,11,0.2);"></div>
-        <div style="position:absolute;inset:7px;border-radius:50%;background:#f59e0b;border:3px solid white;box-shadow:0 2px 8px rgba(245,158,11,0.5);display:flex;align-items:center;justify-content:center;">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+      <div style="position:relative;width:40px;height:40px;">
+        <div style="position:absolute;inset:2px;border-radius:50%;background:rgba(245,158,11,0.15);"></div>
+        <div style="position:absolute;inset:5px;border-radius:50%;background:#f59e0b;border:3px solid white;box-shadow:0 2px 12px rgba(245,158,11,0.5);display:flex;align-items:center;justify-content:center;">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
         </div>
+        <div style="position:absolute;bottom:-6px;left:50%;transform:translateX(-50%);background:#f59e0b;color:white;font-size:9px;font-weight:700;padding:1px 6px;border-radius:4px;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,0.2);">ARRIVEE</div>
       </div>
     `,
-    iconSize: [36, 36],
-    iconAnchor: [18, 18],
+    iconSize: [40, 52],
+    iconAnchor: [20, 20],
   })
 }
 
@@ -141,10 +187,10 @@ function createDriverIcon(): L.DivIcon {
   return L.divIcon({
     className: 'mova-marker-driver',
     html: `
-      <div style="position:relative;width:32px;height:32px;">
-        <div style="position:absolute;inset:4px;border-radius:50%;background:rgba(59,130,246,0.15);animation:mova-pulse-ring 3s ease-out infinite;"></div>
-        <div style="position:absolute;inset:6px;border-radius:50%;background:#3b82f6;border:2px solid white;box-shadow:0 2px 6px rgba(59,130,246,0.4);display:flex;align-items:center;justify-content:center;">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <div style="position:relative;width:36px;height:36px;">
+        <div style="position:absolute;inset:2px;border-radius:50%;background:rgba(5,150,105,0.12);animation:mova-marker-pulse 3s ease-out infinite;"></div>
+        <div style="position:absolute;inset:6px;border-radius:50%;background:#059669;border:2.5px solid white;box-shadow:0 2px 8px rgba(5,150,105,0.4);display:flex;align-items:center;justify-content:center;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9L18 10l-2.7-3.6A1 1 0 0 0 14.5 6h-5a1 1 0 0 0-.8.4L6 10l-2.5 1.1C2.7 11.3 2 12.1 2 13v3c0 .6.4 1 1 1h2"/>
             <circle cx="7" cy="17" r="2"/>
             <path d="M9 17h6"/>
@@ -153,17 +199,34 @@ function createDriverIcon(): L.DivIcon {
         </div>
       </div>
     `,
-    iconSize: [32, 32],
-    iconAnchor: [16, 16],
+    iconSize: [36, 36],
+    iconAnchor: [18, 18],
   })
 }
 
-// Memoize icons to prevent re-creation on every render
+function createSelectedIcon(): L.DivIcon {
+  return L.divIcon({
+    className: 'mova-marker-selected',
+    html: `
+      <div style="position:relative;width:28px;height:28px;">
+        <div style="position:absolute;inset:0;border-radius:50%;background:rgba(239,68,68,0.2);animation:mova-marker-pulse 1.5s ease-out infinite;"></div>
+        <div style="position:absolute;inset:4px;border-radius:50%;background:#ef4444;border:3px solid white;box-shadow:0 2px 10px rgba(239,68,68,0.5);display:flex;align-items:center;justify-content:center;">
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3" stroke-linecap="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3" fill="white"/></svg>
+        </div>
+      </div>
+    `,
+    iconSize: [28, 28],
+    iconAnchor: [14, 14],
+  })
+}
+
+// Memoize icons
 const pickupIcon = createPickupIcon()
 const dropoffIcon = createDropoffIcon()
 const driverIcon = createDriverIcon()
+const selectedIcon = createSelectedIcon()
 
-// ─── Polyline Decoder (OSRM encoded polylines) ───────────────────────────────
+// ─── Polyline Decoder (OSRM) ─────────────────────────────────────────────────
 
 function decodePolyline(encoded: string): [number, number][] {
   const points: [number, number][] = []
@@ -212,10 +275,10 @@ function FitBoundsHandler({
 
     if (points.length >= 2) {
       const bounds = L.latLngBounds(points)
-      map.fitBounds(bounds, { padding: [60, 60], maxZoom: 14 })
+      map.fitBounds(bounds, { padding: [80, 80], maxZoom: 15 })
       hasFitted.current = true
     } else if (points.length === 1) {
-      map.setView(points[0], 14, { animate: true })
+      map.setView(points[0], 15, { animate: true })
       hasFitted.current = true
     }
   }, [pickup, dropoff, map])
@@ -223,43 +286,114 @@ function FitBoundsHandler({
   return null
 }
 
-/** Handles map click events for location selection */
+/** Handles map click events for location selection with reverse geocoding */
 function ClickHandler({
   onLocationSelect,
   interactive = true,
 }: {
-  onLocationSelect?: (lat: number, lng: number) => void
+  onLocationSelect?: (lat: number, lng: number, address: string) => void
   interactive?: boolean
 }) {
+  const map = useMap()
+
   useMapEvents({
     click(e) {
       if (interactive && onLocationSelect) {
-        onLocationSelect(e.latlng.lat, e.latlng.lng)
+        // Reverse geocode the clicked point
+        fetch(
+          `https://nominatim.openstreetmap.org/reverse?format=json&lat=${e.latlng.lat}&lon=${e.latlng.lng}&zoom=18&addressdetails=1&accept-language=fr`,
+          { headers: { 'User-Agent': 'MOVA-App/1.0' } },
+        )
+          .then((r) => r.json())
+          .then((data) => {
+            const name = data.display_name || `${e.latlng.lat.toFixed(5)}, ${e.latlng.lng.toFixed(5)}`
+            onLocationSelect(e.latlng.lat, e.latlng.lng, name)
+          })
+          .catch(() => {
+            // Fallback to coordinates
+            onLocationSelect(e.latlng.lat, e.latlng.lng, `${e.latlng.lat.toFixed(5)}, ${e.latlng.lng.toFixed(5)}`)
+          })
       }
     },
   })
+
   return null
 }
 
-/** Zone polygon with label tooltip */
+/** Locate user button handler */
+function LocateHandler({ enabled }: { enabled: boolean }) {
+  const map = useMap()
+  const watchRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    if (!enabled || !navigator.geolocation) return
+
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const { latitude, longitude } = pos.coords
+        map.setView([latitude, longitude], 16, { animate: true })
+        // Place a temporary marker
+        const marker = L.marker([latitude, longitude], { icon: selectedIcon }).addTo(map)
+        marker.bindTooltip('Votre position', { permanent: true, direction: 'top', className: 'mova-marker-tooltip' })
+        // Remove after 10 seconds
+        setTimeout(() => marker.remove(), 10000)
+      },
+      () => {
+        // Geolocation denied or unavailable - center on Conakry
+        map.setView(CONAKRY_CENTER, CONAKRY_ZOOM)
+      },
+      { enableHighAccuracy: true, timeout: 8000 },
+    )
+
+    return () => {
+      if (watchRef.current) navigator.geolocation.clearWatch(watchRef.current)
+    }
+  }, [enabled, map])
+
+  return null
+}
+
+/** Zone polygon with hover effect */
 function ZonePolygon({ zone }: { zone: ZoneData }) {
   const positions = useMemo(() => zone.polygon, [zone.polygon])
   const pathOptions = useMemo(
     () => ({
       color: zone.color,
       weight: 2,
-      opacity: 0.8,
+      opacity: 0.7,
       fillColor: zone.color,
-      fillOpacity: 0.12,
+      fillOpacity: 0.08,
+      dashArray: undefined,
     }),
     [zone.color],
   )
 
+  const hoverPathOptions = useMemo(
+    () => ({
+      color: zone.color,
+      weight: 3,
+      opacity: 1,
+      fillColor: zone.color,
+      fillOpacity: 0.18,
+    }),
+    [zone.color],
+  )
+
+  const [hovered, setHovered] = useState(false)
+
   return (
-    <Polygon positions={positions} pathOptions={pathOptions}>
+    <Polygon
+      positions={positions}
+      pathOptions={hovered ? hoverPathOptions : pathOptions}
+      eventHandlers={{
+        mouseover: () => setHovered(true),
+        mouseout: () => setHovered(false),
+      }}
+    >
       <Tooltip
         permanent={false}
         direction="center"
+        sticky={true}
         className="mova-zone-tooltip"
       >
         <span style={{ fontWeight: 600, fontSize: 12, color: zone.color }}>
@@ -270,7 +404,7 @@ function ZonePolygon({ zone }: { zone: ZoneData }) {
   )
 }
 
-/** OSRM-powered route line between pickup and dropoff */
+/** OSRM route with animated dash */
 function RouteLine({
   pickup,
   dropoff,
@@ -283,29 +417,41 @@ function RouteLine({
   const positions = useMemo(() => {
     if (routePoints && routePoints.length > 0) return routePoints as L.LatLngExpression[]
     if (!pickup || !dropoff) return []
-    return [
-      [pickup.lat, pickup.lng],
-      [dropoff.lat, dropoff.lng],
-    ] as L.LatLngExpression[]
+    return [[pickup.lat, pickup.lng], [dropoff.lat, dropoff.lng]] as L.LatLngExpression[]
   }, [pickup, dropoff, routePoints])
 
   if (positions.length === 0) return null
 
   return (
-    <Polyline
-      positions={positions}
-      pathOptions={{
-        color: '#059669',
-        weight: 5,
-        opacity: 0.8,
-        lineCap: 'round',
-        lineJoin: 'round',
-      }}
-    />
+    <>
+      {/* Shadow / outline */}
+      <Polyline
+        positions={positions}
+        pathOptions={{
+          color: '#065f46',
+          weight: 8,
+          opacity: 0.3,
+          lineCap: 'round',
+          lineJoin: 'round',
+        }}
+      />
+      {/* Main line */}
+      <Polyline
+        positions={positions}
+        pathOptions={{
+          color: '#059669',
+          weight: 4,
+          opacity: 0.9,
+          lineCap: 'round',
+          lineJoin: 'round',
+          dashArray: '12 8',
+        }}
+      />
+    </>
   )
 }
 
-/** Animated marker wrapper with entrance animation via CSS */
+/** Animated marker with entrance */
 function AnimatedMarker({
   position,
   icon,
@@ -321,7 +467,7 @@ function AnimatedMarker({
         <Tooltip
           permanent={false}
           direction="top"
-          offset={[0, -20]}
+          offset={[0, -24]}
           className="mova-marker-tooltip"
         >
           {label}
@@ -329,6 +475,17 @@ function AnimatedMarker({
       )}
     </Marker>
   )
+}
+
+/** Scale control */
+function ScaleControl() {
+  const map = useMap()
+  useEffect(() => {
+    const scale = L.control.scale({ imperial: false, position: 'bottomleft' })
+    scale.addTo(map)
+    return () => { map.removeControl(scale) }
+  }, [map])
+  return null
 }
 
 // ─── Main Map Component ────────────────────────────────────────────────────────
@@ -342,148 +499,236 @@ export function MovaMap({
   onLocationSelect,
   interactive = true,
   showRoute = true,
+  showSearch = true,
+  showLocate = true,
+  showLayerToggle = true,
+  showScale = true,
 }: MovaMapProps) {
   const containerRef = useRef<HTMLDivElement>(null)
+  const mapRef = useRef<L.Map | null>(null)
   const [routePoints, setRoutePoints] = useState<[number, number][] | null>(null)
   const [routeInfo, setRouteInfo] = useState<{ distance: number; duration: number } | null>(null)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [searchResults, setSearchResults] = useState<SearchResult[]>([])
+  const [showSearchPanel, setShowSearchPanel] = useState(false)
+  const [searchLoading, setSearchLoading] = useState(false)
+  const [locateRequested, setLocateRequested] = useState(false)
+  const [activeLayer, setActiveLayer] = useState(0)
+  const searchTimeoutRef = useRef<ReturnType<typeof setTimeout>>(null)
 
-  // Inject CSS keyframes for marker pulse animation
+  // Inject map CSS
   useEffect(() => {
-    const styleId = 'mova-map-styles'
+    const styleId = 'mova-map-styles-v2'
     if (document.getElementById(styleId)) return
 
     const style = document.createElement('style')
     style.id = styleId
     style.textContent = `
-      @keyframes mova-pulse-ring {
-        0% {
-          transform: scale(0.8);
-          opacity: 0.8;
-        }
-        100% {
-          transform: scale(1.6);
-          opacity: 0;
-        }
+      @keyframes mova-marker-pulse {
+        0% { transform: scale(0.8); opacity: 0.8; }
+        100% { transform: scale(1.8); opacity: 0; }
       }
 
-      .mova-marker-pickup,
-      .mova-marker-dropoff,
-      .mova-marker-driver {
+      .mova-marker-pickup, .mova-marker-dropoff,
+      .mova-marker-driver, .mova-marker-selected {
         background: transparent !important;
         border: none !important;
       }
 
       .mova-zone-tooltip {
-        background: rgba(255, 255, 255, 0.95) !important;
-        border: none !important;
-        border-radius: 8px !important;
-        padding: 6px 12px !important;
-        box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1) !important;
+        background: rgba(255, 255, 255, 0.96) !important;
+        border: 1px solid #e2e8f0 !important;
+        border-radius: 10px !important;
+        padding: 6px 14px !important;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1) !important;
         font-family: system-ui, -apple-system, sans-serif !important;
+        font-size: 13px !important;
       }
-
       .mova-zone-tooltip::before {
-        border-top-color: rgba(255, 255, 255, 0.95) !important;
+        border-top-color: rgba(255, 255, 255, 0.96) !important;
+      }
+      .dark .mova-zone-tooltip {
+        background: rgba(15, 23, 42, 0.95) !important;
+        border-color: rgba(255, 255, 255, 0.1) !important;
+        color: white !important;
+      }
+      .dark .mova-zone-tooltip::before {
+        border-top-color: rgba(15, 23, 42, 0.95) !important;
       }
 
       .mova-marker-tooltip {
-        background: rgba(15, 23, 42, 0.9) !important;
+        background: rgba(15, 23, 42, 0.92) !important;
         color: white !important;
         border: none !important;
-        border-radius: 6px !important;
-        padding: 4px 10px !important;
+        border-radius: 8px !important;
+        padding: 5px 12px !important;
         font-size: 12px !important;
-        font-weight: 500 !important;
-        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2) !important;
+        font-weight: 600 !important;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25) !important;
         font-family: system-ui, -apple-system, sans-serif !important;
+        letter-spacing: -0.01em;
       }
-
       .mova-marker-tooltip::before {
-        border-top-color: rgba(15, 23, 42, 0.9) !important;
+        border-top-color: rgba(15, 23, 42, 0.92) !important;
+      }
+      .dark .mova-marker-tooltip {
+        background: rgba(255, 255, 255, 0.95) !important;
+        color: #0f172a !important;
+      }
+      .dark .mova-marker-tooltip::before {
+        border-top-color: rgba(255, 255, 255, 0.95) !important;
       }
 
-      /* Hide default Leaflet attribution styling on small screens */
-      @media (max-width: 640px) {
-        .leaflet-control-attribution {
-          font-size: 8px !important;
-          padding: 2px 4px !important;
-        }
+      /* Leaflet controls styling */
+      .leaflet-control-zoom a {
+        width: 36px !important;
+        height: 36px !important;
+        line-height: 36px !important;
+        font-size: 18px !important;
+        border-radius: 10px !important;
+        border: none !important;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12) !important;
+        color: #0f172a !important;
+        background: rgba(255, 255, 255, 0.95) !important;
+      }
+      .leaflet-control-zoom a:hover {
+        background: rgba(255, 255, 255, 1) !important;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15) !important;
+      }
+      .dark .leaflet-control-zoom a {
+        background: rgba(30, 41, 59, 0.95) !important;
+        color: #e2e8f0 !important;
+      }
+
+      .leaflet-control-scale-line {
+        background: rgba(255, 255, 255, 0.85) !important;
+        border-color: #94a3b8 !important;
+        color: #475569 !important;
+        font-size: 11px !important;
+        border-radius: 4px !important;
+        padding: 2px 6px !important;
+      }
+      .dark .leaflet-control-scale-line {
+        background: rgba(30, 41, 59, 0.85) !important;
+        border-color: #475569 !important;
+        color: #cbd5e1 !important;
       }
 
       /* Smooth marker entrance */
       .leaflet-marker-icon {
-        animation: mova-marker-enter 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+        animation: mova-marker-enter 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+      }
+      @keyframes mova-marker-enter {
+        0% { opacity: 0; transform: scale(0.3) translateY(12px); }
+        100% { opacity: 1; transform: scale(1) translateY(0); }
       }
 
-      @keyframes mova-marker-enter {
-        0% {
-          opacity: 0;
-          transform: scale(0.5) translateY(8px);
-        }
-        100% {
-          opacity: 1;
-          transform: scale(1) translateY(0);
+      /* Popup styling */
+      .leaflet-popup-content-wrapper {
+        border-radius: 12px !important;
+        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.12) !important;
+      }
+
+      @media (max-width: 640px) {
+        .leaflet-control-attribution {
+          font-size: 7px !important;
+          padding: 1px 3px !important;
+          background: rgba(255,255,255,0.5) !important;
         }
       }
     `
     document.head.appendChild(style)
-
-    return () => {
-      const el = document.getElementById(styleId)
-      if (el) el.remove()
-    }
+    return () => { const el = document.getElementById(styleId); if (el) el.remove() }
   }, [])
 
-  // Fetch OSRM route when both pickup and dropoff are set
+  // Fetch OSRM route
   useEffect(() => {
     if (!pickup || !dropoff || !showRoute) return
 
     const controller = new AbortController()
-
     const fetchRoute = async () => {
       try {
         const url = `https://router.project-osrm.org/route/v1/driving/${pickup.lng},${pickup.lat};${dropoff.lng},${dropoff.lat}?overview=full&geometries=polylines&steps=true`
         const res = await fetch(url, { signal: controller.signal })
         const data = await res.json()
-
         if (data.routes && data.routes[0]) {
           const route = data.routes[0]
           const decoded = decodePolyline(route.geometry)
           setRoutePoints(decoded)
-          setRouteInfo({
-            distance: route.distance,
-            duration: route.duration,
-          })
+          setRouteInfo({ distance: route.distance, duration: route.duration })
         }
       } catch {
-        // Fallback to straight line
         setRoutePoints(null)
       }
     }
-
     fetchRoute()
     return () => controller.abort()
   }, [pickup, dropoff, showRoute])
 
-  // Default driver positions (simulated around Conakry)
+  // Search handler with Nominatim
+  const handleSearch = useCallback((query: string) => {
+    setSearchQuery(query)
+    if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current)
+
+    if (query.length < 3) {
+      setSearchResults([])
+      return
+    }
+
+    setSearchLoading(true)
+    searchTimeoutRef.current = setTimeout(async () => {
+      try {
+        const bounds = `${CONAKRY_BOUNDS.getSouth()},${CONAKRY_BOUNDS.getWest()},${CONAKRY_BOUNDS.getNorth()},${CONAKRY_BOUNDS.getEast()}`
+        const res = await fetch(
+          `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query + ' Conakry Guinee')}&bounded=1&viewbox=${bounds}&limit=6&addressdetails=1&accept-language=fr`,
+          { headers: { 'User-Agent': 'MOVA-App/1.0' } },
+        )
+        const data = await res.json()
+        setSearchResults(data)
+      } catch {
+        setSearchResults([])
+      } finally {
+        setSearchLoading(false)
+      }
+    }, 350)
+  }, [])
+
+  // Select a search result
+  const handleSelectResult = useCallback((result: SearchResult) => {
+    if (onLocationSelect) {
+      onLocationSelect(parseFloat(result.lat), parseFloat(result.lon), result.display_name)
+    }
+    setShowSearchPanel(false)
+    setSearchQuery('')
+    setSearchResults([])
+  }, [onLocationSelect])
+
+  // Locate me handler
+  const handleLocate = useCallback(() => {
+    setLocateRequested(true)
+    setTimeout(() => setLocateRequested(false), 100)
+  }, [])
+
+  // Default driver positions (Conakry simulation)
   const defaultDrivers = useMemo(
     () => [
-      { lat: 9.5200, lng: -13.7000, id: 'd1' },
-      { lat: 9.5450, lng: -13.6650, id: 'd2' },
-      { lat: 9.5680, lng: -13.6250, id: 'd3' },
-      { lat: 9.5900, lng: -13.5800, id: 'd4' },
-      { lat: 9.5100, lng: -13.7150, id: 'd5' },
-      { lat: 9.5550, lng: -13.6400, id: 'd6' },
-      { lat: 9.6000, lng: -13.5600, id: 'd7' },
-      { lat: 9.5350, lng: -13.6900, id: 'd8' },
+      { lat: 9.5200, lng: -13.7000, id: 'd1', name: 'Mamadou D.' },
+      { lat: 9.5450, lng: -13.6650, id: 'd2', name: 'Ibrahima S.' },
+      { lat: 9.5680, lng: -13.6250, id: 'd3', name: 'Aboubacar C.' },
+      { lat: 9.5900, lng: -13.5800, id: 'd4', name: 'Ousmane B.' },
+      { lat: 9.5100, lng: -13.7150, id: 'd5', name: 'Sekou K.' },
+      { lat: 9.5550, lng: -13.6400, id: 'd6', name: 'Fode M.' },
+      { lat: 9.6000, lng: -13.5600, id: 'd7', name: 'Moussa T.' },
+      { lat: 9.5350, lng: -13.6900, id: 'd8', name: 'Lamine D.' },
     ],
     [],
   )
 
   const activeDrivers = drivers ?? defaultDrivers
+  const tileLayer = TILE_LAYERS[activeLayer]
 
   return (
-    <div ref={containerRef} className={`relative w-full h-full ${className}`}>
+    <div ref={containerRef} className={`relative w-full h-full overflow-hidden rounded-xl ${className}`}>
       <MapContainer
         center={CONAKRY_CENTER}
         zoom={CONAKRY_ZOOM}
@@ -494,29 +739,34 @@ export function MovaMap({
         dragging={interactive}
         doubleClickZoom={interactive}
         touchZoom={interactive}
+        maxBounds={CONAKRY_BOUNDS.pad(0.3)}
+        maxBoundsViscosity={0.8}
+        minZoom={10}
+        maxZoom={18}
+        ref={(map) => { if (map) mapRef.current = map }}
       >
-        {/* OpenStreetMap tile layer */}
+        {/* Tile layer */}
         <TileLayer
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+          key={activeLayer}
+          url={tileLayer.url}
+          attribution={tileLayer.attribution}
           crossOrigin="anonymous"
-          maxZoom={18}
+          maxZoom={19}
         />
 
-        {/* Click handler for location selection */}
-        <ClickHandler
-          onLocationSelect={onLocationSelect}
-          interactive={interactive}
-        />
+        {/* Click handler */}
+        <ClickHandler onLocationSelect={onLocationSelect} interactive={interactive} />
 
-        {/* Auto-fit bounds when markers change */}
+        {/* Locate handler */}
+        <LocateHandler enabled={locateRequested} />
+
+        {/* Auto-fit bounds */}
         <FitBoundsHandler pickup={pickup} dropoff={dropoff} />
 
         {/* Zone polygons */}
-        {showZones &&
-          ZONES.map((zone) => (
-            <ZonePolygon key={zone.name} zone={zone} />
-          ))}
+        {showZones && ZONES.map((zone) => (
+          <ZonePolygon key={zone.name} zone={zone} />
+        ))}
 
         {/* Pickup marker */}
         {pickup && (
@@ -536,7 +786,7 @@ export function MovaMap({
           />
         )}
 
-        {/* Route line (OSRM or fallback) */}
+        {/* Route line */}
         {showRoute && <RouteLine pickup={pickup} dropoff={dropoff} routePoints={routePoints} />}
 
         {/* Driver markers */}
@@ -545,33 +795,144 @@ export function MovaMap({
             key={driver.id}
             position={[driver.lat, driver.lng]}
             icon={driverIcon}
+            label={driver.name}
           />
         ))}
 
-        {/* Zoom control (right side) */}
-        <ZoomControl position="topright" />
+        {/* Scale */}
+        {showScale && <ScaleControl />}
       </MapContainer>
 
-      {/* Route info overlay (distance + duration) */}
-      {routeInfo && (
-        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 mova-glass rounded-xl px-4 py-2 shadow-lg z-[1000]">
-          <div className="flex items-center gap-4 text-sm">
-            <div className="flex items-center gap-1.5">
-              <Route className="size-4 text-emerald-600" />
-              <span className="font-medium">{(routeInfo.distance / 1000).toFixed(1)} km</span>
+      {/* ── Search Bar ── */}
+      {showSearch && interactive && (
+        <div className="absolute top-3 left-14 z-[1000] w-64 sm:w-72">
+          <div className="mova-glass rounded-xl shadow-lg overflow-hidden">
+            <div className="flex items-center gap-2 px-3 py-2.5">
+              <Search className="w-4 h-4 text-muted-foreground shrink-0" />
+              <input
+                type="text"
+                placeholder="Rechercher une adresse..."
+                value={searchQuery}
+                onChange={(e) => handleSearch(e.target.value)}
+                onFocus={() => setShowSearchPanel(true)}
+                className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground/60 text-foreground"
+              />
+              {searchQuery && (
+                <button onClick={() => { setSearchQuery(''); setSearchResults([]); setShowSearchPanel(false) }} className="text-muted-foreground hover:text-foreground">
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
-            <div className="flex items-center gap-1.5">
-              <Clock className="size-4 text-amber-600" />
-              <span className="font-medium">{Math.ceil(routeInfo.duration / 60)} min</span>
+
+            {/* Search results dropdown */}
+            {showSearchPanel && (
+              <div className="border-t border-border/50 max-h-60 overflow-y-auto mova-scrollbar">
+                {searchLoading && (
+                  <div className="px-4 py-6 text-center">
+                    <div className="w-5 h-5 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
+                    <p className="text-xs text-muted-foreground">Recherche en cours...</p>
+                  </div>
+                )}
+                {!searchLoading && searchResults.length === 0 && searchQuery.length >= 3 && (
+                  <div className="px-4 py-6 text-center">
+                    <Navigation className="w-5 h-5 text-muted-foreground/40 mx-auto mb-2" />
+                    <p className="text-xs text-muted-foreground">Aucun resultat pour "{searchQuery}"</p>
+                  </div>
+                )}
+                {searchResults.map((result, i) => (
+                  <button
+                    key={`${result.lat}-${result.lon}-${i}`}
+                    onClick={() => handleSelectResult(result)}
+                    className="w-full text-left px-4 py-3 hover:bg-muted/50 transition-colors border-b border-border/30 last:border-0"
+                  >
+                    <p className="text-xs font-medium text-foreground line-clamp-1">{result.display_name.split(',')[0]}</p>
+                    <p className="text-[10px] text-muted-foreground line-clamp-1 mt-0.5">{result.display_name}</p>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ── Map Controls ── */}
+      <div className="absolute top-3 right-3 z-[1000] flex flex-col gap-2">
+        {/* Locate me */}
+        {showLocate && interactive && (
+          <button
+            onClick={handleLocate}
+            className="mova-glass rounded-xl shadow-md w-9 h-9 flex items-center justify-center hover:bg-white/90 dark:hover:bg-slate-800/90 transition-colors"
+            title="Ma position"
+          >
+            <LocateFixed className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+          </button>
+        )}
+
+        {/* Layer toggle */}
+        {showLayerToggle && (
+          <button
+            onClick={() => setActiveLayer((prev) => (prev + 1) % TILE_LAYERS.length)}
+            className="mova-glass rounded-xl shadow-md w-9 h-9 flex items-center justify-center hover:bg-white/90 dark:hover:bg-slate-800/90 transition-colors"
+            title={TILE_LAYERS[activeLayer].name}
+          >
+            <Layers className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+          </button>
+        )}
+      </div>
+
+      {/* ── Layer Name Badge ── */}
+      {showLayerToggle && (
+        <div className="absolute bottom-14 right-3 z-[1000]">
+          <div className="mova-glass rounded-lg shadow-sm px-2.5 py-1">
+            <span className="text-[10px] font-semibold text-muted-foreground">{TILE_LAYERS[activeLayer].name}</span>
+          </div>
+        </div>
+      )}
+
+      {/* ── Route Info Overlay ── */}
+      {routeInfo && (
+        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 mova-glass rounded-xl px-5 py-2.5 shadow-lg z-[1000]">
+          <div className="flex items-center gap-5 text-sm">
+            <div className="flex items-center gap-2">
+              <div className="w-7 h-7 rounded-lg bg-emerald-50 dark:bg-emerald-900/30 flex items-center justify-center">
+                <Route className="size-3.5 text-emerald-600 dark:text-emerald-400" />
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">Distance</p>
+                <p className="font-bold text-foreground">{(routeInfo.distance / 1000).toFixed(1)} km</p>
+              </div>
+            </div>
+            <div className="w-px h-8 bg-border" />
+            <div className="flex items-center gap-2">
+              <div className="w-7 h-7 rounded-lg bg-amber-50 dark:bg-amber-900/30 flex items-center justify-center">
+                <Clock className="size-3.5 text-amber-600 dark:text-amber-400" />
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">Duree</p>
+                <p className="font-bold text-foreground">{Math.ceil(routeInfo.duration / 60)} min</p>
+              </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* MOVA watermark overlay */}
-      <div className="absolute top-3 left-3 z-[1000] mova-glass rounded-lg px-3 py-1.5 shadow-sm pointer-events-none">
-        <p className="text-xs font-bold mova-gradient-text tracking-wide">MOVA</p>
+      {/* ── MOVA Watermark ── */}
+      <div className="absolute top-3 left-3 z-[1000]">
+        <div className="mova-glass rounded-lg px-3 py-1.5 shadow-sm pointer-events-none">
+          <p className="text-xs font-black mova-gradient-text tracking-widest">MOVA</p>
+        </div>
       </div>
+
+      {/* ── Driver Count Badge ── */}
+      {activeDrivers.length > 0 && (
+        <div className="absolute top-3 left-3 z-[999] mt-8 pointer-events-none">
+          <div className="mova-glass rounded-lg px-2.5 py-1 shadow-sm">
+            <p className="text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
+              {activeDrivers.length} chauffeur{activeDrivers.length > 1 ? 's' : ''} en ligne
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -580,15 +941,11 @@ export function MovaMap({
 
 function ZoomControl({ position }: { position: L.ControlPosition }) {
   const map = useMap()
-
   useEffect(() => {
     const zoom = L.control.zoom({ position })
     zoom.addTo(map)
-    return () => {
-      map.removeControl(zoom)
-    }
+    return () => { map.removeControl(zoom) }
   }, [map, position])
-
   return null
 }
 
@@ -596,31 +953,24 @@ function ZoomControl({ position }: { position: L.ControlPosition }) {
 
 export { MovaMap as default }
 
-/**
- * Dynamic import wrapper for MovaMap — use this in parent components to avoid
- * SSR issues with Leaflet (which requires `window`).
- *
- * @example
- * ```tsx
- * import { DynamicMovaMap } from '@/components/mova/mova-map'
- *
- * <DynamicMovaMap pickup={...} dropoff={...} showZones />
- * ```
- */
 export const DynamicMovaMap = dynamic(
   () => import('@/components/mova/mova-map').then((mod) => ({ default: mod.MovaMap })),
   {
     ssr: false,
     loading: () => (
-      <div className="w-full h-full bg-gradient-to-br from-emerald-50 via-emerald-100/50 to-amber-50 dark:from-emerald-950/50 dark:via-emerald-900/30 dark:to-amber-950/30 animate-pulse flex items-center justify-center">
+      <div className="w-full h-full bg-gradient-to-br from-emerald-50 via-emerald-100/50 to-amber-50 dark:from-emerald-950/50 dark:via-emerald-900/30 dark:to-amber-950/30 animate-pulse flex items-center justify-center rounded-xl">
         <div className="text-center">
-          <div className="w-10 h-10 rounded-xl mova-gradient mx-auto mb-2 animate-pulse" />
-          <p className="text-xs text-muted-foreground">Chargement de la carte...</p>
+          <div className="w-12 h-12 rounded-xl mova-gradient mx-auto mb-3 animate-pulse flex items-center justify-center">
+            <svg className="w-6 h-6 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
+              <circle cx="12" cy="10" r="3"/>
+            </svg>
+          </div>
+          <p className="text-sm font-medium text-muted-foreground">Chargement de la carte...</p>
         </div>
       </div>
     ),
   },
 )
 
-// Re-export types
 export type { MovaMapProps }

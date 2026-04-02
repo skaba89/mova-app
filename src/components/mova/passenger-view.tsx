@@ -297,7 +297,10 @@ function getInitials(name: string): string {
 
 // ─── Map Section (Real Leaflet Map) ──────────────────────────────────────────
 
-function MapSection({ pickup, dropoff }: { pickup?: { lat: number; lng: number } | null; dropoff?: { lat: number; lng: number } | null }) {
+function MapSection({ pickup, dropoff, onMapSelect }: { pickup?: { lat: number; lng: number; name?: string } | null; dropoff?: { lat: number; lng: number; name?: string } | null; onMapSelect?: (address: string) => void }) {
+  const handleLocationSelect = (lat: number, lng: number, address: string) => {
+    if (onMapSelect) onMapSelect(address)
+  }
   return (
     <div className="relative h-full w-full">
       <DynamicMovaMap
@@ -306,6 +309,11 @@ function MapSection({ pickup, dropoff }: { pickup?: { lat: number; lng: number }
         showZones={true}
         showRoute={!!(pickup && dropoff)}
         interactive={true}
+        showSearch={true}
+        showLocate={true}
+        showLayerToggle={true}
+        showScale={true}
+        onLocationSelect={handleLocationSelect}
       />
     </div>
   )
