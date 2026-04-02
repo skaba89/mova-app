@@ -87,92 +87,21 @@ interface DeliveryItem {
   note?: number
 }
 
-// ── Demo Data ──────────────────────────────────────────────
+// ── Default favorites (empty — populated from localStorage) ──
 
-const generateDemoDeliveries = (): DeliveryItem[] => [
-  {
-    id: "d1", code: "MOV-DLV-2025-001", type: "colis", size: "moyen", status: "delivered",
-    pickupAddress: "Marché Madina", pickupZone: "Matam", pickupName: "Mamadou Bah", pickupPhone: "+224 621 11 22 33",
-    deliveryAddress: "Hôtel Riviera", deliveryZone: "Kaloum", deliveryName: "Fatoumata Diallo", deliveryPhone: "+224 661 44 55 66",
-    instructions: "Laisser à la réception", weight: "2-5 kg", declaredValue: 50000, price: 12500,
-    paymentMethod: "mobile_money", otp: "3847", courierName: "Ibrahim Soumah", courierPhone: "+224 628 99 88 77",
-    courierRating: 4.8, createdAt: "2025-01-15T09:30:00", deliveredAt: "2025-01-15T10:45:00", distance: 8.2, note: 5,
-  },
-  {
-    id: "d2", code: "MOV-DLV-2025-002", type: "documents", size: "petit", status: "in_transit",
-    pickupAddress: "Centre-ville Kaloum", pickupZone: "Kaloum", pickupName: "Abdoulaye Camara", pickupPhone: "+224 622 33 44 55",
-    deliveryAddress: "Aéroport Gbessia", deliveryZone: "Matoto", deliveryName: "Sekou Touré", deliveryPhone: "+224 663 66 77 88",
-    instructions: "Documents urgents — livrer avant 14h", weight: "Moins de 1 kg", declaredValue: 0, price: 9800,
-    paymentMethod: "cash", otp: "5291", courierName: "Moussa Condé", courierPhone: "+224 625 11 22 33",
-    courierRating: 4.5, createdAt: "2025-01-16T11:00:00", distance: 12.4,
-  },
-  {
-    id: "d3", code: "MOV-DLV-2025-003", type: "marchandises", size: "grand", status: "pending",
-    pickupAddress: "Sonfonia Centre", pickupZone: "Sonfonia", pickupName: "Aissatou Baldé", pickupPhone: "+224 624 55 66 77",
-    deliveryAddress: "Lambanyi Centre", deliveryZone: "Lambanyi", deliveryName: "Ousmane Sylla", deliveryPhone: "+224 666 88 99 00",
-    instructions: "Appeler avant livraison, colis fragile", weight: "10-20 kg", declaredValue: 200000, price: 28500,
-    paymentMethod: "wallet", otp: "7134", createdAt: "2025-01-16T14:20:00", distance: 6.1,
-  },
-  {
-    id: "d4", code: "MOV-DLV-2025-004", type: "colis", size: "petit", status: "delivered",
-    pickupAddress: "Lambanyi Centre", pickupZone: "Lambanyi", pickupName: "Fatoumata Diallo", pickupPhone: "+224 661 44 55 66",
-    deliveryAddress: "Corniche Nord", deliveryZone: "Dixinn", deliveryName: "Kadiatou Bah", deliveryPhone: "+224 627 22 33 44",
-    instructions: "", weight: "1-2 kg", declaredValue: 15000, price: 7200,
-    paymentMethod: "cash", otp: "9462", courierName: "Lamine Bangoura", courierPhone: "+224 629 44 55 66",
-    courierRating: 4.9, createdAt: "2025-01-14T08:15:00", deliveredAt: "2025-01-14T09:10:00", distance: 5.5, note: 4,
-  },
-  {
-    id: "d5", code: "MOV-DLV-2025-005", type: "documents", size: "petit", status: "cancelled",
-    pickupAddress: "Belle Vue", pickupZone: "Dixinn", pickupName: "Ibrahima Sow", pickupPhone: "+224 623 77 88 99",
-    deliveryAddress: "Centre-ville Kaloum", deliveryZone: "Kaloum", deliveryName: "Mariam Konaté", deliveryPhone: "+224 664 11 22 33",
-    instructions: "Dossier administratif", weight: "Moins de 1 kg", declaredValue: 0, price: 6500,
-    paymentMethod: "mobile_money", otp: "2857", createdAt: "2025-01-13T16:00:00", distance: 4.8,
-  },
-  {
-    id: "d6", code: "MOV-DLV-2025-006", type: "marchandises", size: "extra", status: "picked_up",
-    pickupAddress: "Marché Madina", pickupZone: "Matam", pickupName: "Aboubacar Sidibé", pickupPhone: "+224 626 33 44 55",
-    deliveryAddress: "Sonfonia Centre", deliveryZone: "Sonfonia", deliveryName: "Hawa Traoré", deliveryPhone: "+224 665 55 66 77",
-    instructions: "Colis volumineux — camionnette requise", weight: "20-50 kg", declaredValue: 500000, price: 52000,
-    paymentMethod: "cash", otp: "6108", courierName: "Boubacar Diallo", courierPhone: "+224 620 77 88 99",
-    courierRating: 4.7, createdAt: "2025-01-16T10:00:00", distance: 9.3,
-  },
-  {
-    id: "d7", code: "MOV-DLV-2025-007", type: "colis", size: "moyen", status: "delivered",
-    pickupAddress: "Aéroport Gbessia", pickupZone: "Matoto", pickupName: "Sekou Touré", pickupPhone: "+224 663 66 77 88",
-    deliveryAddress: "Belle Vue", deliveryZone: "Dixinn", deliveryName: "Mouctar Barry", deliveryPhone: "+224 668 99 00 11",
-    instructions: "Colis du voyage — fragile", weight: "5-10 kg", declaredValue: 100000, price: 15600,
-    paymentMethod: "mobile_money", otp: "4725", courierName: "Alpha Yaya", courierPhone: "+224 621 00 11 22",
-    courierRating: 4.6, createdAt: "2025-01-12T13:30:00", deliveredAt: "2025-01-12T15:00:00", distance: 7.7, note: 5,
-  },
-  {
-    id: "d8", code: "MOV-DLV-2025-008", type: "documents", size: "moyen", status: "pending",
-    pickupAddress: "Hôtel Riviera", pickupZone: "Kaloum", pickupName: "Jean Dupont", pickupPhone: "+224 669 22 33 44",
-    deliveryAddress: "Lambanyi Centre", deliveryZone: "Lambanyi", deliveryName: "Marie Laurent", deliveryPhone: "+224 662 44 55 66",
-    instructions: "Contrats signés — importants", weight: "1-2 kg", declaredValue: 0, price: 11000,
-    paymentMethod: "wallet", otp: "8396", createdAt: "2025-01-16T15:45:00", distance: 9.8,
-  },
-  {
-    id: "d9", code: "MOV-DLV-2025-009", type: "colis", size: "grand", status: "in_transit",
-    pickupAddress: "Corniche Nord", pickupZone: "Dixinn", pickupName: "Djenaba Keita", pickupPhone: "+224 628 66 77 88",
-    deliveryAddress: "Marché Madina", deliveryZone: "Matam", deliveryName: "Youssouf Camara", deliveryPhone: "+224 667 00 11 22",
-    instructions: "Cadeau d'anniversaire — ne pas ouvrir", weight: "10-20 kg", declaredValue: 75000, price: 22000,
-    paymentMethod: "cash", otp: "1583", courierName: "Fodé Mansaré", courierPhone: "+224 623 88 99 00",
-    courierRating: 4.4, createdAt: "2025-01-16T09:00:00", distance: 6.9,
-  },
-]
+interface FavoriteLocation {
+  id: string; label: string; icon: string; address: string;
+  contact: string; phone: string; landmark: string;
+}
 
-const demoFavorites = [
-  { id: "fav1", label: "Maison", icon: "home" as const, address: "Quartier Kaloum, près du marché aux poissons", contact: "Fatoumata Diallo", phone: "+224 661 44 55 66", landmark: "Près du marché Madina" },
-  { id: "fav2", label: "Bureau", icon: "building" as const, address: "Immeuble Kaloum Business Center, 3ème étage", contact: "Abdoulaye Camara", phone: "+224 622 33 44 55", landmark: "Face à la pharmacie Kaloum" },
-  { id: "fav3", label: "Famille", icon: "users" as const, address: "Ratoma, derrière la mosquée centrale", contact: "Aminata Bah", phone: "+224 624 55 66 77", landmark: "À côté station Total Sonfonia" },
-]
+interface MerchantItem {
+  id?: string; name: string; type: string; icon: React.ComponentType<{ className?: string }>;
+  description: string; rating: number; orders?: number;
+  phone?: string; email?: string; address?: string; status?: string; createdAt?: string;
+}
 
-const demoMerchants = [
-  { name: "Restaurant Le Djembé", type: "Restaurant", icon: UtensilsCrossed, description: "Cuisine guinéenne authentique", rating: 4.7, orders: 1250 },
-  { name: "Pharmacie Centrale Kaloum", type: "Pharmacie", icon: Pill, description: "Médicaments et produits de santé", rating: 4.9, orders: 2100 },
-  { name: "Supermarché Bonprix", type: "Supermarché", icon: ShoppingBasket, description: "Courses au quotidien", rating: 4.5, orders: 890 },
-  { name: "Boulangerie La Délice", type: "Boulangerie", icon: Croissant, description: "Pains, viennoiseries et gâteaux", rating: 4.8, orders: 1560 },
-]
+const defaultFavorites: FavoriteLocation[] = []
+const defaultMerchants: MerchantItem[] = []
 
 // ── Helpers ────────────────────────────────────────────────
 
@@ -401,15 +330,15 @@ export default function DeliveryView() {
   const createDelivery = useCreateDelivery()
   const updateDelivery = useUpdateDelivery()
 
-  // Merge API deliveries with demo fallback
+  // Map API deliveries to local items
   const hasApiData = deliveriesQuery.data && deliveriesQuery.data.data.length > 0
   const deliveries: DeliveryItem[] = useMemo(() => {
     if (hasApiData) {
       return deliveriesQuery.data.data.map(mapDeliveryDataToItem)
     }
-    // Only show demo data if API is still loading or errored
+    // Return empty while loading or on error
     if (deliveriesQuery.isLoading || deliveriesQuery.isError) {
-      return generateDemoDeliveries()
+      return []
     }
     return []
   }, [hasApiData, deliveriesQuery.data, deliveriesQuery.isLoading, deliveriesQuery.isError])
@@ -429,8 +358,8 @@ export default function DeliveryView() {
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cash")
 
   // Favorites state (persisted to localStorage)
-  const [favorites, setFavorites] = useState(() => {
-    if (typeof window === 'undefined') return demoFavorites
+  const [favorites, setFavorites] = useState<FavoriteLocation[]>(() => {
+    if (typeof window === 'undefined') return defaultFavorites
     try {
       const stored = localStorage.getItem('mova_delivery_favorites')
       if (stored) {
@@ -438,7 +367,7 @@ export default function DeliveryView() {
         if (Array.isArray(parsed) && parsed.length > 0) return parsed
       }
     } catch { /* ignore */ }
-    return demoFavorites
+    return defaultFavorites
   })
 
   // Persist favorites to localStorage whenever they change
@@ -457,13 +386,13 @@ export default function DeliveryView() {
   const [merchantForm, setMerchantForm] = useState({ name: "", type: "", phone: "", email: "", address: "" })
 
   // Merchants list from localStorage (persisted across sessions)
-  const [merchants, setMerchants] = useState(() => {
-    if (typeof window === "undefined") return demoMerchants
+  const [merchants, setMerchants] = useState<MerchantItem[]>(() => {
+    if (typeof window === "undefined") return defaultMerchants
     try {
       const stored = localStorage.getItem("mova_merchants")
-      return stored ? JSON.parse(stored) : demoMerchants
+      return stored ? JSON.parse(stored) : defaultMerchants
     } catch {
-      return demoMerchants
+      return defaultMerchants
     }
   })
 
@@ -525,7 +454,7 @@ export default function DeliveryView() {
 
     createDelivery.mutate(
       {
-        senderId: user?.id || 'demo',
+        senderId: user?.id || '',
         pickupName: pickup.name || user?.name || 'Expéditeur',
         pickupPhone: pickup.phone || user?.phone || '+224 600 00 00 00',
         pickupAddress: pickup.location,
@@ -1302,7 +1231,7 @@ export default function DeliveryView() {
                     <Card className="border-amber-200 bg-amber-50/50 dark:bg-amber-950/20 mb-4">
                       <CardContent className="p-3 flex items-start gap-2">
                         <AlertCircle className="h-4 w-4 text-amber-600 mt-0.5 shrink-0" />
-                        <p className="text-sm text-amber-700 dark:text-amber-400">Impossible de charger les livraisons. Donnees de demonstration affichees.</p>
+                        <p className="text-sm text-amber-700 dark:text-amber-400">Impossible de charger les livraisons. Veuillez reessayer.</p>
                       </CardContent>
                     </Card>
                   )}

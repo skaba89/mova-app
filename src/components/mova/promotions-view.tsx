@@ -27,61 +27,6 @@ import {
   Bike,
 } from 'lucide-react'
 
-const DEMO_PROMOS = [
-  {
-    id: 'promo-1',
-    title: 'BIENVENUE50',
-    description: '50% de reduction sur votre premiere course',
-    discount: '50%',
-    type: 'percentage',
-    code: 'BIENVENUE50',
-    validUntil: '2025-02-28',
-    minAmount: 5000,
-    usedCount: 1247,
-    maxUses: 5000,
-    color: 'emerald' as const,
-  },
-  {
-    id: 'promo-2',
-    title: 'MOTO30',
-    description: '30% de reduction sur MOVA Moto cette semaine',
-    discount: '30%',
-    type: 'percentage',
-    code: 'MOTO30',
-    validUntil: '2025-01-25',
-    minAmount: 3000,
-    usedCount: 432,
-    maxUses: 2000,
-    color: 'amber' as const,
-  },
-  {
-    id: 'promo-3',
-    title: 'INTERURBAIN',
-    description: '15 000 GNF de reduction sur tout trajet interurbain',
-    discount: '15 000 GNF',
-    type: 'fixed',
-    code: 'INTERURBAIN',
-    validUntil: '2025-03-15',
-    minAmount: 50000,
-    usedCount: 89,
-    maxUses: 500,
-    color: 'emerald' as const,
-  },
-  {
-    id: 'promo-4',
-    title: 'ECOLE2025',
-    description: '10% de reduction sur MOVA Ecole pour le trimestre',
-    discount: '10%',
-    type: 'percentage',
-    code: 'ECOLE2025',
-    validUntil: '2025-03-31',
-    minAmount: 100000,
-    usedCount: 156,
-    maxUses: 1000,
-    color: 'amber' as const,
-  },
-]
-
 const PACKAGES = [
   {
     id: 'pkg-1',
@@ -145,12 +90,6 @@ const PACKAGES = [
   },
 ]
 
-const DEMO_USED_PROMOS = [
-  { code: 'FETE2024', discount: '20%', date: '2024-12-25', status: 'used' },
-  { code: 'NOUVELAN', discount: '5 000 GNF', date: '2025-01-01', status: 'used' },
-  { code: 'RENTREE', discount: '15%', date: '2024-09-15', status: 'expired' },
-]
-
 interface PromoItem {
   id: string
   title: string
@@ -174,19 +113,19 @@ export default function PromotionsView() {
   const [promoInput, setPromoInput] = useState('')
   const [appliedPromo, setAppliedPromo] = useState<string | null>(null)
   const [activePromos, setActivePromos] = useState<PromoItem[]>([])
-  const [usedPromos, setUsedPromos] = useState(DEMO_USED_PROMOS)
+  const [usedPromos, setUsedPromos] = useState<Array<{ code: string; discount: string; date: string; status: string }>>([])
   const [loadingPromos, setLoadingPromos] = useState(true)
 
-  // Fetch promotions from API on mount
+  // Fetch promotions and redemption history from API on mount
   useEffect(() => {
     async function fetchPromotions() {
       try {
         const token = localStorage.getItem('mova_token')
-        const res = await fetch('/api/mova/promotions?active=true', {
-          headers: {
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          },
-        })
+        const headers: Record<string, string> = {}
+        if (token) headers['Authorization'] = `Bearer ${token}`
+
+        // Fetch active promotions
+        const res = await fetch('/api/mova/promotions?active=true', { headers })
         if (!res.ok) throw new Error('Erreur serveur')
         const data = await res.json()
         if (data.success && data.data && data.data.length > 0) {
@@ -209,16 +148,44 @@ export default function PromotionsView() {
           }))
           setActivePromos(mapped)
         } else {
-          setActivePromos(DEMO_PROMOS)
+          setActivePromos([])
+        }
+
+        // Fetch redemption history for current user
+        if (user?.id) {
+          try {
+            const redRes = await fetch(`/api/mova/promotions/user/${user.id}`, { headers })
+            if (redRes.ok) {
+              const redData = await redRes.json()
+              if (redData.success && redData.data?.redemptions) {
+                const used = redData.data.redemptions.map((r: Record<string, unknown>) => {
+                  const promo = (r.promotion as Record<string, unknown>) || {}
+                  return {
+                    code: (r.code as string) || '',
+                    discount: promo.discountType === 'percentage'
+                      ? `${promo.discountValue}%`
+                      : formatGNF((promo.discountValue as number) || (r.savings as number) || 0),
+                    date: r.redeemedAt
+                      ? new Date(r.redeemedAt as string).toLocaleDateString('fr-FR')
+                      : '',
+                    status: 'used' as const,
+                  }
+                })
+                setUsedPromos(used)
+              }
+            }
+          } catch {
+            // Redemption history fetch failed — keep empty
+          }
         }
       } catch {
-        setActivePromos(DEMO_PROMOS)
+        setActivePromos([])
       } finally {
         queueMicrotask(() => setLoadingPromos(false))
       }
     }
     fetchPromotions()
-  }, [])
+  }, [user?.id])
 
   async function handleApplyPromo() {
     if (!promoInput.trim()) {

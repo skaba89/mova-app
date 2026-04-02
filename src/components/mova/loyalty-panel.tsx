@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet'
 import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
@@ -13,9 +13,10 @@ import {
   Trophy, Flame, Star, Gift, ArrowUp, Crown,
   Sparkles, ChevronRight, TrendingUp, TrendingDown,
   Zap, Lock, Check, CreditCard, Percent, Headphones,
-  XCircle, Car,
+  XCircle, Car, Inbox,
 } from 'lucide-react'
 import { useAppStore } from '@/lib/mova/store'
+import { Skeleton } from '@/components/ui/skeleton'
 
 // ---------------------------------------------------------------------------
 // Types
@@ -612,17 +613,71 @@ function TierProgressBar({ currentTier, points }: { currentTier: LoyaltyTier; po
 // ---------------------------------------------------------------------------
 
 export default function LoyaltyPanel({ open, onOpenChange }: LoyaltyPanelProps) {
-  const {
-    loyaltyPoints,
-    loyaltyTier,
-    loyaltyTransactions,
-    loyaltyStreak,
-    setLoyaltyPoints,
-    addLoyaltyTransaction,
-  } = useAppStore()
+  const user = useAppStore((s) => s.user)
+  const setLoyaltyPoints = useAppStore((s) => s.setLoyaltyPoints)
+  const setLoyaltyTier = useAppStore((s) => s.setLoyaltyTier)
+  const setLoyaltyStreak = useAppStore((s) => s.setLoyaltyStreak)
+  const addLoyaltyTransaction = useAppStore((s) => s.addLoyaltyTransaction)
+
+  const [loading, setLoading] = useState(true)
+  const [loyaltyPoints, setLocalLoyaltyPoints] = useState(0)
+  const [loyaltyTier, setLocalLoyaltyTier] = useState<LoyaltyTier>('bronze')
+  const [loyaltyTransactions, setLocalLoyaltyTransactions] = useState<Array<{
+    id: string
+    type: 'earned' | 'spent' | 'bonus'
+    points: number
+    description: string
+    timestamp: string
+  }>>([])
+  const [loyaltyStreak, setLocalLoyaltyStreak] = useState(0)
+  const [totalEarned, setTotalEarned] = useState(0)
+  const [totalSpent, setTotalSpent] = useState(0)
 
   const [redeemDialogOpen, setRedeemDialogOpen] = useState(false)
   const [selectedReward, setSelectedReward] = useState<Reward | null>(null)
+
+  // Fetch loyalty profile from API
+  useEffect(() => {
+    if (!open || !user?.id) return
+    let cancelled = false
+
+    async function fetchProfile() {
+      setLoading(true)
+      try {
+        const res = await fetch(`/api/mova/loyalty?userId=${user.id}`)
+        const json = await res.json()
+        if (cancelled) return
+
+        if (json.success && json.data) {
+          const d = json.data
+          setLocalLoyaltyPoints(d.points ?? 0)
+          setLocalLoyaltyTier((d.tier ?? 'bronze') as LoyaltyTier)
+          setLocalLoyaltyTransactions((d.recentTransactions ?? []).map((tx: { id: string; type: string; points: number; description: string; timestamp: string }) => ({
+            id: tx.id,
+            type: tx.type as 'earned' | 'spent' | 'bonus',
+            points: tx.points,
+            description: tx.description,
+            timestamp: tx.timestamp,
+          })))
+          setLocalLoyaltyStreak(d.streak ?? 0)
+          setTotalEarned(d.totalEarned ?? 0)
+          setTotalSpent(d.totalSpent ?? 0)
+
+          // Sync to store for other components
+          setLoyaltyPoints(d.points ?? 0)
+          setLoyaltyTier((d.tier ?? 'bronze') as LoyaltyTier)
+          setLoyaltyStreak(d.streak ?? 0)
+        }
+      } catch {
+        // Silently fail — show empty state
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    }
+
+    fetchProfile()
+    return () => { cancelled = true }
+  }, [open, user?.id, setLoyaltyPoints, setLoyaltyTier, setLoyaltyStreak])
 
   const handleRedeem = (reward: Reward) => {
     setSelectedReward(reward)
@@ -630,18 +685,21 @@ export default function LoyaltyPanel({ open, onOpenChange }: LoyaltyPanelProps) 
   }
 
   const confirmRedeem = () => {
-    if (!selectedReward) return
+    if (!selectedReward || !user?.id) return
 
     const newPoints = loyaltyPoints - selectedReward.pointsCost
+    setLocalLoyaltyPoints(newPoints)
     setLoyaltyPoints(newPoints)
 
-    addLoyaltyTransaction({
+    const tx = {
       id: `redeem-${Date.now()}`,
-      type: 'spent',
+      type: 'spent' as const,
       points: selectedReward.pointsCost,
       description: selectedReward.name,
       timestamp: new Date().toISOString(),
-    })
+    }
+    setLocalLoyaltyTransactions((prev) => [tx, ...prev])
+    addLoyaltyTransaction(tx)
 
     setRedeemDialogOpen(false)
     setSelectedReward(null)
@@ -668,37 +726,59 @@ export default function LoyaltyPanel({ open, onOpenChange }: LoyaltyPanelProps) 
 
           <ScrollArea className="flex-1 mova-scrollbar">
             <div className="p-4 space-y-4">
-              {/* Tier Progress */}
-              <TierProgressCard tier={loyaltyTier} points={loyaltyPoints} />
+              {loading ? (
+                <div className="space-y-4">
+                  <Skeleton className="h-32 w-full rounded-xl" />
+                  <Skeleton className="h-20 w-full rounded-xl" />
+                  <Skeleton className="h-28 w-full rounded-xl" />
+                  <Skeleton className="h-24 w-full rounded-xl" />
+                  <Skeleton className="h-40 w-full rounded-xl" />
+                </div>
+              ) : loyaltyPoints === 0 && loyaltyTransactions.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-16">
+                  <div className="w-16 h-16 rounded-2xl bg-emerald-100 dark:bg-emerald-900/30 flex items-center justify-center mb-4">
+                    <Inbox className="h-8 w-8 text-emerald-500" />
+                  </div>
+                  <h3 className="text-base font-semibold mb-1">Commencez a accumuler des points !</h3>
+                  <p className="text-sm text-muted-foreground text-center max-w-xs">
+                    Effectuez vos premieres courses pour gagner des points de fidelite et acceder a des recompenses exclusives.
+                  </p>
+                </div>
+              ) : (
+                <>
+                  {/* Tier Progress */}
+                  <TierProgressCard tier={loyaltyTier} points={loyaltyPoints} />
 
-              {/* Streak Counter */}
-              <StreakCounter streak={loyaltyStreak} />
+                  {/* Streak Counter */}
+                  <StreakCounter streak={loyaltyStreak} />
 
-              {/* Points Balance */}
-              <PointsBalance points={loyaltyPoints} transactions={loyaltyTransactions} />
+                  {/* Points Balance */}
+                  <PointsBalance points={loyaltyPoints} transactions={loyaltyTransactions} />
 
-              {/* Tier Benefits */}
-              <TierBenefits tier={loyaltyTier} />
+                  {/* Tier Benefits */}
+                  <TierBenefits tier={loyaltyTier} />
 
-              {/* Tier Progress Bar */}
-              <TierProgressBar currentTier={loyaltyTier} points={loyaltyPoints} />
+                  {/* Tier Progress Bar */}
+                  <TierProgressBar currentTier={loyaltyTier} points={loyaltyPoints} />
 
-              {/* Recent Activity */}
-              <RecentActivity transactions={loyaltyTransactions} />
+                  {/* Recent Activity */}
+                  <RecentActivity transactions={loyaltyTransactions} />
 
-              {/* Rewards Catalog */}
-              <RewardsCatalog
-                points={loyaltyPoints}
-                rewards={REWARDS}
-                onRedeem={handleRedeem}
-              />
+                  {/* Rewards Catalog */}
+                  <RewardsCatalog
+                    points={loyaltyPoints}
+                    rewards={REWARDS}
+                    onRedeem={handleRedeem}
+                  />
 
-              {/* Bottom info */}
-              <div className="text-center py-2">
-                <p className="text-[11px] text-muted-foreground">
-                  Les points expirent apres 12 mois d&apos;inactivite
-                </p>
-              </div>
+                  {/* Bottom info */}
+                  <div className="text-center py-2">
+                    <p className="text-[11px] text-muted-foreground">
+                      Les points expirent apres 12 mois d&apos;inactivite
+                    </p>
+                  </div>
+                </>
+              )}
             </div>
           </ScrollArea>
         </SheetContent>

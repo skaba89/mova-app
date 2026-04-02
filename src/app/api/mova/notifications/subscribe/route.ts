@@ -2,16 +2,7 @@ export const runtime = 'nodejs'
 
 import { NextRequest, NextResponse } from 'next/server'
 import { validateBody, pushSubscriptionSchema } from '@/lib/validations'
-
-// ─── In-memory subscription store (demo mode) ────────────────────────────
-// In production, this would be stored in a database (e.g. PostgreSQL).
-// Map<userId, PushSubscription>
-const pushSubscriptions = new Map<string, {
-  endpoint: string
-  keys: { p256dh: string; auth: string }
-  expirationTime: number | null
-  subscribedAt: string
-}>()
+import { db } from '@/lib/db'
 
 // POST /api/mova/notifications/subscribe — Save push notification subscription
 export async function POST(request: NextRequest) {
@@ -31,12 +22,23 @@ export async function POST(request: NextRequest) {
 
     const { endpoint, keys, expirationTime } = validation.data
 
-    // Store or update the subscription for this user
-    pushSubscriptions.set(userId, {
-      endpoint,
-      keys,
-      expirationTime: expirationTime ?? null,
-      subscribedAt: new Date().toISOString(),
+    // Upsert the subscription for this user+endpoint
+    await db.pushSubscription.upsert({
+      where: {
+        userId_endpoint: { userId, endpoint },
+      },
+      create: {
+        userId,
+        endpoint,
+        p256dhKey: keys.p256dh,
+        authKey: keys.auth,
+        expirationTime: expirationTime ?? null,
+      },
+      update: {
+        p256dhKey: keys.p256dh,
+        authKey: keys.auth,
+        expirationTime: expirationTime ?? null,
+      },
     })
 
     console.log(`[Push] Subscription saved for user ${userId}`)
@@ -68,16 +70,16 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 401 })
     }
 
-    const deleted = pushSubscriptions.delete(userId)
+    const result = await db.pushSubscription.deleteMany({ where: { userId } })
 
-    if (!deleted) {
+    if (result.count === 0) {
       return NextResponse.json(
         { success: false, error: 'Aucun abonnement trouvé pour cet utilisateur' },
         { status: 404 }
       )
     }
 
-    console.log(`[Push] Subscription removed for user ${userId}`)
+    console.log(`[Push] Subscription removed for user ${userId} (${result.count} record(s))`)
 
     return NextResponse.json({
       success: true,

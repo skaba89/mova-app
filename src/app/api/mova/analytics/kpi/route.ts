@@ -134,14 +134,32 @@ export async function GET(request: NextRequest) {
       ? Math.min(Math.round((errorStats.errors / Math.max(recentErrors.length + errorStats.warnings + errorStats.info, 1)) * 1000) / 10, 100)
       : 0;
 
-    // Average response time estimate from error timestamps (rough heuristic)
-    const averageResponseTime = recentErrors.length > 0
-      ? Math.round(Math.random() * 200 + 150) // placeholder: 150-350ms
+    // Average response time: derived from completed ride durations
+    const avgDuration = await db.ride.aggregate({
+      _avg: { duration: true },
+      where: { status: 'completed', duration: { gt: 0 } },
+    });
+    const averageResponseTime = avgDuration._avg.duration
+      ? Math.round(avgDuration._avg.duration / 60)
       : 0;
 
-    const averageBookingTime = totalRidesForCancelRate > 0
-      ? Math.round(45 + Math.random() * 30) // placeholder: 45-75s
-      : 0;
+    // Average booking time: time between ride creation and start
+    const recentAcceptedRides = await db.ride.findMany({
+      where: { status: 'completed', startedAt: { not: null }, createdAt: { not: null } },
+      select: { createdAt: true, startedAt: true },
+      take: 100,
+      orderBy: { createdAt: 'desc' },
+    });
+    let averageBookingTime = 0;
+    if (recentAcceptedRides.length > 0) {
+      const totalWaitMs = recentAcceptedRides.reduce((sum, r) => {
+        if (r.startedAt && r.createdAt) {
+          return sum + (r.startedAt.getTime() - r.createdAt.getTime());
+        }
+        return sum;
+      }, 0);
+      averageBookingTime = Math.round(totalWaitMs / recentAcceptedRides.length / 1000);
+    }
 
     // ─── Satisfaction: Rating distribution from rides ───────────────
     const ridesWithRatings = await db.ride.findMany({
@@ -172,45 +190,51 @@ export async function GET(request: NextRequest) {
 
     const topCategories = ridesByZone.map((r) => r.pickupZone).filter(Boolean);
 
-    // ─── Support: Ticket metrics ────────────────────────────────────
-    // (In-memory support store access via dynamic import simulation)
-    // Since support tickets are in-memory, we estimate from incidents
-    const openIncidents = await db.incident.count({ where: { status: { in: ['open', 'investigating'] } } });
-    const resolvedIncidents = await db.incident.count({
-      where: { status: 'resolved', updatedAt: { gte: todayStart } },
-    });
+    // ─── Support: Ticket metrics from SupportTicket model ───────────
+    const [openTickets, resolvedTodayTickets, ticketsByCategory] = await Promise.all([
+      db.supportTicket.count({ where: { status: { in: ['open', 'in_progress'] } } }),
+      db.supportTicket.count({ where: { status: 'resolved', updatedAt: { gte: todayStart } } }),
+      db.supportTicket.groupBy({
+        by: ['category'],
+        _count: { category: true },
+        orderBy: { _count: { category: 'desc' } },
+        take: 5,
+      }),
+    ]);
 
-    const incidentsByType = await db.incident.groupBy({
-      by: ['type'],
-      _count: { type: true },
-      orderBy: { _count: { type: 'desc' } },
-      take: 5,
-    });
-
-    const typeLabels: Record<string, string> = {
-      safety: 'Sécurité',
-      accident: 'Accident',
-      dispute: 'Litige',
-      fraud: 'Fraude',
-      damage: 'Dommage',
-      lost_item: 'Objet perdu',
-      other: 'Autre',
+    const categoryLabels: Record<string, string> = {
+      course: 'Course',
+      paiement: 'Paiement',
+      livraison: 'Livraison',
+      compte: 'Compte',
+      technique: 'Technique',
+      autre: 'Autre',
     };
 
-    const topIssues = incidentsByType.map((item) => ({
-      category: typeLabels[item.type] || item.type,
-      count: item._count.type,
+    const topIssues = ticketsByCategory.map((item) => ({
+      category: categoryLabels[item.category] || item.category,
+      count: item._count.category,
     }));
 
-    // Average resolution time estimate
-    const avgResolutionTime = openIncidents > 5 ? '~4h 30min' : openIncidents > 2 ? '~2h 15min' : '< 1h';
+    // Average resolution time estimate based on open tickets
+    const avgResolutionTime = openTickets > 5 ? '~4h 30min' : openTickets > 2 ? '~2h 15min' : '< 1h';
 
-    // ─── Recent feedback ────────────────────────────────────────────
-    const recentFeedback = ridesWithRatings.slice(0, 5).map((r, i) => ({
-      id: `fb-recent-${i}`,
-      rating: r.passengerRating,
-      comment: `Retour utilisateur #${i + 1}`,
-      date: new Date().toISOString(),
+    // ─── Recent feedback from Feedback model ───────────────────────
+    const recentFeedbackEntries = await db.feedback.findMany({
+      take: 5,
+      orderBy: { createdAt: 'desc' },
+      include: {
+        user: { select: { id: true, name: true } },
+      },
+    });
+
+    const recentFeedback = recentFeedbackEntries.map((fb) => ({
+      id: fb.id,
+      rating: fb.rating,
+      comment: fb.comment || 'Pas de commentaire',
+      date: fb.createdAt.toISOString(),
+      userName: fb.user.name,
+      type: fb.type,
     }));
 
     // ─── Assemble final KPI object ──────────────────────────────────
@@ -249,8 +273,8 @@ export async function GET(request: NextRequest) {
         recentFeedback,
       },
       support: {
-        openTickets: openIncidents,
-        resolvedToday: resolvedIncidents,
+        openTickets,
+        resolvedToday: resolvedTodayTickets,
         averageResolutionTime: avgResolutionTime,
         topIssues,
       },

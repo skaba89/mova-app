@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo } from 'react'
+import { useState, useEffect } from 'react'
 import { useAppStore } from '@/lib/mova/store'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -62,42 +62,6 @@ const PACKAGES = [
   { id: 'yearly', label: 'Annuel', price: 1400000, discount: 400000, duration: '12 mois' },
 ]
 
-const DEMO_SUBSCRIPTIONS = [
-  {
-    id: 'sub-1',
-    childName: 'Aminata Diallo',
-    school: 'Lycee Donka',
-    schedule: 'Aller-retour',
-    package: 'Trimestriel',
-    status: 'active' as const,
-    startDate: '2025-01-01',
-    endDate: '2025-03-31',
-    price: 400000,
-  },
-  {
-    id: 'sub-2',
-    childName: 'Ibrahim Camara',
-    school: 'Ecole Primaire Almamya',
-    schedule: 'Matin',
-    package: 'Mensuel',
-    status: 'active' as const,
-    startDate: '2025-01-15',
-    endDate: '2025-02-15',
-    price: 150000,
-  },
-  {
-    id: 'sub-3',
-    childName: 'Fatoumata Bah',
-    school: 'Collège Sainte-Marie',
-    schedule: 'Aller-retour',
-    package: 'Annuel',
-    status: 'expired' as const,
-    startDate: '2024-09-01',
-    endDate: '2024-12-31',
-    price: 1400000,
-  },
-]
-
 function formatGNF(amount: number) {
   return amount.toLocaleString('fr-FR') + ' GNF'
 }
@@ -111,11 +75,75 @@ export default function SchoolView() {
   const [schedule, setSchedule] = useState('both')
   const [selectedPackage, setSelectedPackage] = useState('monthly')
   const [showForm, setShowForm] = useState(false)
-  const [subscriptions, setSubscriptions] = useState(DEMO_SUBSCRIPTIONS)
+  const [subscriptions, setSubscriptions] = useState<Array<{
+    id: string
+    childName: string
+    childClass?: string
+    school: string
+    schedule: string
+    package: string
+    status: string
+    startDate: string
+    endDate: string
+    price: number
+    homeAddress?: string
+  }>>([])
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [loadingSubscriptions, setLoadingSubscriptions] = useState(true)
 
   const selectedScheduleData = SCHEDULES.find(s => s.id === schedule)
   const selectedPackageData = PACKAGES.find(p => p.id === selectedPackage)
+
+  const SCHEDULE_LABELS: Record<string, string> = {
+    morning: 'Matin',
+    afternoon: 'Apres-midi',
+    both: 'Aller-retour',
+  }
+  const PACKAGE_LABELS: Record<string, string> = {
+    monthly: 'Mensuel',
+    quarterly: 'Trimestriel',
+    yearly: 'Annuel',
+  }
+
+  // Fetch existing subscriptions from API on mount
+  useEffect(() => {
+    async function fetchSubscriptions() {
+      try {
+        const token = localStorage.getItem('mova_token')
+        const headers: Record<string, string> = {}
+        if (token) headers['Authorization'] = `Bearer ${token}`
+        if (user?.id) headers['x-user-id'] = user.id
+
+        const res = await fetch('/api/mova/school', { headers })
+        if (!res.ok) throw new Error('Erreur serveur')
+        const data = await res.json()
+        if (data.subscriptions && data.subscriptions.length > 0) {
+          const mapped = data.subscriptions.map((s: Record<string, unknown>) => ({
+            id: s.id as string,
+            childName: (s.childName as string) || '',
+            school: (s.schoolName as string) || '',
+            schedule: SCHEDULE_LABELS[(s.schedule as string)] || (s.schedule as string),
+            package: PACKAGE_LABELS[(s.packageType as string)] || (s.packageType as string),
+            status: (s.status as string) || 'active',
+            startDate: s.startsAt
+              ? new Date(s.startsAt as string).toISOString().split('T')[0]
+              : '',
+            endDate: s.expiresAt
+              ? new Date(s.expiresAt as string).toISOString().split('T')[0]
+              : '',
+            price: (s.price as number) || 0,
+            homeAddress: (s.homeAddress as string) || undefined,
+          }))
+          setSubscriptions(mapped)
+        }
+      } catch {
+        // Keep empty — no fallback to mock data
+      } finally {
+        queueMicrotask(() => setLoadingSubscriptions(false))
+      }
+    }
+    fetchSubscriptions()
+  }, [user?.id])
 
   const handleSubmit = async () => {
     if (!childName || !school || !homeAddress) {
@@ -255,7 +283,26 @@ export default function SchoolView() {
               </div>
             </CardHeader>
             <CardContent className="space-y-3">
-              {subscriptions.length === 0 ? (
+              {loadingSubscriptions ? (
+                <div className="space-y-3">
+                  {Array.from({ length: 2 }).map((_, i) => (
+                    <div key={i} className="p-3 rounded-xl border border-border">
+                      <div className="flex items-center gap-3 mb-3">
+                        <div className="w-8 h-8 rounded-full bg-muted animate-pulse" />
+                        <div className="flex-1 space-y-2">
+                          <div className="h-4 w-24 bg-muted rounded animate-pulse" />
+                          <div className="h-3 w-36 bg-muted rounded animate-pulse" />
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2">
+                        <div className="h-3 w-16 bg-muted rounded animate-pulse" />
+                        <div className="h-3 w-16 bg-muted rounded animate-pulse" />
+                        <div className="h-3 w-16 bg-muted rounded animate-pulse" />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : subscriptions.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-12 text-center">
                   <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center mb-4">
                     <GraduationCap className="w-8 h-8 text-muted-foreground" />

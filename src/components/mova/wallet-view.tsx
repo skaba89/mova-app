@@ -222,29 +222,6 @@ function extractContactsFromTransactions(rawTxs: WalletTransactionData[]): Frequ
   return Array.from(seen.values())
 }
 
-const spendingBreakdown = [
-  { label: 'Courses VTC', amount: 85000, percentage: 45, color: 'bg-emerald-500' },
-  { label: 'Livraisons', amount: 35000, percentage: 18, color: 'bg-amber-500' },
-  { label: 'Covoiturage', amount: 15000, percentage: 8, color: 'bg-emerald-400' },
-  { label: 'Transferts', amount: 20000, percentage: 11, color: 'bg-teal-500' },
-  { label: 'Autres', amount: 35000, percentage: 18, color: 'bg-stone-400' },
-]
-
-const incomeSources = [
-  { label: 'Cashback parrainage', amount: 15000, color: 'bg-emerald-500' },
-  { label: 'Bonus fidelite', amount: 10000, color: 'bg-amber-500' },
-  { label: 'Promotions', amount: 5000, color: 'bg-teal-500' },
-]
-
-const monthlyTrend = [
-  { month: 'Aout', amount: 120000 },
-  { month: 'Sept', amount: 95000 },
-  { month: 'Oct', amount: 180000 },
-  { month: 'Nov', amount: 145000 },
-  { month: 'Dec', amount: 210000 },
-  { month: 'Jan', amount: 190000 },
-]
-
 const typeLabels: Record<string, { label: string; color: string }> = {
   course: { label: 'Courses VTC', color: 'bg-emerald-500' },
   virement: { label: 'Transferts', color: 'bg-teal-500' },
@@ -253,12 +230,6 @@ const typeLabels: Record<string, { label: string; color: string }> = {
   recharge: { label: 'Recharges', color: 'bg-blue-500' },
   cashback: { label: 'Cashback', color: 'bg-amber-400' },
 }
-
-const paymentMethods = [
-  { label: 'Wallet MOVA', percentage: 45, color: 'bg-emerald-500' },
-  { label: 'Mobile Money', percentage: 35, color: 'bg-amber-500' },
-  { label: 'Cash', percentage: 20, color: 'bg-stone-400' },
-]
 
 // ── Sub-components ───────────────────────────────────────────────────────────
 
@@ -1194,7 +1165,6 @@ function ActiviteTab({
 
 function StatistiquesTab({ transactions }: { transactions: Transaction[] }) {
   const [period, setPeriod] = useState('mois')
-  const hasRealData = transactions.length > 0
 
   const periodFilters = [
     { key: 'semaine', label: 'Cette semaine' },
@@ -1205,7 +1175,7 @@ function StatistiquesTab({ transactions }: { transactions: Transaction[] }) {
   // ── Compute spending breakdown from real transactions ───────────────────
   function computeDynamicSpending() {
     const debits = transactions.filter(tx => tx.amount < 0)
-    if (debits.length === 0) return spendingBreakdown
+    if (debits.length === 0) return []
 
     const byType = new Map<string, number>()
     for (const tx of debits) {
@@ -1225,7 +1195,7 @@ function StatistiquesTab({ transactions }: { transactions: Transaction[] }) {
 
   function computeDynamicIncome() {
     const credits = transactions.filter(tx => tx.amount > 0)
-    if (credits.length === 0) return incomeSources
+    if (credits.length === 0) return []
 
     const byType = new Map<string, number>()
     for (const tx of credits) {
@@ -1242,7 +1212,7 @@ function StatistiquesTab({ transactions }: { transactions: Transaction[] }) {
   }
 
   function computeDynamicMonthlyTrend() {
-    if (transactions.length === 0) return monthlyTrend
+    if (transactions.length === 0) return []
 
     const monthMap = new Map<string, { key: string; label: string; amount: number }>()
 
@@ -1277,33 +1247,41 @@ function StatistiquesTab({ transactions }: { transactions: Transaction[] }) {
       .sort((a, b) => a.key.localeCompare(b.key))
       .slice(-6)
 
-    if (sorted.length === 0) return monthlyTrend
+    if (sorted.length === 0) return []
     return sorted.map(m => ({ month: m.label, amount: m.amount }))
   }
 
-  const activeSpending = hasRealData ? computeDynamicSpending() : spendingBreakdown
-  const activeIncome = hasRealData ? computeDynamicIncome() : incomeSources
-  const activeTrend = hasRealData ? computeDynamicMonthlyTrend() : monthlyTrend
+  // Compute payment methods from real transactions
+  function computeDynamicPaymentMethods() {
+    const byMethod = new Map<string, number>()
+    for (const tx of transactions) {
+      const method = tx.method || 'Wallet'
+      byMethod.set(method, (byMethod.get(method) || 0) + Math.abs(tx.amount))
+    }
+    const total = Array.from(byMethod.values()).reduce((s, a) => s + a, 0)
+    if (total === 0) return []
+    const methodColors: Record<string, string> = { 'Wallet': 'bg-emerald-500', 'mobile_money': 'bg-amber-500', 'cash': 'bg-stone-400', 'card': 'bg-blue-500' }
+    return Array.from(byMethod.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([label, amount]) => ({
+        label: label.charAt(0).toUpperCase() + label.slice(1),
+        percentage: Math.round((amount / total) * 100),
+        color: methodColors[label] || 'bg-stone-400',
+      }))
+  }
 
-  const maxSpending = Math.max(...activeSpending.map((s) => s.amount), 1)
-  const maxIncome = Math.max(...activeIncome.map((s) => s.amount), 1)
-  const maxTrend = Math.max(...activeTrend.map((m) => m.amount), 1)
+  const activeSpending = computeDynamicSpending()
+  const activeIncome = computeDynamicIncome()
+  const activeTrend = computeDynamicMonthlyTrend()
+  const activePaymentMethods = computeDynamicPaymentMethods()
+
+  const maxSpending = activeSpending.length > 0 ? Math.max(...activeSpending.map((s) => s.amount)) : 1
+  const maxIncome = activeIncome.length > 0 ? Math.max(...activeIncome.map((s) => s.amount)) : 1
+  const maxTrend = activeTrend.length > 0 ? Math.max(...activeTrend.map((m) => m.amount)) : 1
   const totalSpending = activeSpending.reduce((s, item) => s + item.amount, 0)
 
   return (
     <div className="space-y-5">
-      {!hasRealData && (
-        <Card className="border-amber-200 dark:border-amber-800 bg-amber-50/50 dark:bg-amber-900/10">
-          <CardContent className="p-4 flex items-center gap-3">
-            <BarChart3 className="size-5 text-amber-500 flex-shrink-0" />
-            <div>
-              <p className="text-sm font-medium text-amber-700 dark:text-amber-400">Donnees non disponibles</p>
-              <p className="text-xs text-amber-600 dark:text-amber-500 mt-0.5">Donnees disponibles apres des transactions. Les statistiques ci-dessous sont des exemples illustratifs.</p>
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
       {/* Period Selector */}
       <Card>
         <CardContent className="p-3">
@@ -1331,6 +1309,17 @@ function StatistiquesTab({ transactions }: { transactions: Transaction[] }) {
         </CardContent>
       </Card>
 
+      {/* Empty state when no transactions at all */}
+      {activeSpending.length === 0 && activeIncome.length === 0 && activeTrend.length === 0 && activePaymentMethods.length === 0 && (
+        <Card className="border-muted">
+          <CardContent className="p-8 text-center">
+            <BarChart3 className="h-10 w-10 text-muted-foreground mx-auto mb-3" />
+            <p className="text-sm font-medium">Aucune statistique disponible</p>
+            <p className="text-xs text-muted-foreground mt-1">Les statistiques apparaitront automatiquement apres vos premieres transactions.</p>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Spending Breakdown */}
       <Card>
         <CardHeader className="pb-3">
@@ -1340,25 +1329,29 @@ function StatistiquesTab({ transactions }: { transactions: Transaction[] }) {
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          {activeSpending.map((item) => (
-            <div key={item.label} className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <span className="text-sm">{item.label}</span>
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-semibold">{fmtShort(item.amount)}</span>
-                  <Badge variant="outline" className="text-[10px] px-1.5 py-0 border-muted-foreground/20">{item.percentage}%</Badge>
+          {activeSpending.length === 0 ? (
+            <p className="text-sm text-muted-foreground text-center py-6">Aucune depense enregistree</p>
+          ) : (
+            activeSpending.map((item) => (
+              <div key={item.label} className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm">{item.label}</span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-semibold">{fmtShort(item.amount)}</span>
+                    <Badge variant="outline" className="text-[10px] px-1.5 py-0 border-muted-foreground/20">{item.percentage}%</Badge>
+                  </div>
+                </div>
+                <div className="w-full h-2.5 rounded-full bg-muted/50 overflow-hidden">
+                  <motion.div
+                    className={`h-full rounded-full ${item.color}`}
+                    initial={{ width: 0 }}
+                    animate={{ width: `${(item.amount / maxSpending) * 100}%` }}
+                    transition={{ duration: 0.8, ease: 'easeOut' }}
+                  />
                 </div>
               </div>
-              <div className="w-full h-2.5 rounded-full bg-muted/50 overflow-hidden">
-                <motion.div
-                  className={`h-full rounded-full ${item.color}`}
-                  initial={{ width: 0 }}
-                  animate={{ width: `${(item.amount / maxSpending) * 100}%` }}
-                  transition={{ duration: 0.8, ease: 'easeOut' }}
-                />
-              </div>
-            </div>
-          ))}
+            ))
+          )}
         </CardContent>
       </Card>
 
@@ -1371,29 +1364,35 @@ function StatistiquesTab({ transactions }: { transactions: Transaction[] }) {
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          {activeIncome.map((item) => (
-            <div key={item.label} className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <span className="text-sm">{item.label}</span>
-                <span className="text-sm font-semibold text-emerald-600">{fmtShort(item.amount)}</span>
+          {activeIncome.length === 0 ? (
+            <p className="text-sm text-muted-foreground text-center py-6">Aucun revenu enregistre</p>
+          ) : (
+            <>
+              {activeIncome.map((item) => (
+                <div key={item.label} className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm">{item.label}</span>
+                    <span className="text-sm font-semibold text-emerald-600">{fmtShort(item.amount)}</span>
+                  </div>
+                  <div className="w-full h-2.5 rounded-full bg-muted/50 overflow-hidden">
+                    <motion.div
+                      className={`h-full rounded-full ${item.color}`}
+                      initial={{ width: 0 }}
+                      animate={{ width: `${(item.amount / maxIncome) * 100}%` }}
+                      transition={{ duration: 0.8, ease: 'easeOut', delay: 0.2 }}
+                    />
+                  </div>
+                </div>
+              ))}
+              <Separator />
+              <div className="flex items-center justify-between pt-1">
+                <span className="text-sm font-medium">Total revenus</span>
+                <span className="text-sm font-bold text-emerald-600">
+                  {fmtShort(activeIncome.reduce((s, i) => s + i.amount, 0))}
+                </span>
               </div>
-              <div className="w-full h-2.5 rounded-full bg-muted/50 overflow-hidden">
-                <motion.div
-                  className={`h-full rounded-full ${item.color}`}
-                  initial={{ width: 0 }}
-                  animate={{ width: `${(item.amount / maxIncome) * 100}%` }}
-                  transition={{ duration: 0.8, ease: 'easeOut', delay: 0.2 }}
-                />
-              </div>
-            </div>
-          ))}
-          <Separator />
-          <div className="flex items-center justify-between pt-1">
-            <span className="text-sm font-medium">Total revenus</span>
-            <span className="text-sm font-bold text-emerald-600">
-              {fmtShort(activeIncome.reduce((s, i) => s + i.amount, 0))}
-            </span>
-          </div>
+            </>
+          )}
         </CardContent>
       </Card>
 
@@ -1406,25 +1405,29 @@ function StatistiquesTab({ transactions }: { transactions: Transaction[] }) {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="flex items-end justify-between gap-2 h-40 px-2">
-            {activeTrend.map((item, index) => {
-              const height = (item.amount / maxTrend) * 100
-              return (
-                <div key={item.month} className="flex flex-col items-center gap-1.5 flex-1">
-                  <span className="text-[10px] text-muted-foreground font-medium">
-                    {item.amount >= 1000 ? `${Math.floor(item.amount / 1000)}K` : item.amount}
-                  </span>
-                  <motion.div
-                    className="w-full rounded-t-md bg-emerald-500 min-h-[4px]"
-                    initial={{ height: 0 }}
-                    animate={{ height: `${height}%` }}
-                    transition={{ duration: 0.6, ease: 'easeOut', delay: index * 0.1 }}
-                  />
-                  <span className="text-[10px] text-muted-foreground">{item.month}</span>
-                </div>
-              )
-            })}
-          </div>
+          {activeTrend.length === 0 ? (
+            <p className="text-sm text-muted-foreground text-center py-12">Aucune tendance mensuelle disponible</p>
+          ) : (
+            <div className="flex items-end justify-between gap-2 h-40 px-2">
+              {activeTrend.map((item, index) => {
+                const height = (item.amount / maxTrend) * 100
+                return (
+                  <div key={item.month} className="flex flex-col items-center gap-1.5 flex-1">
+                    <span className="text-[10px] text-muted-foreground font-medium">
+                      {item.amount >= 1000 ? `${Math.floor(item.amount / 1000)}K` : item.amount}
+                    </span>
+                    <motion.div
+                      className="w-full rounded-t-md bg-emerald-500 min-h-[4px]"
+                      initial={{ height: 0 }}
+                      animate={{ height: `${height}%` }}
+                      transition={{ duration: 0.6, ease: 'easeOut', delay: index * 0.1 }}
+                    />
+                    <span className="text-[10px] text-muted-foreground">{item.month}</span>
+                  </div>
+                )
+              })}
+            </div>
+          )}
         </CardContent>
       </Card>
 
@@ -1437,50 +1440,56 @@ function StatistiquesTab({ transactions }: { transactions: Transaction[] }) {
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          {/* Visual Pie Representation */}
-          <div className="flex items-center justify-center py-4">
-            <div className="relative w-36 h-36">
-              <svg viewBox="0 0 100 100" className="w-full h-full -rotate-90">
-                {paymentMethods.map((method, index) => {
-                  const offset = paymentMethods.slice(0, index).reduce((s, m) => s + m.percentage, 0)
-                  const dashArray = `${method.percentage} ${100 - method.percentage}`
-                  const colors = ['#10b981', '#f59e0b', '#a8a29e']
-                  return (
-                    <circle
-                      key={method.label}
-                      cx="50"
-                      cy="50"
-                      r="40"
-                      fill="none"
-                      stroke={colors[index]}
-                      strokeWidth="20"
-                      strokeDasharray={dashArray}
-                      strokeDashoffset={-offset}
-                      className="transition-all duration-700"
-                    />
-                  )
-                })}
-              </svg>
-              <div className="absolute inset-0 flex items-center justify-center">
-                <div className="text-center">
-                  <p className="text-[10px] text-muted-foreground">Total</p>
-                  <p className="text-sm font-bold">100%</p>
+          {activePaymentMethods.length === 0 ? (
+            <p className="text-sm text-muted-foreground text-center py-12">Aucune methode de paiement utilisee</p>
+          ) : (
+            <>
+              {/* Visual Pie Representation */}
+              <div className="flex items-center justify-center py-4">
+                <div className="relative w-36 h-36">
+                  <svg viewBox="0 0 100 100" className="w-full h-full -rotate-90">
+                    {activePaymentMethods.map((method, index) => {
+                      const offset = activePaymentMethods.slice(0, index).reduce((s, m) => s + m.percentage, 0)
+                      const dashArray = `${method.percentage} ${100 - method.percentage}`
+                      const colors = ['#10b981', '#f59e0b', '#a8a29e', '#3b82f6', '#8b5cf6']
+                      return (
+                        <circle
+                          key={method.label}
+                          cx="50"
+                          cy="50"
+                          r="40"
+                          fill="none"
+                          stroke={colors[index % colors.length]}
+                          strokeWidth="20"
+                          strokeDasharray={dashArray}
+                          strokeDashoffset={-offset}
+                          className="transition-all duration-700"
+                        />
+                      )
+                    })}
+                  </svg>
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <div className="text-center">
+                      <p className="text-[10px] text-muted-foreground">Total</p>
+                      <p className="text-sm font-bold">100%</p>
+                    </div>
+                  </div>
                 </div>
               </div>
-            </div>
-          </div>
-          {/* Legend */}
-          <div className="space-y-2">
-            {paymentMethods.map((method) => (
-              <div key={method.label} className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <div className={`w-3 h-3 rounded-full ${method.color}`} />
-                  <span className="text-sm">{method.label}</span>
-                </div>
-                <span className="text-sm font-semibold">{method.percentage}%</span>
+              {/* Legend */}
+              <div className="space-y-2">
+                {activePaymentMethods.map((method) => (
+                  <div key={method.label} className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <div className={`w-3 h-3 rounded-full ${method.color}`} />
+                      <span className="text-sm">{method.label}</span>
+                    </div>
+                    <span className="text-sm font-semibold">{method.percentage}%</span>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
+            </>
+          )}
         </CardContent>
       </Card>
     </div>

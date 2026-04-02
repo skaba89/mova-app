@@ -123,33 +123,6 @@ const TICKET_CATEGORIES = [
   { value: 'autre', label: 'Autre', icon: FileText },
 ]
 
-const DEMO_TICKETS: SupportTicket[] = [
-  {
-    id: 'tkt-1',
-    userId: 'demo',
-    subject: 'Paiement non debite',
-    description: 'Le paiement de ma course n\'a pas ete debite de mon compte Orange Money.',
-    status: 'open',
-    priority: 'medium',
-    date: '2025-01-14',
-    category: 'paiement',
-    createdAt: '2025-01-14T10:30:00Z',
-    updatedAt: '2025-01-14T10:30:00Z',
-  },
-  {
-    id: 'tkt-2',
-    userId: 'demo',
-    subject: 'Chauffeur n\'est pas arrive',
-    description: 'Le chauffeur a accepte ma course mais n\'est jamais venu au point de depart.',
-    status: 'in_progress',
-    priority: 'high',
-    date: '2025-01-12',
-    category: 'course',
-    createdAt: '2025-01-12T08:15:00Z',
-    updatedAt: '2025-01-12T14:00:00Z',
-  },
-]
-
 // ─── Helpers ────────────────────────────────────────────────────────────
 
 function statusLabel(status: string) {
@@ -231,7 +204,7 @@ export default function SupportCenter() {
   // ── Fetch tickets from API ──
   async function fetchTickets() {
     if (!userId) {
-      setTickets(DEMO_TICKETS)
+      setTickets([])
       return
     }
 
@@ -247,17 +220,12 @@ export default function SupportCenter() {
       if (res.ok) {
         const json = await res.json()
         const fetched: SupportTicket[] = json.data?.tickets ?? []
-        if (fetched.length > 0) {
-          setTickets(fetched)
-        } else {
-          setTickets(DEMO_TICKETS)
-        }
+        setTickets(fetched)
       } else {
-        setTickets(DEMO_TICKETS)
+        setTicketsError(true)
       }
     } catch {
       setTicketsError(true)
-      setTickets(DEMO_TICKETS)
     } finally {
       setTicketsLoading(false)
     }
@@ -463,7 +431,7 @@ export default function SupportCenter() {
                     <AlertTriangle className="h-6 w-6 text-amber-600" />
                   </div>
                   <p className="text-sm text-muted-foreground text-center">
-                    Impossible de charger les tickets. Donnees de demonstration affichees.
+                    Impossible de charger les tickets. Veuillez reessayer.
                   </p>
                   <Button
                     variant="outline"

@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 
 import { NextRequest, NextResponse } from 'next/server';
+import { db } from '@/lib/db';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -14,14 +15,6 @@ interface TierConfig {
   maxPoints: number
   cashbackMultiplier: number
   benefits: string[]
-}
-
-interface LoyaltyTransaction {
-  id: string
-  type: 'earned' | 'spent' | 'bonus'
-  points: number
-  description: string
-  timestamp: string
 }
 
 interface Reward {
@@ -110,43 +103,21 @@ function getNextTier(currentTier: LoyaltyTier): LoyaltyTier | null {
   return idx < TIER_ORDER.length - 1 ? TIER_ORDER[idx + 1] : null;
 }
 
-function generateId(prefix: string): string {
-  return `${prefix}-${Date.now()}-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
-}
-
-// In-memory loyalty store (demo — in production use Prisma)
-const loyaltyProfiles = new Map<string, {
-  userId: string
-  points: number
-  tier: LoyaltyTier
-  transactions: LoyaltyTransaction[]
-  streak: number
-  lastRideDate: string | null
-  totalEarned: number
-  totalSpent: number
-}>();
-
-function getOrCreateProfile(userId: string) {
-  let profile = loyaltyProfiles.get(userId);
+/** Find or create a loyalty profile for the given user */
+async function getOrCreateProfile(userId: string) {
+  let profile = await db.loyaltyProfile.findFirst({ where: { userId } });
   if (!profile) {
-    profile = {
-      userId,
-      points: 1250,
-      tier: 'silver' as LoyaltyTier,
-      transactions: [
-        { id: 'lt-001', type: 'earned', points: 150, description: 'Course Kaloum → Matoto', timestamp: '2025-01-15T09:12:00Z' },
-        { id: 'lt-002', type: 'earned', points: 100, description: 'Course Kipe → Madina', timestamp: '2025-01-14T14:22:00Z' },
-        { id: 'lt-003', type: 'bonus', points: 500, description: 'Bonus parrainage Fatou', timestamp: '2025-01-13T10:00:00Z' },
-        { id: 'lt-004', type: 'earned', points: 80, description: 'Course Dixinn → Ratoma', timestamp: '2025-01-12T10:38:00Z' },
-        { id: 'lt-005', type: 'bonus', points: 200, description: 'Bonus serie 5 courses', timestamp: '2025-01-11T20:30:00Z' },
-        { id: 'lt-006', type: 'spent', points: 300, description: 'Reduction 3,000 GNF', timestamp: '2025-01-10T12:00:00Z' },
-      ],
-      streak: 5,
-      lastRideDate: '2025-01-15',
-      totalEarned: 1030,
-      totalSpent: 300,
-    };
-    loyaltyProfiles.set(userId, profile);
+    profile = await db.loyaltyProfile.create({
+      data: {
+        userId,
+        points: 0,
+        tier: 'bronze',
+        streak: 0,
+        lastRideDate: null,
+        totalEarned: 0,
+        totalSpent: 0,
+      },
+    });
   }
   return profile;
 }
@@ -178,11 +149,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const profile = getOrCreateProfile(userId);
+    const profile = await getOrCreateProfile(userId);
+    const currentTier = profile.tier as LoyaltyTier;
 
     // Calculate points for this action
     let pointsEarned = ACTION_POINTS[action];
     let description = '';
+    let streak = profile.streak;
+    let lastRideDate = profile.lastRideDate;
 
     switch (action) {
       case 'ride_completed': {
@@ -205,28 +179,15 @@ export async function POST(request: NextRequest) {
           const todayDate = new Date(today);
           const diffDays = Math.floor((todayDate.getTime() - lastDate.getTime()) / (1000 * 60 * 60 * 24));
           if (diffDays === 1) {
-            profile.streak += 1;
-            // Streak bonus every 5 rides
-            if (profile.streak % 5 === 0) {
-              const streakBonusPoints = ACTION_POINTS.streak_bonus;
-              const streakTx: LoyaltyTransaction = {
-                id: generateId('streak'),
-                type: 'bonus',
-                points: streakBonusPoints,
-                description: `Bonus serie ${profile.streak} courses`,
-                timestamp: new Date().toISOString(),
-              };
-              profile.transactions.unshift(streakTx);
-              profile.points += streakBonusPoints;
-              profile.totalEarned += streakBonusPoints;
-            }
+            streak += 1;
           } else if (diffDays > 1) {
-            profile.streak = 1;
+            streak = 1;
           }
+          // diffDays === 0 means same day, keep streak as-is
         } else {
-          profile.streak = 1;
+          streak = 1;
         }
-        profile.lastRideDate = today;
+        lastRideDate = today;
         break;
       }
       case 'referral_made':
@@ -240,52 +201,82 @@ export async function POST(request: NextRequest) {
     }
 
     // Apply tier cashback multiplier
-    const tierConfig = TIERS[profile.tier];
+    const tierConfig = TIERS[currentTier];
     const bonusMultiplier = tierConfig.cashbackMultiplier;
     const bonusPoints = Math.floor(pointsEarned * (bonusMultiplier - 1));
     const totalPoints = pointsEarned + bonusPoints;
 
-    // Create transaction
-    const tx: LoyaltyTransaction = {
-      id: generateId('lt'),
-      type: action === 'ride_completed' ? 'earned' : 'bonus',
-      points: totalPoints,
-      description,
-      timestamp: new Date().toISOString(),
-    };
+    // Create main transaction in database
+    const mainTx = await db.loyaltyTransaction.create({
+      data: {
+        profileId: profile.id,
+        type: action === 'ride_completed' ? 'earned' : 'bonus',
+        points: totalPoints,
+        description,
+      },
+    });
 
-    // Update profile
-    profile.points += totalPoints;
-    profile.totalEarned += totalPoints;
-    profile.transactions.unshift(tx);
+    // New totals after main transaction
+    const newPoints = profile.points + totalPoints;
+    const newTotalEarned = profile.totalEarned + totalPoints;
 
-    // Keep only last 50 transactions
-    if (profile.transactions.length > 50) {
-      profile.transactions = profile.transactions.slice(0, 50);
+    // Create streak bonus transaction if applicable (every 5 consecutive days)
+    let streakBonusPoints = 0;
+    let streakTx = null;
+    if (action === 'ride_completed' && streak > 0 && streak % 5 === 0) {
+      streakBonusPoints = ACTION_POINTS.streak_bonus;
+      streakTx = await db.loyaltyTransaction.create({
+        data: {
+          profileId: profile.id,
+          type: 'bonus',
+          points: streakBonusPoints,
+          description: `Bonus serie ${streak} courses`,
+        },
+      });
     }
 
+    const finalPoints = newPoints + streakBonusPoints;
+    const finalTotalEarned = newTotalEarned + streakBonusPoints;
+
     // Check tier upgrade
-    const oldTier = profile.tier;
-    const newTier = getTierForPoints(profile.points);
+    const oldTier = currentTier;
+    const newTier = getTierForPoints(finalPoints);
     let tierUpgraded = false;
     if (TIER_ORDER.indexOf(newTier) > TIER_ORDER.indexOf(oldTier)) {
       tierUpgraded = true;
-      profile.tier = newTier;
     }
+
+    // Update profile with all changes
+    await db.loyaltyProfile.update({
+      where: { id: profile.id },
+      data: {
+        points: finalPoints,
+        tier: newTier,
+        streak,
+        lastRideDate,
+        totalEarned: finalTotalEarned,
+      },
+    });
 
     return NextResponse.json({
       success: true,
       data: {
         pointsEarned: totalPoints,
         bonusPoints,
-        totalPoints: profile.points,
+        totalPoints: finalPoints,
         oldTier,
-        newTier: profile.tier,
+        newTier,
         tierUpgraded,
-        tierConfig: TIERS[profile.tier],
-        nextTier: getNextTier(profile.tier),
-        streak: profile.streak,
-        transaction: tx,
+        tierConfig: TIERS[newTier],
+        nextTier: getNextTier(newTier),
+        streak,
+        transaction: {
+          id: mainTx.id,
+          type: mainTx.type,
+          points: mainTx.points,
+          description: mainTx.description,
+          timestamp: mainTx.createdAt.toISOString(),
+        },
       },
     });
   } catch (error: unknown) {
@@ -313,9 +304,9 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const profile = getOrCreateProfile(userId);
-    const tierConfig = TIERS[profile.tier];
-    const nextTier = getNextTier(profile.tier);
+    const profile = await getOrCreateProfile(userId);
+    const tierConfig = TIERS[profile.tier as LoyaltyTier];
+    const nextTier = getNextTier(profile.tier as LoyaltyTier);
     const nextTierConfig = nextTier ? TIERS[nextTier] : null;
 
     // Calculate progress to next tier
@@ -330,6 +321,21 @@ export async function GET(request: NextRequest) {
       progressPercent = Math.min(Math.round((currentInRange / rangeTotal) * 100), 100);
       pointsToNext = rangeEnd - profile.points;
     }
+
+    // Fetch recent transactions from database
+    const recentDbTransactions = await db.loyaltyTransaction.findMany({
+      where: { profileId: profile.id },
+      orderBy: { createdAt: 'desc' },
+      take: 10,
+    });
+
+    const recentTransactions = recentDbTransactions.map((tx) => ({
+      id: tx.id,
+      type: tx.type,
+      points: tx.points,
+      description: tx.description,
+      timestamp: tx.createdAt.toISOString(),
+    }));
 
     return NextResponse.json({
       success: true,
@@ -350,7 +356,7 @@ export async function GET(request: NextRequest) {
         streak: profile.streak,
         totalEarned: profile.totalEarned,
         totalSpent: profile.totalSpent,
-        recentTransactions: profile.transactions.slice(0, 10),
+        recentTransactions,
         rewards: REWARDS,
       },
     });

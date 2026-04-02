@@ -1,27 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod/v4'
+import { db } from '@/lib/db'
 
 export const runtime = 'nodejs'
-
-declare global {
-  var __movaSupportTickets__: Map<
-    string,
-    {
-      id: string
-      userId: string
-      subject: string
-      description: string
-      category: string
-      status: string
-      priority: string
-      createdAt: string
-      updatedAt: string
-      response?: string
-    }[]
-  >
-}
-
-const supportStore = globalThis.__movaSupportTickets__ || new Map()
 
 // GET /api/mova/support/[id]?userId=xxx
 export async function GET(
@@ -40,8 +21,9 @@ export async function GET(
       )
     }
 
-    const tickets = supportStore.get(userId) || []
-    const ticket = tickets.find((t) => t.id === id)
+    const ticket = await db.supportTicket.findFirst({
+      where: { id, userId },
+    })
 
     if (!ticket) {
       return NextResponse.json(
@@ -50,7 +32,21 @@ export async function GET(
       )
     }
 
-    return NextResponse.json({ success: true, data: ticket })
+    return NextResponse.json({
+      success: true,
+      data: {
+        id: ticket.id,
+        userId: ticket.userId,
+        subject: ticket.subject,
+        description: ticket.description,
+        category: ticket.category,
+        status: ticket.status,
+        priority: ticket.priority,
+        createdAt: ticket.createdAt.toISOString(),
+        updatedAt: ticket.updatedAt.toISOString(),
+        response: ticket.response,
+      },
+    })
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Erreur serveur'
     console.error('Support GET by id error:', message)
@@ -89,27 +85,39 @@ export async function PATCH(
     const body = await request.json()
     const updates = updateTicketSchema.parse(body)
 
-    const tickets = supportStore.get(userId) || []
-    const index = tickets.findIndex((t) => t.id === id)
+    const ticket = await db.supportTicket.findFirst({
+      where: { id, userId },
+    })
 
-    if (index === -1) {
+    if (!ticket) {
       return NextResponse.json(
         { success: false, error: 'Ticket non trouve' },
         { status: 404 }
       )
     }
 
-    tickets[index] = {
-      ...tickets[index],
-      ...updates,
-      updatedAt: new Date().toISOString(),
-    }
-
-    supportStore.set(userId, tickets)
+    const updated = await db.supportTicket.update({
+      where: { id },
+      data: {
+        ...updates,
+        updatedAt: new Date(),
+      },
+    })
 
     return NextResponse.json({
       success: true,
-      data: tickets[index],
+      data: {
+        id: updated.id,
+        userId: updated.userId,
+        subject: updated.subject,
+        description: updated.description,
+        category: updated.category,
+        status: updated.status,
+        priority: updated.priority,
+        createdAt: updated.createdAt.toISOString(),
+        updatedAt: updated.updatedAt.toISOString(),
+        response: updated.response,
+      },
     })
   } catch (error: unknown) {
     if (error instanceof z.ZodError) {
@@ -144,20 +152,36 @@ export async function DELETE(
       )
     }
 
-    const tickets = supportStore.get(userId) || []
-    const index = tickets.findIndex((t) => t.id === id)
+    const ticket = await db.supportTicket.findFirst({
+      where: { id, userId },
+    })
 
-    if (index === -1) {
+    if (!ticket) {
       return NextResponse.json(
         { success: false, error: 'Ticket non trouve' },
         { status: 404 }
       )
     }
 
-    const [removed] = tickets.splice(index, 1)
-    supportStore.set(userId, tickets)
+    const removed = await db.supportTicket.delete({
+      where: { id },
+    })
 
-    return NextResponse.json({ success: true, data: removed })
+    return NextResponse.json({
+      success: true,
+      data: {
+        id: removed.id,
+        userId: removed.userId,
+        subject: removed.subject,
+        description: removed.description,
+        category: removed.category,
+        status: removed.status,
+        priority: removed.priority,
+        createdAt: removed.createdAt.toISOString(),
+        updatedAt: removed.updatedAt.toISOString(),
+        response: removed.response,
+      },
+    })
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Erreur serveur'
     console.error('Support DELETE error:', message)

@@ -168,145 +168,7 @@ const vehicleOptions: VehicleOption[] = [
   },
 ]
 
-const mockDriver = {
-  id: "driver-001",
-  name: "Mamadou Diallo",
-  rating: 4.9,
-  vehicle: {
-    brand: "Toyota",
-    model: "Corolla",
-    plate: "CG-123-AB",
-    color: "Noir",
-  },
-  phone: "+224 621 00 00 00",
-  avatar: null,
-}
-
-const mockHistory: Ride[] = [
-  {
-    id: "ride-001",
-    status: "completed",
-    passengerId: "demo",
-    driverId: "driver-001",
-    pickupAddress: "Aéroport Gbessia",
-    pickupLat: 9.5808,
-    pickupLng: -13.6105,
-    pickupZone: "Matoto",
-    dropoffAddress: "Centre-ville Kaloum",
-    dropoffLat: 9.509,
-    dropoffLng: -13.712,
-    dropoffZone: "Kaloum",
-    estimatedFare: 15000,
-    actualFare: 14200,
-    distance: 12.5,
-    duration: 42,
-    passengerRating: 5,
-    driverRating: 5,
-    startedAt: "2025-01-15T08:30:00Z",
-    completedAt: "2025-01-15T09:12:00Z",
-    createdAt: "2025-01-15T08:25:00Z",
-  },
-  {
-    id: "ride-002",
-    status: "completed",
-    passengerId: "demo",
-    driverId: "driver-002",
-    pickupAddress: "Lambanyi Centre",
-    pickupLat: 9.61,
-    pickupLng: -13.615,
-    pickupZone: "Lambanyi",
-    dropoffAddress: "Marché Madina",
-    dropoffLat: 9.556,
-    dropoffLng: -13.67,
-    dropoffZone: "Matam",
-    estimatedFare: 8000,
-    actualFare: 7800,
-    distance: 5.3,
-    duration: 22,
-    passengerRating: 4,
-    driverRating: 5,
-    startedAt: "2025-01-14T14:00:00Z",
-    completedAt: "2025-01-14T14:22:00Z",
-    createdAt: "2025-01-14T13:55:00Z",
-  },
-  {
-    id: "ride-003",
-    status: "cancelled",
-    passengerId: "demo",
-    driverId: null,
-    pickupAddress: "Belle Vue",
-    pickupLat: 9.55,
-    pickupLng: -13.65,
-    pickupZone: "Matam",
-    dropoffAddress: "Palais du Peuple",
-    dropoffLat: 9.538,
-    dropoffLng: -13.695,
-    dropoffZone: "Dixinn",
-    estimatedFare: 6000,
-    actualFare: null,
-    distance: null,
-    duration: null,
-    passengerRating: null,
-    driverRating: null,
-    cancelledAt: "2025-01-13T17:10:00Z",
-    createdAt: "2025-01-13T17:05:00Z",
-  },
-  {
-    id: "ride-004",
-    status: "completed",
-    passengerId: "demo",
-    driverId: "driver-001",
-    pickupAddress: "Hôtel Riviera",
-    pickupLat: 9.5045,
-    pickupLng: -13.722,
-    pickupZone: "Kaloum",
-    dropoffAddress: "Université Gammal",
-    dropoffLat: 9.542,
-    dropoffLng: -13.688,
-    dropoffZone: "Dixinn",
-    estimatedFare: 12000,
-    actualFare: 11500,
-    distance: 10.2,
-    duration: 38,
-    passengerRating: 5,
-    driverRating: 4,
-    startedAt: "2025-01-12T10:00:00Z",
-    completedAt: "2025-01-12T10:38:00Z",
-    createdAt: "2025-01-12T09:55:00Z",
-  },
-  {
-    id: "ride-005",
-    status: "cancelled",
-    passengerId: "demo",
-    driverId: "driver-003",
-    pickupAddress: "Sonfonia Centre",
-    pickupLat: 9.62,
-    pickupLng: -13.585,
-    pickupZone: "Sonfonia",
-    dropoffAddress: "Corniche Nord",
-    dropoffLat: 9.545,
-    dropoffLng: -13.705,
-    dropoffZone: "Dixinn",
-    estimatedFare: 18000,
-    actualFare: null,
-    distance: null,
-    duration: null,
-    passengerRating: null,
-    driverRating: null,
-    cancelledAt: "2025-01-11T20:30:00Z",
-    createdAt: "2025-01-11T20:25:00Z",
-  },
-]
-
-const fareBreakdown = {
-  baseFare: 2000,
-  distanceFare: 7500,
-  timeFare: 2200,
-  surgeFare: 0,
-  stopFare: 1500,
-  serviceFee: 1000,
-  total: 14200,
-}
+// Mock data removed — all data comes from API or is empty by default
 
 interface FavoritePlace {
   id: string
@@ -359,28 +221,7 @@ function saveFavorites(favorites: FavoritePlace[]) {
   } catch { /* ignore */ }
 }
 
-const mockScheduledRides = [
-  {
-    id: 'sched-001',
-    pickupAddress: 'Aéroport Gbessia',
-    dropoffAddress: 'Centre-ville Kaloum',
-    date: '2025-01-20',
-    time: '07:30',
-    recurring: 'none' as const,
-    vehicleType: 'standard' as const,
-    estimatedFare: 15000,
-  },
-  {
-    id: 'sched-002',
-    pickupAddress: 'Kipé Centre',
-    dropoffAddress: 'Marché Madina',
-    date: '2025-01-21',
-    time: '08:00',
-    recurring: 'week' as const,
-    vehicleType: 'premium' as const,
-    estimatedFare: 10000,
-  },
-]
+// Mock scheduled rides removed — data comes from API
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -771,83 +612,14 @@ function BookingForm({
           dropoffZone: selectedDropoff.zone,
         })
       } else {
-        // No tracking connection — use mock driver as fallback
-        const mockRide: Ride = {
-          ...newRide,
-          status: "in_progress",
-          driverId: mockDriver.id,
-          startedAt: new Date().toISOString(),
-          vehicle: {
-            id: "veh-001",
-            type: selectedVehicleType,
-            brand: mockDriver.vehicle.brand,
-            model: mockDriver.vehicle.model,
-            plate: mockDriver.vehicle.plate,
-            color: mockDriver.vehicle.color,
-          },
-          driver: {
-            id: mockDriver.id,
-            name: mockDriver.name,
-            rating: mockDriver.rating,
-            phone: mockDriver.phone,
-            email: "",
-            role: "driver",
-            isOnline: true,
-            totalRides: 150,
-          },
-        }
-        setCurrentRide(mockRide)
-        setIsLoading(false)
-        setPhase("active")
-        toast.success("Chauffeur trouvé ! Votre course est en cours.")
+        // No tracking connection — ride created but waiting for driver
+        toast.info("Recherche de chauffeur en cours...", { description: "Vous serez notifié dès qu'un chauffeur accepte." })
+        setPhase("estimated")
       }
     } catch (apiError) {
-      console.warn("[BookingForm] API ride creation failed, using local fallback:", apiError)
-      toast.error("Erreur de connexion. Utilisation du mode hors ligne.")
-
-      // Graceful degradation: use mock ride
-      const mockRide: Ride = {
-        id: `ride-${Date.now()}`,
-        status: "in_progress",
-        passengerId: user?.id || "demo",
-        driverId: mockDriver.id,
-        pickupAddress: pickupAddress,
-        pickupLat: selectedPickup.lat,
-        pickupLng: selectedPickup.lng,
-        pickupZone: selectedPickup.zone,
-        dropoffAddress: dropoffAddress,
-        dropoffLat: selectedDropoff.lat,
-        dropoffLng: selectedDropoff.lng,
-        dropoffZone: selectedDropoff.zone,
-        estimatedFare: estimatedFare.fare,
-        actualFare: null,
-        distance: estimatedFare.distance,
-        duration: estimatedFare.duration,
-        startedAt: new Date().toISOString(),
-        createdAt: new Date().toISOString(),
-        vehicle: {
-          id: "veh-001",
-          type: selectedVehicleType,
-          brand: mockDriver.vehicle.brand,
-          model: mockDriver.vehicle.model,
-          plate: mockDriver.vehicle.plate,
-          color: mockDriver.vehicle.color,
-        },
-        driver: {
-          id: mockDriver.id,
-          name: mockDriver.name,
-          rating: mockDriver.rating,
-          phone: mockDriver.phone,
-          email: "",
-          role: "driver",
-          isOnline: true,
-          totalRides: 150,
-        },
-      }
-      setCurrentRide(mockRide)
-      setIsLoading(false)
-      setPhase("active")
-      toast.success("Chauffeur trouvé ! Votre course est en cours.")
+      console.warn("[BookingForm] API ride creation failed:", apiError)
+      toast.error("Erreur de connexion.", { description: "Impossible de créer la course. Veuillez réessayer." })
+      setPhase("estimated")
     }
   }
 
@@ -1798,7 +1570,11 @@ function ActiveRideSection({ onReset, fareBreakdownData }: { onReset: () => void
   }, [rideStatus])
 
   const handleContactDriver = () => {
-    const driverPhone = currentRide?.driver?.phone || mockDriver.phone
+    const driverPhone = currentRide?.driver?.phone
+    if (!driverPhone) {
+      toast.info("Numéro de téléphone non disponible")
+      return
+    }
     window.open(`tel:${driverPhone.replace(/\s/g, '')}`, '_self')
   }
 
@@ -1892,33 +1668,45 @@ function ActiveRideSection({ onReset, fareBreakdownData }: { onReset: () => void
       )}
 
       {/* Driver Card */}
+      {currentRide?.driver ? (
       <Card className="mova-card-hover">
         <CardContent className="p-4">
           <div className="flex items-center gap-3">
             <Avatar className="size-12 ring-2 ring-emerald-200 dark:ring-emerald-800">
               <AvatarFallback className="bg-emerald-100 dark:bg-emerald-900 text-emerald-700 dark:text-emerald-300 font-bold">
-                {getInitials(mockDriver.name)}
+                {getInitials(currentRide.driver.name)}
               </AvatarFallback>
             </Avatar>
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2">
-                <p className="font-semibold text-foreground truncate">{mockDriver.name}</p>
+                <p className="font-semibold text-foreground truncate">{currentRide.driver.name}</p>
                 <div className="mova-pulse-dot size-2 rounded-full bg-emerald-500" />
               </div>
-              <RatingStars rating={mockDriver.rating} />
+              <RatingStars rating={currentRide.driver.rating || 0} />
+              {currentRide.vehicle && (
               <div className="flex items-center gap-1.5 mt-0.5">
                 <Car className="size-3 text-muted-foreground" />
                 <span className="text-xs text-muted-foreground">
-                  {mockDriver.vehicle.color} {mockDriver.vehicle.brand} {mockDriver.vehicle.model}
+                  {currentRide.vehicle.color} {currentRide.vehicle.brand} {currentRide.vehicle.model}
                 </span>
+                {currentRide.vehicle.plate && (
                 <Badge variant="outline" className="text-[10px] px-1.5 py-0 ml-1">
-                  {mockDriver.vehicle.plate}
+                  {currentRide.vehicle.plate}
                 </Badge>
+                )}
               </div>
+              )}
             </div>
           </div>
         </CardContent>
       </Card>
+      ) : (
+      <Card>
+        <CardContent className="p-4 flex items-center justify-center">
+          <p className="text-xs text-muted-foreground">Informations du chauffeur non disponibles</p>
+        </CardContent>
+      </Card>
+      )}
 
       {/* Status Steps */}
       <Card>
@@ -2125,25 +1913,25 @@ function ActiveRideSection({ onReset, fareBreakdownData }: { onReset: () => void
                         <div className="space-y-1.5 pt-1 border-t">
                           <div className="flex justify-between text-xs">
                             <span className="text-muted-foreground">Course de base</span>
-                            <span>{formatGNF(fareBreakdownData?.baseFare ?? fareBreakdown.baseFare)}</span>
+                            <span>{formatGNF(fareBreakdownData?.baseFare ?? 0)}</span>
                           </div>
                           <div className="flex justify-between text-xs">
                             <span className="text-muted-foreground">Distance ({currentRide.distance} km)</span>
-                            <span>{formatGNF(fareBreakdownData?.distanceFare ?? fareBreakdown.distanceFare)}</span>
+                            <span>{formatGNF(fareBreakdownData?.distanceFare ?? 0)}</span>
                           </div>
                           <div className="flex justify-between text-xs">
                             <span className="text-muted-foreground">Temps ({currentRide.duration} min)</span>
-                            <span>{formatGNF(fareBreakdownData?.timeFare ?? fareBreakdown.timeFare)}</span>
+                            <span>{formatGNF(fareBreakdownData?.timeFare ?? 0)}</span>
                           </div>
-                          {(fareBreakdownData?.surgeFare ?? fareBreakdown.stopFare) > 0 && (
+                          {(fareBreakdownData?.surgeFare ?? 0) > 0 && (
                             <div className="flex justify-between text-xs">
                               <span className="text-muted-foreground">{fareBreakdownData && fareBreakdownData.surgeFare > 0 ? 'Majoration demande' : 'Arrets intermediaires'}</span>
-                              <span>{formatGNF(fareBreakdownData?.surgeFare ?? fareBreakdown.stopFare)}</span>
+                              <span>{formatGNF(fareBreakdownData?.surgeFare ?? 0)}</span>
                             </div>
                           )}
                           <div className="flex justify-between text-xs">
                             <span className="text-muted-foreground">Frais de service</span>
-                            <span>{formatGNF(fareBreakdownData?.serviceFee ?? fareBreakdown.serviceFee)}</span>
+                            <span>{formatGNF(fareBreakdownData?.serviceFee ?? 0)}</span>
                           </div>
                           {fareBreakdownData && fareBreakdownData.discount < 0 && (
                             <div className="flex justify-between text-xs text-emerald-600 dark:text-emerald-400">
@@ -2285,7 +2073,7 @@ function ActiveRideSection({ onReset, fareBreakdownData }: { onReset: () => void
 
               {/* Tip Your Driver */}
               <div className="space-y-2 pt-1 border-t">
-                <p className="text-xs text-muted-foreground">Ajouter un pourboire pour {mockDriver.name}</p>
+                <p className="text-xs text-muted-foreground">Ajouter un pourboire pour le chauffeur</p>
                 <div className="flex gap-2 justify-center">
                   {[500, 1000, 2000, 5000].map((amount) => (
                     <button
@@ -2467,9 +2255,9 @@ function ActiveRideSection({ onReset, fareBreakdownData }: { onReset: () => void
           pickupAddress: currentRide.pickupAddress,
           dropoffAddress: currentRide.dropoffAddress,
           status: currentRide.status,
-          driverName: mockDriver.name,
-          driverPhone: mockDriver.phone,
-          vehiclePlate: mockDriver.vehicle.plate,
+          driverName: currentRide?.driver?.name || '',
+          driverPhone: currentRide?.driver?.phone || '',
+          vehiclePlate: currentRide?.vehicle?.plate || '',
           estimatedFare: currentRide.estimatedFare,
           pickupLat: currentRide.pickupLat,
           pickupLng: currentRide.pickupLng,
@@ -2570,9 +2358,9 @@ function ActiveRideSection({ onReset, fareBreakdownData }: { onReset: () => void
       <ChatPanel
         open={showChat}
         onOpenChange={setShowChat}
-        contactName={mockDriver.name}
-        contactPhone={mockDriver.phone}
-        vehiclePlate={mockDriver.vehicle.plate}
+        contactName={currentRide?.driver?.name || 'Chauffeur'}
+        contactPhone={currentRide?.driver?.phone || ''}
+        vehiclePlate={currentRide?.vehicle?.plate || ''}
       />
     </motion.div>
   )
@@ -2599,14 +2387,7 @@ function RideHistorySection() {
     }
   }, [apiRides, setRideHistory])
 
-  // Initialize history with mock data if API empty
-  useEffect(() => {
-    if (rideHistory.length === 0 && apiRides.length === 0) {
-      queueMicrotask(() => setRideHistory(mockHistory))
-    }
-  }, [rideHistory.length, apiRides.length, setRideHistory])
-
-  const displayHistory = rideHistory.length > 0 ? rideHistory : mockHistory
+  const displayHistory = rideHistory.length > 0 ? rideHistory : []
 
   const filteredRides = displayHistory.filter((ride) => {
     if (filter === "all") { /* pass */ }
@@ -2930,7 +2711,7 @@ function ScheduledRidesSection() {
   const { data: bookingsResponse, isLoading: bookingsLoading, refetch: refetchBookings } = useBookings({ passengerId: user?.id || 'demo', status: 'scheduled', limit: 50 })
   const apiBookings = bookingsResponse?.data ?? []
 
-  // Map API bookings to the UI format, fallback to mock
+  // Map API bookings to the UI format
   const displayScheduled = apiBookings.length > 0
     ? apiBookings.map((b) => {
         const schedDate = new Date(b.scheduledFor)
@@ -2945,7 +2726,7 @@ function ScheduledRidesSection() {
           estimatedFare: b.estimatedFare,
         }
       })
-    : mockScheduledRides
+    : []
 
   const handleSchedule = async () => {
     if (!schedDate || !schedTime || !schedPickup || !schedDropoff) {
@@ -3210,7 +2991,7 @@ function ProfileSection() {
   const [language, setLanguage] = useState("fr")
   const { setTheme } = useTheme()
 
-  const displayHistory = rideHistory.length > 0 ? rideHistory : mockHistory
+  const displayHistory = rideHistory.length > 0 ? rideHistory : []
   const completedRides = displayHistory.filter((r) => r.status === "completed")
   const avgRating = completedRides.length > 0
     ? completedRides.reduce((sum, r) => sum + (r.passengerRating || 0), 0) / completedRides.length

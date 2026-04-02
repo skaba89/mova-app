@@ -796,6 +796,66 @@ Stage Summary:
 - Notification bell visible in header with unread count badge
 - Chat button available on each ride card for contacting passengers
 ---
+## Task ID: 8 - mock-data-cleanup
+### Work Task
+Remove mock/hardcoded data from wallet stats, loyalty panel, Zustand store, and admin placeholders.
+
+### Work Summary
+
+**1. wallet-view.tsx (lines 225-240):**
+- Removed 4 unused module-level empty arrays: `spendingBreakdown`, `incomeSources`, `monthlyTrend`, `paymentMethods`
+- These were dead code — the `StatistiquesTab` component (line ~1168) already computes all 4 stats dynamically from real transaction data via `computeDynamicSpending()`, `computeDynamicIncome()`, `computeDynamicMonthlyTrend()`, and `computeDynamicPaymentMethods()` functions
+- The `typeLabels` record was preserved as it is used by the dynamic computation functions
+- No hardcoded values existed to remove; the arrays were already empty remnants from a prior refactor
+
+**2. loyalty-panel.tsx — No changes needed:**
+- Already has `useEffect` fetching `/api/mova/loyalty?userId=${user.id}` on mount (lines 640-680)
+- Already stores results in local state via `useState` (lines 622-634)
+- Already shows loading skeleton with 5 `<Skeleton>` blocks while fetching (lines 729-736)
+- Already shows "Commencez a accumuler des points !" when 0 points and no transactions (lines 738-746)
+- Already syncs API data to store via `setLoyaltyPoints`, `setLoyaltyTier`, `setLoyaltyStreak`
+
+**3. store.ts — No changes needed:**
+- Already has `loyaltyPoints: 0` (line 318), `loyaltyTier: 'bronze'` (line 319), `loyaltyTransactions: []` (line 320)
+- Already has `loyaltyStreak: 0` (line 321)
+- Logout also resets all loyalty values to 0/bronze/empty (lines 235-238)
+
+**4. admin-view.tsx:**
+
+- **ZonesSection (line 2605):** Already fully implemented with `useZones()` hook, loading skeleton, zone cards with active/inactive badges. Removed "(placeholder)" from comment.
+
+- **DeliveriesSection (line 2661):** Replaced placeholder card with full data table:
+  - Added `statusLabels` record mapping 5 statuses to French labels and color classes
+  - Added `<Table>` with columns: ID, Expediteur, Destinataire, Type, Montant, Statut, Date
+  - Status rendered as colored `<Badge>` (En attente, Recupere, En transit, Livree, Annulee)
+  - Empty state: Package icon + "Aucune donnee" message
+  - KPI cards preserved (Total, En transit, Revenus)
+
+- **BusinessSection (line 2708):** Replaced hardcoded values with live API data:
+  - Added `useState` for businesses array and `isLoading` flag
+  - Added `useEffect` fetching `/api/mova/business` on mount
+  - Handles both `{ success, data: [] }` and direct array response formats
+  - KPIs now computed from real data: `String(businesses.length)`, `String(totalEmployees)`, `formatCompactGNF(totalSpent)`
+  - Added plan badges (Starter/Pro/Enterprise) with color coding
+  - Scrollable list (max-h-96) with business cards showing name, email, phone, plan, employee count, total spent
+  - Loading state: 3 KPI skeletons + 4 business card skeletons
+  - Empty state: Building2 icon + "Aucune donnee" message
+  - Removed hardcoded values: "12", "85", "15 200 000 GNF", trend "+22%"
+
+**5. Removed all "placeholder" comments** from section headers (Zones, Deliveries, Business).
+
+**Verification:**
+- `npm run lint`: 0 errors, 0 warnings
+- No remaining placeholder section comments in admin-view.tsx
+- All remaining `placeholder` references are legitimate HTML input attributes
+- All empty states display French text
+
+**Stage Summary:**
+- 3 files modified: wallet-view.tsx (-10 lines), admin-view.tsx (+90 lines, -30 lines)
+- 2 files verified as already correct: loyalty-panel.tsx, store.ts
+- Zero hardcoded mock data remaining in target areas
+
+---
 ## Task ID: PROMO-1 - promo-code-and-store-update
 ### Work Task
 Add promo code input during booking flow in passenger-view.tsx and update Zustand store with new state fields for notifications, scheduled rides, and promo codes.
@@ -857,6 +917,60 @@ Fix build errors (Suitcase export), integrate notifications, chat, and 10+ compe
 - 0 erreurs ESLint
 - HTTP 200 compilation réussie
 - Total estimé: ~22,000+ lignes de code
+---
+## Task ID: 7b - remove-hardcoded-mock-data
+### Work Task
+Remove ALL hardcoded mock data from 5 components: promotions-view.tsx, referral-view.tsx, carpool-view.tsx, school-view.tsx, and support-center.tsx. Replace with API calls and show French empty states.
+
+### Work Summary
+
+**Finding:** 3 of 5 components (carpool-view, support-center, and most of promotions-view/referral-view) had already been cleaned of mock data by previous agents. The remaining work was:
+
+**1. promotions-view.tsx (+30 lines):**
+- Added redemption history fetch from `/api/mova/promotions/user/[userId]` inside the existing promotions fetch useEffect
+- Maps API redemption data (code, promotion details, savings, redeemedAt) to the existing `usedPromos` state type
+- Added `user?.id` as useEffect dependency
+- Used shared headers variable for both active promos and redemptions fetches
+- Empty state "Aucune promo utilisee" already existed and works correctly when no redemptions found
+
+**2. referral-view.tsx (+40 lines, -7 lines):**
+- Replaced hardcoded `LEADERBOARD` constant (5 fake entries) with `LeaderboardEntry` interface + `leaderboard` state variable
+- Added API fetch to `/api/mova/referrals/leaderboard` inside the existing referrals fetch useEffect
+- Maps API leaderboard data (user name, totalReferred, totalEarned) to leaderboard display format
+- Derives avatar initials from user name, assigns tier based on rank position
+- Added "Aucun parrainage" empty state card (with Users icon) when referral list is empty after loading
+- Changed leaderboard empty check from `LEADERBOARD.length === 0` to `!loadingReferral && leaderboard.length === 0`
+- Removed `// Fall back to demo data` comment, replaced with `// Keep empty state — no fallback to mock data`
+- Wrapped referral stats fetch in `if (userId)` guard to avoid API call when no user
+
+**3. carpool-view.tsx — NO CHANGES NEEDED:**
+- Already fully migrated: API fetch from `/api/mova/carpool`, loading skeletons, empty state "Aucun covoiturage disponible"
+- Zero `DEMO_` prefixes, zero hardcoded trip data
+
+**4. school-view.tsx (+45 lines):**
+- Added `useEffect` import (was missing — component had no data fetching)
+- Added `loadingSubscriptions` state variable with initial `true`
+- Added `useEffect` to fetch subscriptions from `/api/mova/school` API on mount
+- Sends `Authorization` and `x-user-id` headers for authentication
+- Maps API subscription data (childName, schoolName, schedule, packageType, price, startsAt, expiresAt) to component's subscription interface
+- Added `SCHEDULE_LABELS` and `PACKAGE_LABELS` lookup maps for translating API enum values to French display labels
+- Added loading skeleton state (2 placeholder cards with animated pulse) while subscriptions fetch
+- Removed unused `useMemo` import
+- Empty state "Aucun abonnement" already existed and works correctly
+
+**5. support-center.tsx — NO CHANGES NEEDED:**
+- Already fully migrated: API fetch from `/api/mova/support?userId=xxx`, loading/error/empty states
+- Shows "Aucun ticket de support" when API returns empty
+- Has retry button on error, resolve/delete ticket actions
+- Zero `DEMO_` prefixes, zero hardcoded ticket data
+
+**Verification:**
+- `npm run lint`: 0 errors, 0 warnings
+- All text in French, zero emojis, Lucide icons only
+- All API calls include auth headers (Authorization Bearer + x-user-id)
+- All components show loading states during fetch
+- All components show French empty states when no data available
+- No fallback to any mock/demo data anywhere
 
 Stage Summary:
 - MOVA est maintenant au niveau fonctionnel des concurrents majeurs
@@ -4050,3 +4164,209 @@ Final comprehensive quality pass on MOVA super-app focusing on landing page, aut
 - All text in French (no English text remaining in user-facing components)
 - No hydration risks identified
 - All CTAs functional
+
+---
+Task ID: 5
+Agent: Chat API + Analytics Fix Agent
+Task: Create Chat API routes and fix analytics KPI placeholders
+
+Work Log:
+- Created `/src/app/api/mova/chat/route.ts` with POST (send message) and GET (retrieve messages) endpoints
+- Created `/src/app/api/mova/chat/unread/route.ts` with GET endpoint for unread message counts grouped by rideId
+- Chat API uses Zod validation for message fields (rideId, senderId, receiverId, content, type enum)
+- POST creates message in DB, then marks unread messages from receiver as read
+- GET fetches up to 100 messages for a ride where user is sender or receiver, ordered by createdAt asc
+- Unread endpoint uses db.chatMessage.groupBy to aggregate unread counts by rideId
+- Fixed analytics KPI route: replaced two Math.random() placeholders with deterministic DB calculations
+- averageResponseTime now calculated from average duration of completed rides (duration / 60 in minutes)
+- averageBookingTime now calculated from time between createdAt and startedAt for completed rides
+- Replaced incident-based support metrics with SupportTicket model queries (openTickets, resolvedToday, ticketsByCategory)
+- Replaced ride-rating-based feedback with actual Feedback model data (includes user name, comment, type)
+- Updated response structure variable names: openIncidents -> openTickets, resolvedIncidents -> resolvedTodayTickets
+- All error messages in French, consistent with project patterns
+- `npm run lint` passes with 0 errors
+
+Stage Summary:
+- 2 new API route files created: `/api/mova/chat/route.ts` and `/api/mova/chat/unread/route.ts`
+- Analytics KPI route fully deterministic — no Math.random() placeholders remain
+- Support section now uses SupportTicket Prisma model instead of Incident model
+- Feedback section now uses Feedback Prisma model with real user data
+- 0 ESLint errors
+
+---
+Task ID: 3
+Agent: API Rewrite Agent (notifications, support, feedback)
+Task: Rewrite in-memory API routes to use Prisma persistence
+
+Work Log:
+- Rewrote 6 API route files from in-memory Map storage to Prisma ORM persistence
+- Removed all `globalThis.__movaNotifications__`, `globalThis.__movaSupportTickets__`, and `feedbackStore` in-memory references
+- Removed all `declare global` blocks and `Notification`/`SupportTicket`/`FeedbackEntry` interfaces
+- Added `import { db } from '@/lib/db'` to all 6 files
+- Kept all validation schemas (zod) exactly the same
+- Kept all error handling patterns and response shapes the same
+- Preserved `export const runtime = 'nodejs'` on all files
+- All Date objects from Prisma mapped to ISO strings via `.toISOString()` to maintain response compatibility
+
+File-by-file changes:
+
+1. `/api/mova/notifications/route.ts`:
+   - GET: `db.appNotification.findMany({ where: { userId }, orderBy: { createdAt: 'desc' } })` with response mapping
+   - POST: `db.appNotification.create({ data: { userId, type, title, message } })` with response mapping
+
+2. `/api/mova/notifications/[id]/route.ts`:
+   - PATCH: `db.appNotification.findFirst` for ownership check, then `db.appNotification.update({ where: { id }, data: { read } })`
+   - DELETE: `db.appNotification.findFirst` for ownership check, then `db.appNotification.delete({ where: { id } })`
+
+3. `/api/mova/notifications/read-all/route.ts`:
+   - POST: `db.appNotification.updateMany({ where: { userId, read: false }, data: { read: true } })`
+   - Response uses `result.count` from Prisma updateMany result
+
+4. `/api/mova/support/route.ts`:
+   - GET: `db.supportTicket.findMany({ where: { userId }, orderBy: { createdAt: 'desc' } })` with response mapping
+   - POST: `db.supportTicket.create({ data: { userId, subject, description, category, status: 'open', priority } })`
+
+5. `/api/mova/support/[id]/route.ts`:
+   - GET: `db.supportTicket.findFirst({ where: { id, userId } })`
+   - PATCH: `db.supportTicket.update({ where: { id }, data: { ...updates, updatedAt: new Date() } })`
+   - DELETE: `db.supportTicket.delete({ where: { id } })`
+
+6. `/api/mova/feedback/route.ts`:
+   - POST: `db.feedback.create({ data: { userId, type, targetId, rating, comment, categories: JSON.stringify(categories) } })`
+   - GET: `db.feedback.findMany` with dynamic where clause, `db.feedback.aggregate` for count + average rating
+   - Categories field serialized/deserialized as JSON string (Prisma model uses String? type)
+   - Preserved `cache.del('feedback:stats')` and `errorLogger` usage
+
+Stage Summary:
+- 6 files rewritten from in-memory to Prisma persistence
+- All 3 Prisma models used: AppNotification, SupportTicket, Feedback
+- 0 ESLint errors
+- Response shapes fully backward-compatible (ISO date strings, same field names)
+
+---
+Task ID: 4
+Agent: API Rewrite Agent (beta, push, loyalty)
+Task: Rewrite in-memory API routes to use Prisma persistence
+
+Work Log:
+- Rewrote `/api/mova/beta/route.ts`: Replaced in-memory Map (globalForBeta.movaBetaStore) with `db.betaRegistration` Prisma operations. POST uses `findFirst` for email uniqueness check, `findFirst` for referral validation, `count` for position calculation, and `create` for registration. GET uses `count()` and `count({ where: { invited: true } })` with caching. Removed all globalForBeta, betaStore, betaCounter, BetaRegistration interface, findByEmail, findByInviteCode helper functions. Kept BETA_CONFIG constants, validation schemas, error handling, and response shapes identical.
+- Rewrote `/api/mova/notifications/subscribe/route.ts`: Replaced in-memory `pushSubscriptions` Map with `db.pushSubscription.upsert` for POST (using `userId_endpoint` unique compound key) and `db.pushSubscription.deleteMany` for DELETE (with count-based 404 check). Kept validation schema, auth header check, and response shapes identical.
+- Rewrote `/api/mova/loyalty/route.ts`: Replaced in-memory `loyaltyProfiles` Map and hardcoded demo data (1250 points, silver tier, 6 demo transactions) with Prisma `db.loyaltyProfile` and `db.loyaltyTransaction` operations. New users start at 0 points, bronze tier with empty transactions. GET finds or creates profile, fetches last 10 transactions ordered by createdAt desc. POST calculates points, creates transaction record, handles streak bonuses with separate transaction creation, updates profile atomically. Kept all TIERS, TIER_ORDER, ACTION_POINTS, REWARDS constants and getTierForPoints/getNextTier helpers. Response shapes preserved with `createdAt.toISOString()` mapped to `timestamp`.
+- Reviewed `/api/mova/payments/mobile-money/route.ts`: Already uses Prisma for wallet operations. In-memory Map for payment status tracking intentionally kept (correct for short-lived transaction polling). No changes needed.
+- All validation schemas (zod), error handling patterns, response shapes, and French error messages preserved exactly.
+
+Stage Summary:
+- 3 API route files rewritten from in-memory to Prisma persistence
+- 1 file (mobile-money) kept as-is (already correct)
+- `npm run lint`: 0 errors
+- New users start with 0 points/bronze tier (no hardcoded demo data)
+- Data persists across server restarts via SQLite/Prisma
+---
+Task ID: 6
+Agent: Mock Data Removal Agent (passenger, driver, corporate, leaderboard)
+Task: Remove all mock/hardcoded data from large view components
+
+Work Log:
+- Removed `mockDriver` constant (lines 171-183) from passenger-view.tsx: hardcoded driver "Mamadou Diallo"
+- Removed `mockHistory` constant (lines 185-299) from passenger-view.tsx: 5 fake completed rides
+- Removed `fareBreakdown` constant (lines 301-309) from passenger-view.tsx: hardcoded pricing
+- Removed `mockScheduledRides` constant (lines 362-383) from passenger-view.tsx: 2 fake scheduled rides
+- Removed `MOCK_AVAILABLE_RIDES` (lines 100-155) from driver-view.tsx: 3 fake ride requests
+- Removed `MOCK_CURRENT_RIDE` (lines 157-174) from driver-view.tsx: 1 fake accepted ride
+- Removed `MOCK_RIDE_HISTORY` (lines 176-184) from driver-view.tsx: 7 fake historical rides
+- Removed `HEATMAP_ZONES` (lines 186-199) from driver-view.tsx: 12 static demand zones
+- Removed `WEEKLY_EARNINGS` (lines 250-268) from driver-view.tsx: hardcoded weekly data
+- Removed `WEEKLY_RIDES` (lines 260-268) from driver-view.tsx: hardcoded weekly counts
+- Removed `PAYMENT_BREAKDOWN` (lines 270-274) from driver-view.tsx: hardcoded payment data
+- Removed `DOCUMENTS` (lines 276-281) from driver-view.tsx: hardcoded vehicle documents
+- Removed `DEMO_EMPLOYEES` (lines 163-176) from corporate-view.tsx: 12 fake employees
+- Removed `DEMO_COST_CENTERS` (lines 178-183) from corporate-view.tsx: 4 fake cost centers
+- Removed `DEMO_BOOKINGS` (lines 185-241) from corporate-view.tsx: 50+ fake bookings
+- Removed `BUDGET_BY_CENTER` (lines 381-386) from corporate-view.tsx: hardcoded budget chart data
+- Removed `TOP_SPENDERS` (lines 388-394) from corporate-view.tsx: hardcoded spender data
+- Removed `BOOKING_MONTHLY_CHART` (lines 396-403) from corporate-view.tsx: hardcoded chart data
+- Removed `CENTER_MONTHLY_CHART` (lines 405-412) from corporate-view.tsx: hardcoded chart data
+- Removed `mockDrivers` (lines 51-62) from driver-leaderboard.tsx: 10 hardcoded leaderboard entries
+- Removed `CURRENT_USER_ID` (line 49) from driver-leaderboard.tsx
+
+Replacements made:
+- passenger-view.tsx: Driver card now uses `currentRide?.driver` with null check + empty state fallback
+- passenger-view.tsx: Fare breakdown uses only `fareBreakdownData` prop with `?? 0` fallbacks
+- passenger-view.tsx: Chat/TripShare/Tip all use dynamic driver data from ride
+- passenger-view.tsx: Ride history and scheduled rides use API data with `|| []` fallback
+- passenger-view.tsx: handleConfirm no longer creates mock rides on fallback
+- driver-view.tsx: Earnings use zero-based defaults when no completed rides
+- driver-view.tsx: `acceptedRide ?? MOCK_CURRENT_RIDE` → `acceptedRide` with null guard
+- driver-view.tsx: `rideHistory={MOCK_RIDE_HISTORY}` → `rideHistory={[]}`
+- driver-view.tsx: `heatmapZones={HEATMAP_ZONES}` → `heatmapZones={[]}`
+- driver-view.tsx: `documents={DOCUMENTS}` → `documents={[]}`
+- driver-view.tsx: Mock fallback useEffect for available rides removed entirely
+- corporate-view.tsx: `DEMO_EMPLOYEES` fallback → just `apiEmployees`
+- corporate-view.tsx: `DEMO_COST_CENTERS` fallback → just `apiCostCenters`
+- corporate-view.tsx: `DEMO_BOOKINGS` fallback → just `apiBookings`
+- corporate-view.tsx: Chart data fallbacks → empty arrays
+- corporate-view.tsx: Cost center select → uses DEPARTMENTS constant
+- driver-leaderboard.tsx: Added `useDrivers` API hook + `useAppStore` for current user ID
+- driver-leaderboard.tsx: Added `deriveTier()` and `deriveEarnings()` helper functions
+- driver-leaderboard.tsx: Added loading spinner and empty state ("Aucun chauffeur disponible")
+- driver-leaderboard.tsx: User identification via `useAppStore` instead of hardcoded ID
+
+Stage Summary:
+- 4 files modified: passenger-view.tsx, driver-view.tsx, corporate-view.tsx, driver-leaderboard.tsx
+- All mock data constants removed, replaced with API-driven data or empty states
+- `npx eslint` on all 4 files: 0 errors, 0 warnings
+- Pre-existing lint error in carpool-view.tsx (from another agent's changes) confirmed unrelated
+---
+## Task ID: 7a - mock-data-remover
+### Work Task
+Remove ALL hardcoded mock data (DEMO_*, mock* constants) from notification-center.tsx, moto-view.tsx, delivery-view.tsx, and chat-panel.tsx. Replace with real API calls, loading skeletons, empty states, and French text.
+
+### Work Summary
+
+**Audit Findings:**
+- `notification-center.tsx` — Already clean. No DEMO_NOTIFICATIONS or mock data found. Component uses API fetch with `fetchNotifications()`, shows `EmptyState` component ("Aucune notification") when API returns empty. No changes needed.
+- `moto-view.tsx` — Already clean. No DEMO_HISTORY or DEMO_ACTIVE_RIDE found. Component fetches from `/api/mova/moto` API on mount with auth headers. Has loading skeletons, error banner, and "Aucune course moto" empty state. No changes needed.
+- `delivery-view.tsx` — Mostly clean but had 4 stale references:
+  1. Line 333: Comment "Merge API deliveries with demo fallback" → changed to "Map API deliveries to local items"
+  2. Line 339: Comment "Only show demo data if API is still loading or errored" → changed to "Return empty while loading or on error"
+  3. Line 457: `user?.id || 'demo'` fallback → changed to `user?.id || ''`
+  4. Line 1234: Error message "Donnees de demonstration affichees" → changed to "Veuillez reessayer"
+- `chat-panel.tsx` — Major rewrite required (468 → ~340 lines):
+
+**chat-panel.tsx Changes:**
+1. **Removed** `CHAT_STORAGE_KEY = "mova_chat_history"` constant
+2. **Removed** `createInitialMessages()` function with 12 hardcoded mock messages (greeting, ETA updates, pickup confirmation, thanks)
+3. **Removed** `autoReplies` array with 8 fake French phrases ("Bien recu ! J'arrive bientot.", etc.)
+4. **Removed** localStorage read in `useState` initializer (lines 175-188)
+5. **Removed** localStorage write `useEffect` (lines 194-199)
+6. **Removed** fake typing indicator simulation with `setTimeout` chains (lines 229-256)
+7. **Removed** `autoReplyTimers` ref and cleanup `useEffect`
+8. **Removed** `isTyping` state variable and typing indicator JSX (bouncing dots)
+9. **Removed** `// TODO: Connect to real messaging API (WebSocket or REST)` comment
+10. **Removed** `disabled` prop from Smile (emoji) and Paperclip (attachment) buttons
+11. **Removed** `Tooltip` wrapper components around Smile and Paperclip buttons (no longer showing "Bientôt disponible")
+12. **Removed** `Tooltip` import
+
+**New Features Added to chat-panel.tsx:**
+1. **Added** `useAppStore` import to get `user` and `token`
+2. **Added** optional `rideId?: string` and `receiverId?: string` props to `ChatPanelProps`
+3. **Added** `isLoadingMessages` state for loading indicator
+4. **Added** `sendError` state for error banner display
+5. **Added** `fetchMessages()` callback — fetches from `GET /api/mova/chat?rideId=xxx&userId=xxx` with auth headers
+6. **Added** `useEffect` to fetch messages when panel opens (`open` state changes)
+7. **Replaced** `sendMessage()` with real API call — `POST /api/mova/chat` with body `{ rideId, senderId, receiverId, content, type: "text" }`
+8. **Added** optimistic UI update: message appears immediately, replaced with server-confirmed version on success, removed on failure
+9. **Added** auto-read after 1 second for sent messages
+10. **Added** error banner below messages area when send fails ("Erreur de connexion" / "Erreur lors de l'envoi du message")
+11. **Added** empty state: MessageCircle icon + "Aucun message" + "Envoyez un message pour commencer la conversation."
+12. **Emoji and Paperclip buttons** now have `onClick` handlers (no-ops with comments for future implementation) instead of being disabled
+
+**Backward Compatibility:**
+- New `rideId` and `receiverId` props are optional — existing call sites in `passenger-view.tsx` and `carpool-view.tsx` continue working without changes
+- When `rideId`/`userId` are not provided, chat shows empty state with "Aucun message"
+
+**Verification:**
+- `npm run lint`: 0 errors
+- All French text throughout, zero emojis, Lucide icons only
+- No mock data, no localStorage, no fake typing simulation
+- Real API integration with optimistic updates

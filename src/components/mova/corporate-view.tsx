@@ -160,85 +160,9 @@ interface CostCenter {
 // ── Mock Data ──
 const DEPARTMENTS = ['General', 'Commercial', 'Direction', 'Logistique']
 
-const DEMO_EMPLOYEES: Employee[] = [
-  { id: 'E001', name: 'Mamadou Bah', email: 'm.bah@socopao.gn', phone: '+224 621 11 22 33', department: 'Direction', status: 'actif', monthlyRides: 18, totalSpent: 320000, monthlyLimit: 500000, costCenter: 'Direction' },
-  { id: 'E002', name: 'Aminata Conde', email: 'a.conde@socopao.gn', phone: '+224 622 33 44 55', department: 'General', status: 'actif', monthlyRides: 14, totalSpent: 210000, monthlyLimit: 300000, costCenter: 'General' },
-  { id: 'E003', name: 'Sekou Toure', email: 's.toure@socopao.gn', phone: '+224 623 55 66 77', department: 'Commercial', status: 'actif', monthlyRides: 22, totalSpent: 280000, monthlyLimit: 400000, costCenter: 'Commercial' },
-  { id: 'E004', name: 'Fatoumata Diallo', email: 'f.diallo@socopao.gn', phone: '+224 624 77 88 99', department: 'General', status: 'actif', monthlyRides: 10, totalSpent: 150000, monthlyLimit: 250000, costCenter: 'General' },
-  { id: 'E005', name: 'Ibrahima Soumah', email: 'i.soumah@socopao.gn', phone: '+224 625 99 00 11', department: 'Logistique', status: 'actif', monthlyRides: 25, totalSpent: 185000, monthlyLimit: 350000, costCenter: 'Logistique' },
-  { id: 'E006', name: 'Mariama Camara', email: 'm.camara@socopao.gn', phone: '+224 626 22 33 44', department: 'Commercial', status: 'actif', monthlyRides: 16, totalSpent: 195000, monthlyLimit: 300000, costCenter: 'Commercial' },
-  { id: 'E007', name: 'Abdoulaye Sylla', email: 'a.sylla@socopao.gn', phone: '+224 627 44 55 66', department: 'General', status: 'inactif', monthlyRides: 0, totalSpent: 0, monthlyLimit: 200000, costCenter: 'General' },
-  { id: 'E008', name: 'Hawa Barry', email: 'h.barry@socopao.gn', phone: '+224 628 66 77 88', department: 'Direction', status: 'actif', monthlyRides: 20, totalSpent: 350000, monthlyLimit: 500000, costCenter: 'Direction' },
-  { id: 'E009', name: 'Ousmane Bangoura', email: 'o.bangoura@socopao.gn', phone: '+224 629 88 99 00', department: 'Logistique', status: 'actif', monthlyRides: 8, totalSpent: 90000, monthlyLimit: 200000, costCenter: 'Logistique' },
-  { id: 'E010', name: 'Kadiatou Bah', email: 'k.bah@socopao.gn', phone: '+224 620 11 22 33', department: 'General', status: 'actif', monthlyRides: 12, totalSpent: 130000, monthlyLimit: 250000, costCenter: 'General' },
-  { id: 'E011', name: 'Moussa Keita', email: 'm.keita@socopao.gn', phone: '+224 621 33 44 55', department: 'Commercial', status: 'actif', monthlyRides: 19, totalSpent: 240000, monthlyLimit: 350000, costCenter: 'Commercial' },
-  { id: 'E012', name: 'Aissatou Fofana', email: 'a.fofana@socopao.gn', phone: '+224 622 55 66 77', department: 'Direction', status: 'actif', monthlyRides: 15, totalSpent: 275000, monthlyLimit: 450000, costCenter: 'Direction' },
-]
+// Demo employees/cost centers removed — data comes from /api/mova/business API
 
-const DEMO_COST_CENTERS: CostCenter[] = [
-  { id: 'CC001', name: 'General', budget: 2000000, spent: 490000, manager: 'Aminata Conde', employeeCount: 7 },
-  { id: 'CC002', name: 'Commercial', budget: 1500000, spent: 715000, manager: 'Sekou Toure', employeeCount: 5 },
-  { id: 'CC003', name: 'Direction', budget: 1000000, spent: 945000, manager: 'Mamadou Bah', employeeCount: 4 },
-  { id: 'CC004', name: 'Logistique', budget: 500000, spent: 0, manager: 'Ibrahima Soumah', employeeCount: 4 },
-]
-
-const DEMO_BOOKINGS: Booking[] = [
-  // Decembre 2024
-  { id: 'B001', date: '2024-12-19', time: '08:30', employee: 'Mamadou Bah', department: 'Direction', pickup: 'Dixinn', dropoff: 'Aeroport Gbessia', fare: 25000, status: 'En cours' },
-  { id: 'B002', date: '2024-12-19', time: '09:00', employee: 'Sekou Toure', department: 'Commercial', pickup: 'Kaloum', dropoff: 'Matoto', fare: 12000, status: 'Confirmee' },
-  { id: 'B003', date: '2024-12-18', time: '14:30', employee: 'Fatoumata Diallo', department: 'General', pickup: 'Ratoma', dropoff: 'Madina', fare: 8000, status: 'Terminee' },
-  { id: 'B004', date: '2024-12-18', time: '10:15', employee: 'Aminata Conde', department: 'General', pickup: 'Matoto', dropoff: 'Dixinn', fare: 15000, status: 'Terminee' },
-  { id: 'B005', date: '2024-12-19', time: '11:00', employee: 'Ibrahima Soumah', department: 'Logistique', pickup: 'Matam', dropoff: 'Ratoma', fare: 18000, status: 'Planifiee' },
-  { id: 'B006', date: '2024-12-17', time: '16:00', employee: 'Hawa Barry', department: 'Direction', pickup: 'Kaloum', dropoff: 'Matoto', fare: 10000, status: 'Terminee' },
-  { id: 'B007', date: '2024-12-18', time: '08:00', employee: 'Mariama Camara', department: 'Commercial', pickup: 'Matoto', dropoff: 'Kaloum', fare: 15000, status: 'Terminee' },
-  { id: 'B008', date: '2024-12-17', time: '13:00', employee: 'Ousmane Bangoura', department: 'Logistique', pickup: 'Ratoma', dropoff: 'Matam', fare: 0, status: 'Annulee' },
-  { id: 'B009', date: '2024-12-19', time: '07:00', employee: 'Moussa Keita', department: 'Commercial', pickup: 'Dixinn', dropoff: 'Aeroport', fare: 25000, status: 'Planifiee' },
-  { id: 'B010', date: '2024-12-16', time: '09:30', employee: 'Kadiatou Bah', department: 'General', pickup: 'Kaloum', dropoff: 'Ratoma', fare: 9000, status: 'Terminee' },
-  { id: 'B011', date: '2024-12-15', time: '10:00', employee: 'Mamadou Bah', department: 'Direction', pickup: 'Ratoma', dropoff: 'Kaloum', fare: 22000, status: 'Terminee' },
-  { id: 'B012', date: '2024-12-14', time: '08:45', employee: 'Aissatou Fofana', department: 'Direction', pickup: 'Dixinn', dropoff: 'Aeroport Gbessia', fare: 25000, status: 'Terminee' },
-  { id: 'B013', date: '2024-12-12', time: '15:00', employee: 'Sekou Toure', department: 'Commercial', pickup: 'Matoto', dropoff: 'Ratoma', fare: 11000, status: 'Terminee' },
-  { id: 'B014', date: '2024-12-10', time: '07:30', employee: 'Hawa Barry', department: 'Direction', pickup: 'Matoto', dropoff: 'Matam', fare: 14000, status: 'Terminee' },
-  { id: 'B015', date: '2024-12-08', time: '11:30', employee: 'Ibrahima Soumah', department: 'Logistique', pickup: 'Ratoma', dropoff: 'Dixinn', fare: 16000, status: 'Terminee' },
-  { id: 'B016', date: '2024-12-05', time: '09:00', employee: 'Fatoumata Diallo', department: 'General', pickup: 'Kaloum', dropoff: 'Matoto', fare: 13000, status: 'Terminee' },
-  // Novembre 2024
-  { id: 'B020', date: '2024-11-28', time: '08:15', employee: 'Mamadou Bah', department: 'Direction', pickup: 'Dixinn', dropoff: 'Aeroport Gbessia', fare: 25000, status: 'Terminee' },
-  { id: 'B021', date: '2024-11-25', time: '10:00', employee: 'Sekou Toure', department: 'Commercial', pickup: 'Kaloum', dropoff: 'Matoto', fare: 12000, status: 'Terminee' },
-  { id: 'B022', date: '2024-11-22', time: '14:30', employee: 'Fatoumata Diallo', department: 'General', pickup: 'Ratoma', dropoff: 'Madina', fare: 8000, status: 'Terminee' },
-  { id: 'B023', date: '2024-11-20', time: '09:45', employee: 'Aminata Conde', department: 'General', pickup: 'Matoto', dropoff: 'Dixinn', fare: 15000, status: 'Terminee' },
-  { id: 'B024', date: '2024-11-18', time: '07:00', employee: 'Ibrahima Soumah', department: 'Logistique', pickup: 'Matam', dropoff: 'Ratoma', fare: 18000, status: 'Terminee' },
-  { id: 'B025', date: '2024-11-15', time: '16:30', employee: 'Hawa Barry', department: 'Direction', pickup: 'Kaloum', dropoff: 'Matoto', fare: 10000, status: 'Terminee' },
-  { id: 'B026', date: '2024-11-12', time: '08:00', employee: 'Mariama Camara', department: 'Commercial', pickup: 'Matoto', dropoff: 'Kaloum', fare: 15000, status: 'Terminee' },
-  { id: 'B027', date: '2024-11-10', time: '11:00', employee: 'Moussa Keita', department: 'Commercial', pickup: 'Dixinn', dropoff: 'Ratoma', fare: 9000, status: 'Terminee' },
-  { id: 'B028', date: '2024-11-08', time: '09:30', employee: 'Kadiatou Bah', department: 'General', pickup: 'Kaloum', dropoff: 'Ratoma', fare: 11000, status: 'Terminee' },
-  { id: 'B029', date: '2024-11-05', time: '13:00', employee: 'Aissatou Fofana', department: 'Direction', pickup: 'Dixinn', dropoff: 'Matoto', fare: 20000, status: 'Terminee' },
-  // Octobre 2024
-  { id: 'B030', date: '2024-10-28', time: '08:30', employee: 'Mamadou Bah', department: 'Direction', pickup: 'Dixinn', dropoff: 'Aeroport Gbessia', fare: 25000, status: 'Terminee' },
-  { id: 'B031', date: '2024-10-25', time: '10:15', employee: 'Sekou Toure', department: 'Commercial', pickup: 'Kaloum', dropoff: 'Matoto', fare: 12000, status: 'Terminee' },
-  { id: 'B032', date: '2024-10-22', time: '14:00', employee: 'Fatoumata Diallo', department: 'General', pickup: 'Ratoma', dropoff: 'Madina', fare: 8000, status: 'Terminee' },
-  { id: 'B033', date: '2024-10-18', time: '09:00', employee: 'Hawa Barry', department: 'Direction', pickup: 'Kaloum', dropoff: 'Matoto', fare: 10000, status: 'Terminee' },
-  { id: 'B034', date: '2024-10-15', time: '11:30', employee: 'Ibrahima Soumah', department: 'Logistique', pickup: 'Matam', dropoff: 'Ratoma', fare: 18000, status: 'Terminee' },
-  { id: 'B035', date: '2024-10-10', time: '07:45', employee: 'Mariama Camara', department: 'Commercial', pickup: 'Matoto', dropoff: 'Kaloum', fare: 15000, status: 'Terminee' },
-  { id: 'B036', date: '2024-10-05', time: '16:00', employee: 'Aminata Conde', department: 'General', pickup: 'Matoto', dropoff: 'Dixinn', fare: 15000, status: 'Terminee' },
-  // Septembre 2024
-  { id: 'B040', date: '2024-09-26', time: '08:00', employee: 'Mamadou Bah', department: 'Direction', pickup: 'Dixinn', dropoff: 'Kaloum', fare: 12000, status: 'Terminee' },
-  { id: 'B041', date: '2024-09-22', time: '10:30', employee: 'Sekou Toure', department: 'Commercial', pickup: 'Kaloum', dropoff: 'Matoto', fare: 12000, status: 'Terminee' },
-  { id: 'B042', date: '2024-09-18', time: '15:00', employee: 'Fatoumata Diallo', department: 'General', pickup: 'Ratoma', dropoff: 'Madina', fare: 8000, status: 'Terminee' },
-  { id: 'B043', date: '2024-09-15', time: '09:00', employee: 'Ibrahima Soumah', department: 'Logistique', pickup: 'Matam', dropoff: 'Ratoma', fare: 18000, status: 'Terminee' },
-  { id: 'B044', date: '2024-09-10', time: '07:30', employee: 'Hawa Barry', department: 'Direction', pickup: 'Kaloum', dropoff: 'Matoto', fare: 10000, status: 'Terminee' },
-  { id: 'B045', date: '2024-09-05', time: '11:00', employee: 'Aissatou Fofana', department: 'Direction', pickup: 'Dixinn', dropoff: 'Matoto', fare: 20000, status: 'Terminee' },
-  // Aout 2024
-  { id: 'B050', date: '2024-08-28', time: '08:15', employee: 'Mamadou Bah', department: 'Direction', pickup: 'Dixinn', dropoff: 'Aeroport Gbessia', fare: 25000, status: 'Terminee' },
-  { id: 'B051', date: '2024-08-22', time: '10:00', employee: 'Sekou Toure', department: 'Commercial', pickup: 'Kaloum', dropoff: 'Matoto', fare: 12000, status: 'Terminee' },
-  { id: 'B052', date: '2024-08-18', time: '14:30', employee: 'Fatoumata Diallo', department: 'General', pickup: 'Ratoma', dropoff: 'Madina', fare: 8000, status: 'Terminee' },
-  { id: 'B053', date: '2024-08-12', time: '09:30', employee: 'Ibrahima Soumah', department: 'Logistique', pickup: 'Matam', dropoff: 'Ratoma', fare: 18000, status: 'Terminee' },
-  { id: 'B054', date: '2024-08-08', time: '07:00', employee: 'Mariama Camara', department: 'Commercial', pickup: 'Matoto', dropoff: 'Kaloum', fare: 15000, status: 'Terminee' },
-  // Juillet 2024
-  { id: 'B060', date: '2024-07-25', time: '08:30', employee: 'Mamadou Bah', department: 'Direction', pickup: 'Dixinn', dropoff: 'Aeroport Gbessia', fare: 25000, status: 'Terminee' },
-  { id: 'B061', date: '2024-07-20', time: '10:00', employee: 'Sekou Toure', department: 'Commercial', pickup: 'Kaloum', dropoff: 'Matoto', fare: 12000, status: 'Terminee' },
-  { id: 'B062', date: '2024-07-15', time: '14:00', employee: 'Fatoumata Diallo', department: 'General', pickup: 'Ratoma', dropoff: 'Madina', fare: 8000, status: 'Terminee' },
-  { id: 'B063', date: '2024-07-10', time: '09:00', employee: 'Hawa Barry', department: 'Direction', pickup: 'Kaloum', dropoff: 'Matoto', fare: 10000, status: 'Terminee' },
-  { id: 'B064', date: '2024-07-05', time: '11:30', employee: 'Ibrahima Soumah', department: 'Logistique', pickup: 'Matam', dropoff: 'Ratoma', fare: 18000, status: 'Terminee' },
-]
+// Demo bookings removed — data comes from /api/mova/bookings API
 
 // ── French month names ──
 const FRENCH_MONTHS = [
@@ -378,38 +302,7 @@ function downloadCsv(filename: string, headers: string[], rows: string[][]) {
   URL.revokeObjectURL(url)
 }
 
-const BUDGET_BY_CENTER = [
-  { name: 'General', spent: 490000, budget: 2000000, pct: 25, color: '#10b981' },
-  { name: 'Commercial', spent: 715000, budget: 1500000, pct: 48, color: '#f59e0b' },
-  { name: 'Direction', spent: 945000, budget: 1000000, pct: 95, color: '#3b82f6' },
-  { name: 'Logistique', spent: 0, budget: 500000, pct: 0, color: '#9ca3af' },
-]
-
-const TOP_SPENDERS = [
-  { name: 'Hawa Barry', department: 'Direction', rides: 20, spent: 350000 },
-  { name: 'Mamadou Bah', department: 'Direction', rides: 18, spent: 320000 },
-  { name: 'Aissatou Fofana', department: 'Direction', rides: 15, spent: 275000 },
-  { name: 'Sekou Toure', department: 'Commercial', rides: 22, spent: 280000 },
-  { name: 'Moussa Keita', department: 'Commercial', rides: 19, spent: 240000 },
-]
-
-const BOOKING_MONTHLY_CHART = [
-  { month: 'Juil', montant: 2890000 },
-  { month: 'Aout', montant: 3200000 },
-  { month: 'Sept', montant: 3550000 },
-  { month: 'Oct', montant: 4100000 },
-  { month: 'Nov', montant: 3780000 },
-  { month: 'Dec', montant: 4250000 },
-]
-
-const CENTER_MONTHLY_CHART = [
-  { month: 'Juil', General: 350000, Commercial: 200000, Direction: 180000, Logistique: 50000 },
-  { month: 'Aout', General: 420000, Commercial: 250000, Direction: 200000, Logistique: 80000 },
-  { month: 'Sept', General: 380000, Commercial: 310000, Direction: 220000, Logistique: 60000 },
-  { month: 'Oct', General: 510000, Commercial: 280000, Direction: 250000, Logistique: 90000 },
-  { month: 'Nov', General: 450000, Commercial: 350000, Direction: 230000, Logistique: 70000 },
-  { month: 'Dec', General: 490000, Commercial: 715000, Direction: 945000, Logistique: 0 },
-]
+// Demo chart data removed — charts come from API data or show empty state
 
 // ── Chart Configs ──
 const spendChartConfig = {
@@ -544,7 +437,7 @@ export default function CorporateView() {
     }))
   }, [businessData, analyticsData])
 
-  const activeEmployees = businessData?.employeeCount || analyticsData?.overview?.activeEmployees || DEMO_EMPLOYEES.filter(e => e.status === 'actif').length
+  const activeEmployees = businessData?.employeeCount || analyticsData?.overview?.activeEmployees || 0
   const newEmployees = 3
 
   // ── Derive cost centers from API ──
@@ -581,7 +474,7 @@ export default function CorporateView() {
   }, [bookingsResponse])
 
   // ── Merge local edits into resolved employees ──
-  const baseEmployees = apiEmployees.length > 0 ? apiEmployees : DEMO_EMPLOYEES
+  const baseEmployees = apiEmployees
   const resolvedEmployees = useMemo(() => {
     if (localEmployeeOverrides.size === 0) return baseEmployees
     return baseEmployees.map((e) => {
@@ -589,8 +482,8 @@ export default function CorporateView() {
       return override ? { ...e, ...override } : e
     })
   }, [baseEmployees, localEmployeeOverrides])
-  const resolvedCostCenters = apiCostCenters.length > 0 ? apiCostCenters : DEMO_COST_CENTERS
-  const resolvedBookings = apiBookings.length > 0 ? apiBookings : DEMO_BOOKINGS
+  const resolvedCostCenters = apiCostCenters
+  const resolvedBookings = apiBookings
 
   // Filtered employees
   const filteredEmployees = useMemo(() => {
@@ -639,7 +532,7 @@ export default function CorporateView() {
 
   // Budget by center for dashboard (from API or demo)
   const budgetByCenter = useMemo(() => {
-    if (resolvedCostCenters.length === 0) return BUDGET_BY_CENTER
+    if (resolvedCostCenters.length === 0) return []
     return resolvedCostCenters.map((cc) => ({
       name: cc.name,
       spent: cc.spent,
@@ -1042,7 +935,7 @@ function DashboardTab({
         </CardHeader>
         <CardContent>
           <div className="space-y-3">
-            {(topEmployees || TOP_SPENDERS).slice(0, 5).map((emp, idx) => (
+            {(topEmployees || []).slice(0, 5).map((emp, idx) => (
               <div key={emp.name} className="flex items-center gap-3">
                 <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${
                   idx === 0 ? 'bg-amber-100 text-amber-700' :
@@ -1383,7 +1276,7 @@ function CostCentersTab({
         </CardHeader>
         <CardContent>
           <ChartContainer config={centerChartConfig} className="h-[250px] w-full">
-            <BarChart data={CENTER_MONTHLY_CHART} margin={{ top: 5, right: 5, left: 5, bottom: 5 }}>
+            <BarChart data={[]} margin={{ top: 5, right: 5, left: 5, bottom: 5 }}>
               <XAxis dataKey="month" axisLine={false} tickLine={false} fontSize={11} />
               <YAxis axisLine={false} tickLine={false} tickFormatter={(v) => fmtShort(v)} fontSize={11} />
               <ChartTooltip content={<ChartTooltipContent formatter={(v) => fmt(Number(v))} />} />
@@ -1474,7 +1367,7 @@ function BookingsTab({
         </CardHeader>
         <CardContent>
           <ChartContainer config={spendChartConfig} className="h-[200px] w-full">
-            <BarChart data={BOOKING_MONTHLY_CHART} margin={{ top: 5, right: 5, left: 5, bottom: 5 }}>
+            <BarChart data={[]} margin={{ top: 5, right: 5, left: 5, bottom: 5 }}>
               <XAxis dataKey="month" axisLine={false} tickLine={false} fontSize={11} />
               <YAxis axisLine={false} tickLine={false} tickFormatter={(v) => fmtShort(v)} fontSize={11} />
               <ChartTooltip content={<ChartTooltipContent formatter={(v) => fmt(Number(v))} />} />
@@ -2051,7 +1944,7 @@ function AddEmployeeDialog({ open, onOpenChange }: { open: boolean; onOpenChange
               <Select value={form.costCenter} onValueChange={(v) => setForm({ ...form, costCenter: v })}>
                 <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  {DEMO_COST_CENTERS.map((c) => <SelectItem key={c.id} value={c.name}>{c.name}</SelectItem>)}
+                  {DEPARTMENTS.map((d) => <SelectItem key={d} value={d}>{d}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>

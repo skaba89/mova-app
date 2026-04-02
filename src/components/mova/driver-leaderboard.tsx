@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   Trophy,
@@ -12,7 +12,10 @@ import {
   TrendingUp,
   ChevronDown,
   CircleDot,
+  Users,
 } from 'lucide-react'
+import { useAppStore } from '@/lib/mova/store'
+import { useDrivers } from '@/lib/mova/api-hooks'
 import {
   Sheet,
   SheetContent,
@@ -44,22 +47,20 @@ interface DriverLeaderboardProps {
   onOpenChange: (open: boolean) => void
 }
 
-// ── Mock Data ──────────────────────────────────────────────────────
+// ── Tier calculation helper ────────────────────────────────────────
 
-const CURRENT_USER_ID = 'd7'
+function deriveTier(totalRides: number): string {
+  if (totalRides >= 500) return 'diamond'
+  if (totalRides >= 200) return 'platinum'
+  if (totalRides >= 100) return 'gold'
+  if (totalRides >= 50) return 'silver'
+  return 'bronze'
+}
 
-const mockDrivers: LeaderboardEntry[] = [
-  { rank: 1, driverId: 'd1', name: 'Mamadou Diallo', rating: 4.9, totalRides: 342, totalEarnings: 4520000, tier: 'diamond', isOnline: true, streak: 15 },
-  { rank: 2, driverId: 'd2', name: 'Ibrahim Soumah', rating: 4.8, totalRides: 298, totalEarnings: 3890000, tier: 'diamond', isOnline: true, streak: 12 },
-  { rank: 3, driverId: 'd3', name: 'Sekouba Camara', rating: 4.7, totalRides: 267, totalEarnings: 3210000, tier: 'platinum', isOnline: false, streak: 8 },
-  { rank: 4, driverId: 'd4', name: 'Abdoulaye Barry', rating: 4.8, totalRides: 245, totalEarnings: 2890000, tier: 'gold', isOnline: true, streak: 10 },
-  { rank: 5, driverId: 'd5', name: 'Moussa Conde', rating: 4.6, totalRides: 231, totalEarnings: 2650000, tier: 'gold', isOnline: false, streak: 6 },
-  { rank: 6, driverId: 'd6', name: 'Fodé Bangoura', rating: 4.5, totalRides: 219, totalEarnings: 2480000, tier: 'gold', isOnline: true, streak: 5 },
-  { rank: 7, driverId: 'd7', name: 'Youssouf Keita', rating: 4.8, totalRides: 198, totalEarnings: 2210000, tier: 'silver', isOnline: true, streak: 7 },
-  { rank: 8, driverId: 'd8', name: 'Oumar Sidibe', rating: 4.4, totalRides: 187, totalEarnings: 2050000, tier: 'silver', isOnline: false, streak: 3 },
-  { rank: 9, driverId: 'd9', name: 'Lamine Sylla', rating: 4.3, totalRides: 172, totalEarnings: 1890000, tier: 'silver', isOnline: true, streak: 4 },
-  { rank: 10, driverId: 'd10', name: 'Souleymane Bah', rating: 4.6, totalRides: 165, totalEarnings: 1750000, tier: 'bronze', isOnline: false, streak: 2 },
-]
+function deriveEarnings(totalRides: number, rating: number): number {
+  // Rough estimate: avg fare ~15,000 GNF * rides, weighted by rating
+  return Math.round(totalRides * 15000 * (rating / 4.5))
+}
 
 // ── Constants ──────────────────────────────────────────────────────
 
@@ -365,10 +366,33 @@ export default function DriverLeaderboard({
   onOpenChange,
 }: DriverLeaderboardProps) {
   const [period, setPeriod] = useState<Period>('month')
+  const { user } = useAppStore()
+  const currentUserId = user?.id ?? ''
 
-  const top3 = mockDrivers.filter((d) => d.rank <= 3)
-  const remaining = mockDrivers.filter((d) => d.rank > 3)
-  const currentUser = mockDrivers.find((d) => d.driverId === CURRENT_USER_ID)
+  const { data: driversData, isLoading } = useDrivers()
+
+  const drivers: LeaderboardEntry[] = useMemo(() => {
+    if (!driversData || driversData.length === 0) return []
+    return driversData
+      .sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0))
+      .slice(0, 10)
+      .map((d, idx) => ({
+        rank: idx + 1,
+        driverId: d.id,
+        name: d.name,
+        avatar: d.avatar,
+        rating: d.rating ?? 0,
+        totalRides: d.completedRides ?? 0,
+        totalEarnings: deriveEarnings(d.completedRides ?? 0, d.rating ?? 4.0),
+        tier: deriveTier(d.completedRides ?? 0),
+        isOnline: d.isOnline,
+        streak: 0,
+      }))
+  }, [driversData])
+
+  const top3 = drivers.filter((d) => d.rank <= 3)
+  const remaining = drivers.filter((d) => d.rank > 3)
+  const currentUser = drivers.find((d) => d.driverId === currentUserId)
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -414,6 +438,20 @@ export default function DriverLeaderboard({
         {/* Content */}
         <ScrollArea className="flex-1 overflow-auto px-5 pt-4" style={{ maxHeight: 'calc(92vh - 160px)' }}>
           <div className="pb-8 space-y-6">
+            {isLoading ? (
+              <div className="flex flex-col items-center justify-center py-12 gap-3">
+                <div className="size-8 rounded-full border-2 border-emerald-500 border-t-transparent animate-spin" />
+                <p className="text-sm text-muted-foreground">Chargement du classement...</p>
+              </div>
+            ) : drivers.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-12 gap-3">
+                <div className="w-14 h-14 rounded-full bg-muted flex items-center justify-center">
+                  <Users className="size-6 text-muted-foreground" />
+                </div>
+                <p className="text-sm font-medium text-muted-foreground">Aucun chauffeur disponible</p>
+                <p className="text-xs text-muted-foreground/70">Le classement apparaitra lorsque des chauffeurs seront inscrits.</p>
+              </div>
+            ) : (
             <AnimatePresence mode="wait">
               <motion.div
                 key={period}
@@ -475,7 +513,7 @@ export default function DriverLeaderboard({
                     <ListItem
                       key={entry.driverId}
                       entry={entry}
-                      isCurrentUser={entry.driverId === CURRENT_USER_ID}
+                      isCurrentUser={entry.driverId === currentUserId}
                     />
                   ))}
                 </div>
@@ -543,6 +581,7 @@ export default function DriverLeaderboard({
                 </motion.div>
               </motion.div>
             </AnimatePresence>
+            )}
           </div>
         </ScrollArea>
       </SheetContent>

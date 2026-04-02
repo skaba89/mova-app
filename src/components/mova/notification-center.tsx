@@ -61,81 +61,6 @@ interface NotificationCenterProps {
   onOpenChange: (open: boolean) => void
 }
 
-// ─── Demo Notifications ────────────────────────────────────────────────
-
-const DEMO_NOTIFICATIONS: NotificationItem[] = [
-  {
-    id: 'demo-1',
-    userId: 'demo',
-    title: 'Course acceptee !',
-    message: 'Mamadou Diallo accepte votre course de Kipe vers Centre-ville. Arrivee estimee : 5 min.',
-    type: 'ride',
-    status: 'unread',
-    data: null,
-    createdAt: new Date().toISOString(),
-  },
-  {
-    id: 'demo-2',
-    userId: 'demo',
-    title: 'Promotion speciale',
-    message: 'Profitez de -20% sur votre prochaine course avec le code BIENVENUE. Valable jusqu\'au 31 janvier.',
-    type: 'promo',
-    status: 'unread',
-    data: null,
-    createdAt: new Date(Date.now() - 1000 * 60 * 30).toISOString(),
-  },
-  {
-    id: 'demo-3',
-    userId: 'demo',
-    title: 'Paiement recu',
-    message: 'Votre paiement de 8 500 GNF via Orange Money a ete confirme avec succes.',
-    type: 'wallet',
-    status: 'unread',
-    data: null,
-    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 2).toISOString(),
-  },
-  {
-    id: 'demo-4',
-    userId: 'demo',
-    title: 'Course terminee',
-    message: 'Votre course de Aeroport Gbessia vers Madina est terminee. Notez votre chauffeur !',
-    type: 'ride',
-    status: 'read',
-    data: null,
-    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 5).toISOString(),
-  },
-  {
-    id: 'demo-5',
-    userId: 'demo',
-    title: 'Livraison en cours',
-    message: 'Votre colis est en route vers l\'adresse de livraison. Suivez-le en temps reel.',
-    type: 'delivery',
-    status: 'read',
-    data: null,
-    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24).toISOString(),
-  },
-  {
-    id: 'demo-6',
-    userId: 'demo',
-    title: 'Alerte de securite',
-    message: 'Partagez votre trajet en direct avec vos proches pour voyager en toute securite.',
-    type: 'safety',
-    status: 'read',
-    data: null,
-    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 48).toISOString(),
-  },
-  {
-    id: 'demo-7',
-    userId: 'demo',
-    title: 'Bienvenue sur MOVA !',
-    message: 'Merci d\'avoir rejoint MOVA. Decouvrez toutes nos fonctionnalites de deplacement a Conakry.',
-    type: 'system',
-    status: 'read',
-    data: null,
-    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 7).toISOString(),
-  },
-]
-
 // ─── Shared Unread Count Store ──────────────────────────────────────────
 
 let globalUnreadCount = 0
@@ -183,9 +108,7 @@ export function useNotificationCount(): number {
           }
         })
         .catch(() => {
-          setGlobalUnreadCount(
-            DEMO_NOTIFICATIONS.filter((n) => n.status === 'unread').length,
-          )
+          setGlobalUnreadCount(0)
         })
     }
 
@@ -547,29 +470,25 @@ export default function NotificationCenter({ open, onOpenChange }: NotificationC
         const fetched = json.data?.notifications
         const count = json.data?.unreadCount
 
-        if (Array.isArray(fetched) && fetched.length > 0) {
+        if (Array.isArray(fetched)) {
           setNotifications(fetched.map(mapApiToItem))
           const resolvedCount = typeof count === 'number' ? count : fetched.filter((n: { read: boolean }) => !n.read).length
           setUnreadCount(resolvedCount)
           setGlobalUnreadCount(resolvedCount)
         } else {
-          // No real notifications -- fall back to demo data
-          const demoCount = DEMO_NOTIFICATIONS.filter((n) => n.status === 'unread').length
-          setNotifications(DEMO_NOTIFICATIONS)
-          setUnreadCount(demoCount)
-          setGlobalUnreadCount(demoCount)
+          setNotifications([])
+          setUnreadCount(0)
+          setGlobalUnreadCount(0)
         }
       } else {
-        const demoCount = DEMO_NOTIFICATIONS.filter((n) => n.status === 'unread').length
-        setNotifications(DEMO_NOTIFICATIONS)
-        setUnreadCount(demoCount)
-        setGlobalUnreadCount(demoCount)
+        setNotifications([])
+        setUnreadCount(0)
+        setGlobalUnreadCount(0)
       }
     } catch {
-      const demoCount = DEMO_NOTIFICATIONS.filter((n) => n.status === 'unread').length
-      setNotifications(DEMO_NOTIFICATIONS)
-      setUnreadCount(demoCount)
-      setGlobalUnreadCount(demoCount)
+      setNotifications([])
+      setUnreadCount(0)
+      setGlobalUnreadCount(0)
     }
   }
 

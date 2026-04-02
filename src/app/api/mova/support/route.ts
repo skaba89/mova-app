@@ -1,30 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod/v4'
+import { db } from '@/lib/db'
 
 export const runtime = 'nodejs'
-
-// In-memory support ticket store (demo)
-interface SupportTicket {
-  id: string
-  userId: string
-  subject: string
-  description: string
-  category: string
-  status: string
-  priority: string
-  createdAt: string
-  updatedAt: string
-  response?: string
-}
-
-declare global {
-  var __movaSupportTickets__: Map<string, SupportTicket[]>
-}
-
-if (!globalThis.__movaSupportTickets__) {
-  globalThis.__movaSupportTickets__ = new Map<string, SupportTicket[]>()
-}
-const supportStore = globalThis.__movaSupportTickets__
 
 const createTicketSchema = z.object({
   userId: z.string().min(1, 'userId requis'),
@@ -43,25 +21,33 @@ export async function POST(request: NextRequest) {
     const { userId, subject, description, category, priority } =
       createTicketSchema.parse(body)
 
-    const now = new Date().toISOString()
-    const ticket: SupportTicket = {
-      id: `ticket-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-      userId,
-      subject,
-      description,
-      category,
-      status: 'open',
-      priority,
-      createdAt: now,
-      updatedAt: now,
-    }
-
-    const existing = supportStore.get(userId) || []
-    existing.unshift(ticket)
-    supportStore.set(userId, existing)
+    const ticket = await db.supportTicket.create({
+      data: {
+        userId,
+        subject,
+        description,
+        category,
+        status: 'open',
+        priority,
+      },
+    })
 
     return NextResponse.json(
-      { success: true, data: ticket },
+      {
+        success: true,
+        data: {
+          id: ticket.id,
+          userId: ticket.userId,
+          subject: ticket.subject,
+          description: ticket.description,
+          category: ticket.category,
+          status: ticket.status,
+          priority: ticket.priority,
+          createdAt: ticket.createdAt.toISOString(),
+          updatedAt: ticket.updatedAt.toISOString(),
+          response: ticket.response,
+        },
+      },
       { status: 201 }
     )
   } catch (error: unknown) {
@@ -93,12 +79,26 @@ export async function GET(request: NextRequest) {
       )
     }
 
-    const tickets = supportStore.get(userId) || []
+    const tickets = await db.supportTicket.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+    })
 
     return NextResponse.json({
       success: true,
       data: {
-        tickets,
+        tickets: tickets.map((t) => ({
+          id: t.id,
+          userId: t.userId,
+          subject: t.subject,
+          description: t.description,
+          category: t.category,
+          status: t.status,
+          priority: t.priority,
+          createdAt: t.createdAt.toISOString(),
+          updatedAt: t.updatedAt.toISOString(),
+          response: t.response,
+        })),
         totalCount: tickets.length,
         openCount: tickets.filter((t) => t.status === 'open').length,
       },

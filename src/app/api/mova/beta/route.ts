@@ -4,37 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { validateBody, betaRegisterSchema } from '@/lib/validations';
 import { errorLogger } from '@/lib/error-logger';
 import { cache } from '@/lib/cache';
-
-// ─── In-Memory Storage (demo mode) ─────────────────────────────────────
-
-interface BetaRegistration {
-  id: string;
-  email: string;
-  name: string;
-  phone?: string;
-  inviteCode: string;
-  referralCode?: string;
-  referredById?: string;
-  invited: boolean;
-  position: number;
-  createdAt: string;
-}
-
-// Use global to persist across hot-reloads
-const globalForBeta = globalThis as unknown as {
-  movaBetaStore: Map<string, BetaRegistration> | undefined;
-  movaBetaCounter: number | undefined;
-};
-
-const betaStore = globalForBeta.movaBetaStore ?? new Map<string, BetaRegistration>();
-const betaCounter = globalForBeta.movaBetaCounter ?? 0;
-
-if (!globalForBeta.movaBetaStore) {
-  globalForBeta.movaBetaStore = betaStore;
-}
-if (globalForBeta.movaBetaCounter === undefined) {
-  globalForBeta.movaBetaCounter = betaCounter;
-}
+import { db } from '@/lib/db';
 
 // ─── Beta Program Config ───────────────────────────────────────────────
 
@@ -56,34 +26,15 @@ function generateRandomCode(length: number): string {
   return result;
 }
 
-/** Generate a unique invite code */
-function generateInviteCode(): string {
-  const existingCodes = new Set(Array.from(betaStore.values()).map((r) => r.inviteCode));
+/** Generate a unique invite code (checks DB for uniqueness) */
+async function generateInviteCode(): Promise<string> {
   let code: string;
+  let exists: boolean;
   do {
     code = `MOVA-BETA-${generateRandomCode(6)}`;
-  } while (existingCodes.has(code));
+    exists = (await db.betaRegistration.count({ where: { inviteCode: code } })) > 0;
+  } while (exists);
   return code;
-}
-
-/** Find a registration by email */
-function findByEmail(email: string): BetaRegistration | undefined {
-  for (const entry of betaStore.values()) {
-    if (entry.email.toLowerCase() === email.toLowerCase()) {
-      return entry;
-    }
-  }
-  return undefined;
-}
-
-/** Find a registration by invite code (used as referral code) */
-function findByInviteCode(code: string): BetaRegistration | undefined {
-  for (const entry of betaStore.values()) {
-    if (entry.inviteCode === code) {
-      return entry;
-    }
-  }
-  return undefined;
 }
 
 // ─── POST /api/mova/beta — Register for beta ───────────────────────────
@@ -100,7 +51,10 @@ export async function POST(request: NextRequest) {
     const { email, name, phone, referralCode } = validated.data;
 
     // Check if email already registered
-    const existing = findByEmail(email);
+    const existing = await db.betaRegistration.findFirst({
+      where: { email: email.toLowerCase().trim() },
+    });
+
     if (existing) {
       return NextResponse.json({
         success: true,
@@ -124,7 +78,9 @@ export async function POST(request: NextRequest) {
     // Validate referral code if provided
     let referredById: string | undefined;
     if (referralCode) {
-      const referrer = findByInviteCode(referralCode);
+      const referrer = await db.betaRegistration.findFirst({
+        where: { inviteCode: referralCode },
+      });
       if (!referrer) {
         return NextResponse.json(
           { success: false, error: 'Code de parrainage invalide' },
@@ -134,29 +90,25 @@ export async function POST(request: NextRequest) {
       referredById = referrer.id;
     }
 
-    // Generate invite code
-    const inviteCode = generateInviteCode();
+    // Generate unique invite code
+    const inviteCode = await generateInviteCode();
 
     // Calculate position (queue position = total registrations + 1)
-    const position = betaStore.size + 1;
+    const position = (await db.betaRegistration.count()) + 1;
 
-    // Create registration
-    const id = `beta-${Date.now()}-${generateRandomCode(4)}`;
-    const registration: BetaRegistration = {
-      id,
-      email: email.toLowerCase().trim(),
-      name,
-      phone,
-      inviteCode,
-      referralCode: referralCode || undefined,
-      referredById,
-      invited: false,
-      position,
-      createdAt: new Date().toISOString(),
-    };
-
-    betaStore.set(id, registration);
-    globalForBeta.movaBetaCounter = betaCounter + 1;
+    // Create registration in database
+    await db.betaRegistration.create({
+      data: {
+        email: email.toLowerCase().trim(),
+        name,
+        phone,
+        inviteCode,
+        referralCode: referralCode || null,
+        referredById,
+        invited: false,
+        position,
+      },
+    });
 
     // Invalidate cached stats
     cache.del('beta:status');
@@ -201,10 +153,9 @@ export async function GET() {
       return NextResponse.json({ success: true, data: cached });
     }
 
-    // Calculate stats
-    const allRegistrations = Array.from(betaStore.values());
-    const totalRegistered = allRegistrations.length;
-    const totalInvited = allRegistrations.filter((r) => r.invited).length;
+    // Calculate stats from database
+    const totalRegistered = await db.betaRegistration.count();
+    const totalInvited = await db.betaRegistration.count({ where: { invited: true } });
 
     const data = {
       totalRegistered,

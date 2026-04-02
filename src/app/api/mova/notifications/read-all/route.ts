@@ -1,14 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod/v4'
-import type { Notification } from '../route'
+import { db } from '@/lib/db'
 
 export const runtime = 'nodejs'
-
-declare global {
-  var __movaNotifications__: Map<string, Notification[]>
-}
-
-const notificationStore = globalThis.__movaNotifications__ || new Map()
 
 const readAllSchema = z.object({
   userId: z.string().min(1, 'userId requis'),
@@ -20,23 +14,16 @@ export async function POST(request: NextRequest) {
     const body = await request.json()
     const { userId } = readAllSchema.parse(body)
 
-    const notifications = notificationStore.get(userId) || []
-
-    let markedCount = 0
-    for (const notification of notifications) {
-      if (!notification.read) {
-        notification.read = true
-        markedCount++
-      }
-    }
-
-    notificationStore.set(userId, notifications)
+    const result = await db.appNotification.updateMany({
+      where: { userId, read: false },
+      data: { read: true },
+    })
 
     return NextResponse.json({
       success: true,
       data: {
-        message: `${markedCount} notification(s) marquee(s) comme lue(s)`,
-        markedCount,
+        message: `${result.count} notification(s) marquee(s) comme lue(s)`,
+        markedCount: result.count,
       },
     })
   } catch (error: unknown) {

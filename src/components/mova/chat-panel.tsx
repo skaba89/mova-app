@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect, useRef, useCallback } from "react"
+import { useAppStore } from "@/lib/mova/store"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { ScrollArea } from "@/components/ui/scroll-area"
@@ -20,7 +21,6 @@ import {
   Smile,
   Paperclip,
 } from "lucide-react"
-import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip"
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 
@@ -38,6 +38,8 @@ interface ChatPanelProps {
   contactName: string
   contactPhone: string
   vehiclePlate?: string
+  rideId?: string
+  receiverId?: string
 }
 
 // ─── Helpers ───────────────────────────────────────────────────────────────────
@@ -55,112 +57,6 @@ function formatTime(date: Date): string {
   return date.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })
 }
 
-// ─── Mock Data ─────────────────────────────────────────────────────────────────
-
-const CHAT_STORAGE_KEY = "mova_chat_history"
-
-function createInitialMessages(): ChatMessage[] {
-  const now = Date.now()
-  const min = 60 * 1000
-  return [
-    {
-      id: "msg-1",
-      text: "Bonjour ! Je suis votre chauffeur MOVA pour cette course.",
-      timestamp: new Date(now - 18 * min),
-      sent: false,
-      read: true,
-    },
-    {
-      id: "msg-2",
-      text: "J'accepte votre course. Je suis en route vers votre position.",
-      timestamp: new Date(now - 17 * min),
-      sent: false,
-      read: true,
-    },
-    {
-      id: "msg-3",
-      text: "Bonjour ! Je vous attends devant le marche Madina, cote parking.",
-      timestamp: new Date(now - 16.5 * min),
-      sent: true,
-      read: true,
-    },
-    {
-      id: "msg-4",
-      text: "Tres bien. J'arrive dans environ 10 minutes selon le trafic.",
-      timestamp: new Date(now - 15 * min),
-      sent: false,
-      read: true,
-    },
-    {
-      id: "msg-5",
-      text: "Parfait, je serai pret. Merci.",
-      timestamp: new Date(now - 14 * min),
-      sent: true,
-      read: true,
-    },
-    {
-      id: "msg-6",
-      text: "Je suis a 5 minutes de vous maintenant. Le trafic est fluide.",
-      timestamp: new Date(now - 10 * min),
-      sent: false,
-      read: true,
-    },
-    {
-      id: "msg-7",
-      text: "J'arrive",
-      timestamp: new Date(now - 9 * min),
-      sent: true,
-      read: true,
-    },
-    {
-      id: "msg-8",
-      text: "Je suis la ! Devant le marche, cote entree principale.",
-      timestamp: new Date(now - 7 * min),
-      sent: false,
-      read: true,
-    },
-    {
-      id: "msg-9",
-      text: "Je suis la",
-      timestamp: new Date(now - 6 * min),
-      sent: true,
-      read: true,
-    },
-    {
-      id: "msg-10",
-      text: "Je vous vois ! Je suis stationne, Toyota Corolla noir, plaque CG-123-AB.",
-      timestamp: new Date(now - 5 * min),
-      sent: false,
-      read: true,
-    },
-    {
-      id: "msg-11",
-      text: "Je vous vois, j'arrive tout de suite.",
-      timestamp: new Date(now - 4 * min),
-      sent: true,
-      read: true,
-    },
-    {
-      id: "msg-12",
-      text: "Merci",
-      timestamp: new Date(now - 2 * min),
-      sent: true,
-      read: true,
-    },
-  ]
-}
-
-const autoReplies = [
-  "Bien recu ! J'arrive bientot.",
-  "D'accord, pas de souci.",
-  "Parfait, je suis en route.",
-  "5 minutes",
-  "Je suis presque arrive.",
-  "Merci pour votre patience.",
-  "Oui, je vois votre position.",
-  "Je me gare maintenant.",
-]
-
 const quickReplies = ["J'arrive", "5 minutes", "Je suis la", "Merci"]
 
 // ─── Component ─────────────────────────────────────────────────────────────────
@@ -171,90 +67,139 @@ export default function ChatPanel({
   contactName,
   contactPhone,
   vehiclePlate,
+  rideId,
+  receiverId,
 }: ChatPanelProps) {
-  const [messages, setMessages] = useState<ChatMessage[]>(() => {
-    if (typeof window === 'undefined') return createInitialMessages()
-    try {
-      const stored = localStorage.getItem(CHAT_STORAGE_KEY)
-      if (stored) {
-        const parsed = JSON.parse(stored)
-        return parsed.map((m: Record<string, unknown>) => ({
-          ...m,
-          timestamp: new Date(m.timestamp as string),
-        })) as ChatMessage[]
-      }
-    } catch { /* ignore corrupt data */ }
-    return createInitialMessages()
-  })
+  const { user, token } = useAppStore()
+  const userId = user?.id
+
+  const [messages, setMessages] = useState<ChatMessage[]>([])
   const [inputValue, setInputValue] = useState("")
-  const [isTyping, setIsTyping] = useState(false)
+  const [isLoadingMessages, setIsLoadingMessages] = useState(false)
+  const [sendError, setSendError] = useState<string | null>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
-  const autoReplyTimers = useRef<ReturnType<typeof setTimeout>[]>([])
 
-  // Persist messages to localStorage on every change
-  useEffect(() => {
+  // ── Fetch messages from API when panel opens ──
+  const fetchMessages = useCallback(async () => {
+    if (!rideId || !userId) return
+
+    setIsLoadingMessages(true)
     try {
-      localStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(messages))
-    } catch { /* storage full – ignore */ }
-  }, [messages])
+      const headers: Record<string, string> = {}
+      if (token) headers["Authorization"] = `Bearer ${token}`
 
-  // Auto-scroll to bottom on new messages or typing indicator
+      const res = await fetch(
+        `/api/mova/chat?rideId=${rideId}&userId=${userId}`,
+        { headers }
+      )
+
+      if (res.ok) {
+        const json = await res.json()
+        if (json.success && Array.isArray(json.data)) {
+          const mapped: ChatMessage[] = json.data.map((m: Record<string, unknown>) => ({
+            id: m.id as string,
+            text: m.content as string,
+            timestamp: new Date(m.createdAt as string),
+            sent: m.senderId === userId,
+            read: (m.read as boolean) ?? false,
+          }))
+          setMessages(mapped)
+        }
+      }
+    } catch {
+      // Silently fail — user sees empty chat
+    } finally {
+      setIsLoadingMessages(false)
+    }
+  }, [rideId, userId, token])
+
+  // Fetch messages when panel opens
+  useEffect(() => {
+    if (open) {
+      fetchMessages()
+    }
+  }, [open, fetchMessages])
+
+  // Auto-scroll to bottom on new messages
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" })
-  }, [messages, isTyping])
+  }, [messages])
 
-  // Cleanup all timers on unmount
-  useEffect(() => {
-    return () => {
-      autoReplyTimers.current.forEach(clearTimeout)
-    }
-  }, [])
-
-  // TODO: Connect to real messaging API (WebSocket or REST)
-  const sendMessage = useCallback((text: string) => {
+  // ── Send message via API ──
+  const sendMessage = useCallback(async (text: string) => {
     if (!text.trim()) return
+    if (!rideId || !userId || !receiverId) {
+      setSendError("Impossible d'envoyer : informations de course manquantes")
+      return
+    }
 
-    const newMessage: ChatMessage = {
+    const trimmed = text.trim()
+
+    // Optimistically add the message to the UI
+    const optimisticMessage: ChatMessage = {
       id: `msg-${Date.now()}`,
-      text: text.trim(),
+      text: trimmed,
       timestamp: new Date(),
       sent: true,
       read: false,
     }
-
-    setMessages((prev) => [...prev, newMessage])
+    setMessages((prev) => [...prev, optimisticMessage])
     setInputValue("")
+    setSendError(null)
 
-    // Mark the sent message as "read" after a short delay (simulate delivery + read)
-    const readTimer = setTimeout(() => {
-      setMessages((prev) =>
-        prev.map((m) => (m.id === newMessage.id ? { ...m, read: true } : m))
-      )
-    }, 1200)
-    autoReplyTimers.current.push(readTimer)
+    try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" }
+      if (token) headers["Authorization"] = `Bearer ${token}`
 
-    // Simulate auto-reply: contact starts typing after 2-3 seconds
-    const replyDelay = 2000 + Math.random() * 1000
-    const replyTimer = setTimeout(() => {
-      setIsTyping(true)
+      const res = await fetch("/api/mova/chat", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          rideId,
+          senderId: userId,
+          receiverId,
+          content: trimmed,
+          type: "text",
+        }),
+      })
 
-      // Show typing for ~1.5s, then deliver the reply
-      const typingTimer = setTimeout(() => {
-        setIsTyping(false)
-        const reply: ChatMessage = {
-          id: `msg-${Date.now()}-reply`,
-          text: autoReplies[Math.floor(Math.random() * autoReplies.length)],
-          timestamp: new Date(),
-          sent: false,
-          read: true,
+      if (res.ok) {
+        const json = await res.json()
+        // Replace optimistic message with server-confirmed one
+        if (json.success && json.data) {
+          const confirmed = json.data
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === optimisticMessage.id
+                ? {
+                    ...m,
+                    id: confirmed.id,
+                    read: confirmed.read ?? true,
+                  }
+                : m
+            )
+          )
         }
-        setMessages((prev) => [...prev, reply])
-      }, 1500)
-
-      autoReplyTimers.current.push(typingTimer)
-    }, replyDelay)
-    autoReplyTimers.current.push(replyTimer)
-  }, [])
+        // Mark sent message as read after a short delay
+        setTimeout(() => {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === optimisticMessage.id ? { ...m, read: true } : m
+            )
+          )
+        }, 1000)
+      } else {
+        // Remove optimistic message on failure
+        setMessages((prev) => prev.filter((m) => m.id !== optimisticMessage.id))
+        const errorJson = await res.json().catch(() => null)
+        setSendError(errorJson?.error || "Erreur lors de l'envoi du message")
+      }
+    } catch {
+      // Remove optimistic message on failure
+      setMessages((prev) => prev.filter((m) => m.id !== optimisticMessage.id))
+      setSendError("Erreur de connexion")
+    }
+  }, [rideId, userId, receiverId, token])
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -305,6 +250,21 @@ export default function ChatPanel({
       {/* ── Messages Area ── */}
       <ScrollArea className="flex-1">
         <div className="px-4 py-4 space-y-3 mova-scrollbar">
+          {/* Empty state */}
+          {!isLoadingMessages && messages.length === 0 && (
+            <div className="flex flex-col items-center justify-center py-12 text-center">
+              <div className="w-14 h-14 rounded-full bg-muted/50 flex items-center justify-center mb-3">
+                <MessageCircle className="h-6 w-6 text-muted-foreground/50" />
+              </div>
+              <p className="text-sm font-medium text-muted-foreground">
+                Aucun message
+              </p>
+              <p className="text-xs text-muted-foreground/70 mt-1 max-w-[200px] leading-relaxed">
+                Envoyez un message pour commencer la conversation.
+              </p>
+            </div>
+          )}
+
           {messages.map((message) => (
             <div
               key={message.id}
@@ -342,23 +302,17 @@ export default function ChatPanel({
             </div>
           ))}
 
-          {/* Typing indicator */}
-          {isTyping && (
-            <div className="flex justify-start">
-              <div className="bg-muted rounded-2xl rounded-bl-md px-4 py-3">
-                <div className="flex items-center gap-1.5">
-                  <span className="size-2 rounded-full bg-muted-foreground/40 animate-bounce [animation-delay:0ms]" />
-                  <span className="size-2 rounded-full bg-muted-foreground/40 animate-bounce [animation-delay:150ms]" />
-                  <span className="size-2 rounded-full bg-muted-foreground/40 animate-bounce [animation-delay:300ms]" />
-                </div>
-              </div>
-            </div>
-          )}
-
           {/* Scroll anchor */}
           <div ref={messagesEndRef} />
         </div>
       </ScrollArea>
+
+      {/* ── Error banner ── */}
+      {sendError && (
+        <div className="px-4 py-1.5 bg-red-50 dark:bg-red-950/30 text-red-600 dark:text-red-400 text-xs text-center shrink-0">
+          {sendError}
+        </div>
+      )}
 
       {/* ── Quick Replies ── */}
       <div className="px-4 py-2 flex gap-2 overflow-x-auto shrink-0 mova-scrollbar border-t border-border/30">
@@ -377,38 +331,28 @@ export default function ChatPanel({
 
       {/* ── Input Area ── */}
       <div className="flex items-center gap-2 px-4 py-3 border-t border-border/50 mova-glass shrink-0">
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-9 w-9 rounded-full shrink-0 text-muted-foreground hover:text-foreground transition-colors"
-              aria-label="Emoji"
-              disabled
-            >
-              <Smile className="size-5" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="top" sideOffset={4}>
-            Bientôt disponible
-          </TooltipContent>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-9 w-9 rounded-full shrink-0 text-muted-foreground hover:text-foreground transition-colors"
-              aria-label="Joindre un fichier"
-              disabled
-            >
-              <Paperclip className="size-5" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="top" sideOffset={4}>
-            Bientôt disponible
-          </TooltipContent>
-        </Tooltip>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-9 w-9 rounded-full shrink-0 text-muted-foreground hover:text-foreground transition-colors"
+          aria-label="Emoji"
+          onClick={() => {
+            // Emoji picker to be implemented
+          }}
+        >
+          <Smile className="size-5" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-9 w-9 rounded-full shrink-0 text-muted-foreground hover:text-foreground transition-colors"
+          aria-label="Joindre un fichier"
+          onClick={() => {
+            // File attachment to be implemented
+          }}
+        >
+          <Paperclip className="size-5" />
+        </Button>
         <Input
           placeholder="Votre message..."
           value={inputValue}
@@ -420,7 +364,7 @@ export default function ChatPanel({
           size="icon"
           className="h-9 w-9 rounded-full shrink-0 mova-gradient text-white shadow-md disabled:opacity-40 transition-opacity"
           onClick={() => sendMessage(inputValue)}
-          disabled={!inputValue.trim()}
+          disabled={!inputValue.trim() || isLoadingMessages}
           aria-label="Envoyer"
         >
           <Send className="size-4" />

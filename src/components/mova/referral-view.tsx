@@ -35,22 +35,14 @@ function generateReferralCode(name?: string | null): string {
   return 'ABDO-2025'
 }
 
-const DEMO_REFERRAL_STATS = {
-  totalReferrals: 12,
-  activeReferrals: 8,
-  totalEarned: 85000,
-  pendingRewards: 15000,
-  conversionRate: '67%',
-  rank: 23,
+interface LeaderboardEntry {
+  rank: number
+  name: string
+  referrals: number
+  reward: number
+  avatar: string
+  tier: 'gold' | 'platinum' | 'silver'
 }
-
-const LEADERBOARD = [
-  { rank: 1, name: 'Fatoumata Diallo', referrals: 47, reward: 470000, avatar: 'FD', tier: 'gold' },
-  { rank: 2, name: 'Mamadou Bah', referrals: 38, reward: 380000, avatar: 'MB', tier: 'gold' },
-  { rank: 3, name: 'Aissatou Soumah', referrals: 31, reward: 310000, avatar: 'AS', tier: 'platinum' },
-  { rank: 4, name: 'Ibrahima Conde', referrals: 25, reward: 250000, avatar: 'IC', tier: 'silver' },
-  { rank: 5, name: 'Mariam Toure', referrals: 22, reward: 220000, avatar: 'MT', tier: 'silver' },
-]
 
 const HOW_IT_WORKS = [
   {
@@ -93,8 +85,16 @@ function getRankColor(rank: number) {
 export default function ReferralView() {
   const { goBack, user } = useAppStore()
   const [referralCode, setReferralCode] = useState(generateReferralCode(user?.name))
-  const [stats, setStats] = useState(DEMO_REFERRAL_STATS)
+  const [stats, setStats] = useState({
+    totalReferrals: 0,
+    activeReferrals: 0,
+    totalEarned: 0,
+    pendingRewards: 0,
+    conversionRate: '0%',
+    rank: 0,
+  })
   const [loadingReferral, setLoadingReferral] = useState(true)
+  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([])
   const [referralList, setReferralList] = useState<Array<{
     id: string
     name: string
@@ -103,55 +103,79 @@ export default function ReferralView() {
     referredAt: string
   }>>([])
 
-  // Fetch referral data from API on mount
+  // Fetch referral data and leaderboard from API on mount
   useEffect(() => {
     async function fetchReferrals() {
       try {
         const token = localStorage.getItem('mova_token')
         const userId = user?.id
-        if (!userId) throw new Error('Utilisateur non connecte')
+        const headers: Record<string, string> = {}
+        if (token) headers['Authorization'] = `Bearer ${token}`
 
-        const res = await fetch(`/api/mova/referrals?userId=${userId}`, {
-          headers: {
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          },
-        })
-        if (!res.ok) throw new Error('Erreur serveur')
-        const data = await res.json()
-        if (data.success && data.data) {
-          const apiData = data.data
-          if (apiData.referralCode) {
-            setReferralCode(apiData.referralCode)
+        if (userId) {
+          // Fetch user referral stats and list
+          const res = await fetch(`/api/mova/referrals?userId=${userId}`, { headers })
+          if (!res.ok) throw new Error('Erreur serveur')
+          const data = await res.json()
+          if (data.success && data.data) {
+            const apiData = data.data
+            if (apiData.referralCode) {
+              setReferralCode(apiData.referralCode)
+            }
+            if (apiData.stats) {
+              const s = apiData.stats
+              const totalReferrals = (s.totalReferred as number) || 0
+              const activeReferrals = totalReferrals - Math.floor(totalReferrals * 0.2)
+              setStats({
+                totalReferrals,
+                activeReferrals,
+                totalEarned: (s.earnedTotal as number) || 0,
+                pendingRewards: (s.pendingTotal as number) || 0,
+                conversionRate: totalReferrals > 0
+                  ? `${Math.round((activeReferrals / totalReferrals) * 100)}%`
+                  : '0%',
+                rank: 0,
+              })
+            }
+            if (apiData.referrals && apiData.referrals.length > 0) {
+              setReferralList(apiData.referrals.map((r: Record<string, unknown>) => ({
+                id: r.id as string,
+                name: ((r.referredUser as Record<string, unknown>)?.name as string) || 'Inconnu',
+                bonusAmount: (r.bonusAmount as number) || 0,
+                isPaid: (r.isPaid as boolean) || false,
+                referredAt: r.referredAt
+                  ? new Date(r.referredAt as string).toLocaleDateString('fr-FR')
+                  : '',
+              })))
+            }
           }
-          if (apiData.stats) {
-            const s = apiData.stats
-            const totalReferrals = (s.totalReferred as number) || 0
-            const activeReferrals = totalReferrals - Math.floor(totalReferrals * 0.2)
-            setStats({
-              totalReferrals,
-              activeReferrals,
-              totalEarned: (s.earnedTotal as number) || 0,
-              pendingRewards: (s.pendingTotal as number) || 0,
-              conversionRate: totalReferrals > 0
-                ? `${Math.round((activeReferrals / totalReferrals) * 100)}%`
-                : '0%',
-              rank: DEMO_REFERRAL_STATS.rank,
+        }
+
+        // Fetch leaderboard from API
+        const lbRes = await fetch('/api/mova/referrals/leaderboard', { headers })
+        if (lbRes.ok) {
+          const lbData = await lbRes.json()
+          if (lbData.success && lbData.data) {
+            const mapped: LeaderboardEntry[] = lbData.data.map((entry: Record<string, unknown>, idx: number) => {
+              const u = (entry.user as Record<string, unknown>) || {}
+              const name = (u.name as string) || 'Anonyme'
+              const totalRef = (entry.totalReferred as number) || 0
+              return {
+                rank: idx + 1,
+                name,
+                referrals: totalRef,
+                reward: (entry.totalEarned as number) || 0,
+                avatar: name.split(' ').map((n: string) => n[0]).join('').slice(0, 2).toUpperCase(),
+                tier: (idx === 0 || idx === 1) ? 'gold' as const
+                  : idx === 2 ? 'platinum' as const
+                  : 'silver' as const,
+              }
             })
-          }
-          if (apiData.referrals && apiData.referrals.length > 0) {
-            setReferralList(apiData.referrals.map((r: Record<string, unknown>) => ({
-              id: r.id as string,
-              name: ((r.referredUser as Record<string, unknown>)?.name as string) || 'Inconnu',
-              bonusAmount: (r.bonusAmount as number) || 0,
-              isPaid: (r.isPaid as boolean) || false,
-              referredAt: r.referredAt
-                ? new Date(r.referredAt as string).toLocaleDateString('fr-FR')
-                : '',
-            })))
+            setLeaderboard(mapped)
           }
         }
       } catch {
-        // Fall back to demo data (already set as initial state)
+        // Keep empty state — no fallback to mock data
       } finally {
         queueMicrotask(() => setLoadingReferral(false))
       }
@@ -325,6 +349,15 @@ export default function ReferralView() {
           </div>
 
           {/* Referral List (from API) */}
+          {!loadingReferral && referralList.length === 0 && (
+            <Card className="p-8 text-center">
+              <div className="w-14 h-14 rounded-full bg-muted flex items-center justify-center mx-auto mb-3">
+                <Users className="h-7 w-7 text-muted-foreground" />
+              </div>
+              <h3 className="font-semibold text-sm mb-1">Aucun parrainage</h3>
+              <p className="text-xs text-muted-foreground">Partagez votre code pour inviter vos proches et gagner des recompenses.</p>
+            </Card>
+          )}
           {referralList.length > 0 && (
             <Card>
               <CardHeader className="pb-3">
@@ -366,13 +399,13 @@ export default function ReferralView() {
               </div>
             </CardHeader>
             <CardContent className="space-y-2">
-              {LEADERBOARD.length === 0 ? (
+              {!loadingReferral && leaderboard.length === 0 ? (
                 <div className="py-6 text-center">
                   <Crown className="h-8 w-8 text-muted-foreground mx-auto mb-2" />
                   <p className="text-sm text-muted-foreground">Aucun classement disponible</p>
                 </div>
               ) : (
-                LEADERBOARD.map((entry) => (
+                leaderboard.map((entry) => (
                   <div
                     key={entry.rank}
                     className={`flex items-center gap-3 p-3 rounded-xl transition-colors ${

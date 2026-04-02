@@ -2602,7 +2602,7 @@ function IncidentsSection() {
 }
 
 // ──────────────────────────────────────────────
-// Section: Zones (placeholder)
+// Section: Zones
 // ──────────────────────────────────────────────
 
 function ZonesSection() {
@@ -2658,7 +2658,7 @@ function ZonesSection() {
 }
 
 // ──────────────────────────────────────────────
-// Section: Deliveries (placeholder)
+// Section: Deliveries
 // ──────────────────────────────────────────────
 
 function DeliveriesSection() {
@@ -2685,6 +2685,14 @@ function DeliveriesSection() {
     )
   }
 
+  const statusLabels: Record<string, { label: string; className: string }> = {
+    pending: { label: "En attente", className: "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400" },
+    picked_up: { label: "Recupere", className: "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400" },
+    in_transit: { label: "En transit", className: "bg-cyan-100 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400" },
+    delivered: { label: "Livree", className: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400" },
+    cancelled: { label: "Annulee", className: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400" },
+  }
+
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -2693,11 +2701,54 @@ function DeliveriesSection() {
         <KPICard title="Revenus livraisons" value={formatGNF(totalDeliveryRevenue)} icon={DollarSign} iconBg="bg-emerald-100" iconColor="text-emerald-600" />
       </div>
       <Card>
-        <CardContent className="p-8 text-center">
-          <Package className="h-12 w-12 text-muted-foreground mx-auto mb-3" />
-          <p className="text-lg font-semibold">Gestion des livraisons</p>
-          <p className="text-sm text-muted-foreground mt-1">Liste complete des livraisons colis et documents en cours</p>
-          <p className="text-xs text-muted-foreground mt-3">Cette section sera disponible dans la prochaine mise a jour</p>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-sm font-semibold flex items-center gap-2">
+            <Package className="h-4 w-4 text-emerald-600" />
+            Liste des livraisons
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="p-0">
+          {deliveries.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
+              <Package className="h-10 w-10 mb-3 opacity-40" />
+              <p className="text-sm font-medium">Aucune donnee</p>
+              <p className="text-xs text-muted-foreground mt-1">Les livraisons apparaitront ici une fois creees.</p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="text-xs">ID</TableHead>
+                    <TableHead className="text-xs">Expediteur</TableHead>
+                    <TableHead className="text-xs">Destinataire</TableHead>
+                    <TableHead className="text-xs">Type</TableHead>
+                    <TableHead className="text-xs">Montant</TableHead>
+                    <TableHead className="text-xs">Statut</TableHead>
+                    <TableHead className="text-xs">Date</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {deliveries.map((d) => {
+                    const st = statusLabels[d.status] ?? { label: d.status, className: "bg-muted text-muted-foreground" }
+                    return (
+                      <TableRow key={d.id}>
+                        <TableCell className="text-xs font-mono">{d.id.slice(0, 8)}</TableCell>
+                        <TableCell className="text-xs">{d.pickupName}</TableCell>
+                        <TableCell className="text-xs">{d.deliveryName}</TableCell>
+                        <TableCell className="text-xs">{d.packageType}</TableCell>
+                        <TableCell className="text-xs font-semibold">{formatGNF(d.actualPrice ?? d.estimatedPrice)}</TableCell>
+                        <TableCell>
+                          <Badge className={cn("text-[10px] border-0", st.className)}>{st.label}</Badge>
+                        </TableCell>
+                        <TableCell className="text-xs text-muted-foreground">{formatDateTime(d.createdAt)}</TableCell>
+                      </TableRow>
+                    )
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>
@@ -2705,23 +2756,127 @@ function DeliveriesSection() {
 }
 
 // ──────────────────────────────────────────────
-// Section: Business (placeholder)
+// Section: Business
 // ──────────────────────────────────────────────
 
 function BusinessSection() {
+  const [businesses, setBusinesses] = useState<Array<{
+    id: string
+    name: string
+    email: string
+    phone: string | null
+    plan: string
+    isActive: boolean
+    employeeCount: number
+    totalSpent: number
+    createdAt: string | Date
+  }>>([])
+  const [isLoading, setIsLoading] = useState(true)
+
+  useEffect(() => {
+    let cancelled = false
+    async function fetchBusinesses() {
+      setIsLoading(true)
+      try {
+        const res = await fetch("/api/mova/business")
+        const json = await res.json()
+        if (cancelled) return
+        if (json.success && Array.isArray(json.data)) {
+          setBusinesses(json.data)
+        } else if (Array.isArray(json)) {
+          setBusinesses(json)
+        }
+      } catch {
+        // Silently fail — show empty state
+      } finally {
+        if (!cancelled) setIsLoading(false)
+      }
+    }
+    fetchBusinesses()
+    return () => { cancelled = true }
+  }, [])
+
+  const totalEmployees = businesses.reduce((s, b) => s + (b.employeeCount ?? 0), 0)
+  const totalSpent = businesses.reduce((s, b) => s + (b.totalSpent ?? 0), 0)
+
+  const planLabels: Record<string, { label: string; className: string }> = {
+    starter: { label: "Starter", className: "bg-stone-100 text-stone-700 dark:bg-stone-900/30 dark:text-stone-400" },
+    pro: { label: "Pro", className: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400" },
+    enterprise: { label: "Enterprise", className: "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400" },
+  }
+
+  if (isLoading) {
+    return (
+      <div className="space-y-6">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          {[...Array(3)].map((_, i) => (
+            <Card key={i}><CardContent className="p-4"><Skeleton className="h-4 w-24 mb-2" /><Skeleton className="h-7 w-32" /></CardContent></Card>
+          ))}
+        </div>
+        <Card>
+          <CardContent className="p-6 space-y-4">
+            {[...Array(4)].map((_, i) => (
+              <div key={i} className="flex items-center gap-3">
+                <Skeleton className="size-10 rounded-full" />
+                <div className="flex-1 space-y-1.5">
+                  <Skeleton className="h-4 w-48" />
+                  <Skeleton className="h-3 w-32" />
+                </div>
+                <Skeleton className="h-5 w-20" />
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <KPICard title="Entreprises" value="12" icon={Building2} iconBg="bg-purple-100" iconColor="text-purple-600" />
-        <KPICard title="Employes B2B" value="85" icon={Users} iconBg="bg-emerald-100" iconColor="text-emerald-600" />
-        <KPICard title="Volume B2B" value="15 200 000 GNF" icon={DollarSign} iconBg="bg-emerald-100" iconColor="text-emerald-600" trend="up" trendValue="+22%" />
+        <KPICard title="Entreprises" value={String(businesses.length)} icon={Building2} iconBg="bg-purple-100" iconColor="text-purple-600" />
+        <KPICard title="Employes B2B" value={String(totalEmployees)} icon={Users} iconBg="bg-emerald-100" iconColor="text-emerald-600" />
+        <KPICard title="Volume B2B" value={formatCompactGNF(totalSpent)} icon={DollarSign} iconBg="bg-emerald-100" iconColor="text-emerald-600" />
       </div>
       <Card>
-        <CardContent className="p-8 text-center">
-          <Building2 className="h-12 w-12 text-muted-foreground mx-auto mb-3" />
-          <p className="text-lg font-semibold">Gestion des entreprises</p>
-          <p className="text-sm text-muted-foreground mt-1">Comptes B2B, employes, centres de couts</p>
-          <p className="text-xs text-muted-foreground mt-3">Cette section sera disponible dans la prochaine mise a jour</p>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-sm font-semibold flex items-center gap-2">
+            <Building2 className="h-4 w-4 text-purple-600" />
+            Comptes entreprises
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="p-0">
+          {businesses.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
+              <Building2 className="h-10 w-10 mb-3 opacity-40" />
+              <p className="text-sm font-medium">Aucune donnee</p>
+              <p className="text-xs text-muted-foreground mt-1">Les comptes entreprises apparaitront ici une fois crees.</p>
+            </div>
+          ) : (
+            <div className="divide-y max-h-96 overflow-y-auto mova-scrollbar">
+              {businesses.map((b) => {
+                const plan = planLabels[b.plan] ?? { label: b.plan, className: "bg-muted text-muted-foreground" }
+                return (
+                  <div key={b.id} className="flex items-center gap-3 p-4 hover:bg-muted/50 transition-colors">
+                    <div className="w-10 h-10 rounded-full bg-purple-100 dark:bg-purple-900/30 flex items-center justify-center flex-shrink-0">
+                      <Building2 className="h-5 w-5 text-purple-600" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2">
+                        <p className="text-sm font-semibold truncate">{b.name}</p>
+                        <Badge className={cn("text-[10px] border-0", plan.className)}>{plan.label}</Badge>
+                      </div>
+                      <p className="text-xs text-muted-foreground truncate">{b.email}{b.phone ? ` - ${b.phone}` : ""}</p>
+                    </div>
+                    <div className="text-right flex-shrink-0">
+                      <p className="text-xs font-medium">{b.employeeCount ?? 0} employe{(b.employeeCount ?? 0) > 1 ? "s" : ""}</p>
+                      <p className="text-[10px] text-muted-foreground">{formatGNF(b.totalSpent ?? 0)}</p>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>

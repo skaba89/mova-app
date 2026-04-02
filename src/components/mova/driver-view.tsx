@@ -97,106 +97,9 @@ const DEMO_LOCATIONS = [
   { name: 'Sanoyah Km 36', zone: 'Sanoyah' },
 ]
 
-const MOCK_AVAILABLE_RIDES: Ride[] = [
-  {
-    id: 'avail-1',
-    status: 'pending',
-    passengerId: 'p1',
-    pickupAddress: 'Lambanyi',
-    pickupLat: 9.61,
-    pickupLng: -13.615,
-    pickupZone: 'Lambanyi',
-    dropoffAddress: 'Centre-ville',
-    dropoffLat: 9.51,
-    dropoffLng: -13.71,
-    dropoffZone: 'Kaloum',
-    estimatedFare: 12000,
-    distance: 8.5,
-    duration: 22,
-    createdAt: new Date(Date.now() - 30000).toISOString(),
-    passenger: { id: 'p1', name: 'Fatoumata Bah', email: '', phone: '+22462111111', role: 'passenger', isOnline: true, rating: 4.7, totalRides: 30 },
-  },
-  {
-    id: 'avail-2',
-    status: 'pending',
-    passengerId: 'p2',
-    pickupAddress: 'Aéroport Gbessia',
-    pickupLat: 9.55,
-    pickupLng: -13.61,
-    pickupZone: 'Matoto',
-    dropoffAddress: 'Hôtel Riviera',
-    dropoffLat: 9.51,
-    dropoffLng: -13.72,
-    dropoffZone: 'Kaloum',
-    estimatedFare: 22000,
-    distance: 18.2,
-    duration: 45,
-    createdAt: new Date(Date.now() - 90000).toISOString(),
-    passenger: { id: 'p2', name: 'Ibrahima Soumah', email: '', phone: '+22462222222', role: 'passenger', isOnline: true, rating: 4.9, totalRides: 120 },
-  },
-  {
-    id: 'avail-3',
-    status: 'pending',
-    passengerId: 'p3',
-    pickupAddress: 'Marché Madina',
-    pickupLat: 9.51,
-    pickupLng: -13.68,
-    pickupZone: 'Matam',
-    dropoffAddress: 'Belle Vue',
-    dropoffLat: 9.54,
-    dropoffLng: -13.66,
-    dropoffZone: 'Dixinn',
-    estimatedFare: 7500,
-    distance: 4.8,
-    duration: 15,
-    createdAt: new Date(Date.now() - 150000).toISOString(),
-    passenger: { id: 'p3', name: 'Mariam Condé', email: '', phone: '+22462333333', role: 'passenger', isOnline: true, rating: 5.0, totalRides: 8 },
-  },
-]
+// Mock ride data removed — all data comes from API or is empty by default
 
-const MOCK_CURRENT_RIDE: Ride = {
-  id: 'current-1',
-  status: 'accepted',
-  passengerId: 'p4',
-  pickupAddress: 'Lambanyi Total',
-  pickupLat: 9.610,
-  pickupLng: -13.615,
-  pickupZone: 'Lambanyi',
-  dropoffAddress: 'Ministère des Finances',
-  dropoffLat: 9.509,
-  dropoffLng: -13.713,
-  dropoffZone: 'Kaloum',
-  estimatedFare: 15000,
-  distance: 10.2,
-  duration: 28,
-  createdAt: new Date(Date.now() - 300000).toISOString(),
-  passenger: { id: 'p4', name: 'Sekou Touré', email: '', phone: '+22462444444', role: 'passenger', isOnline: true, rating: 4.6, totalRides: 55 },
-}
-
-const MOCK_RIDE_HISTORY = [
-  { id: 'h1', date: "Aujourd'hui 14:32", from: 'Lambanyi', fromZone: 'Lambanyi', to: 'Centre-ville', toZone: 'Kaloum', fare: 15000, ratingGiven: 5, ratingReceived: 5 },
-  { id: 'h2', date: "Aujourd'hui 12:15", from: 'Aéroport', fromZone: 'Matoto', to: 'Hôtel Riviera', toZone: 'Kaloum', fare: 18000, ratingGiven: 5, ratingReceived: 4 },
-  { id: 'h3', date: "Aujourd'hui 09:45", from: 'Sonfonia', fromZone: 'Sonfonia', to: 'Marché Madina', toZone: 'Matam', fare: 8000, ratingGiven: 4, ratingReceived: 5 },
-  { id: 'h4', date: 'Hier 18:20', from: 'Belle Vue', fromZone: 'Dixinn', to: 'Sonfonia', toZone: 'Sonfonia', fare: 12000, ratingGiven: 5, ratingReceived: 5 },
-  { id: 'h5', date: 'Hier 15:10', from: 'Kagbelene', fromZone: 'Kagbelene', to: 'Lambanyi', toZone: 'Lambanyi', fare: 20000, ratingGiven: 5, ratingReceived: 4 },
-  { id: 'h6', date: 'Hier 11:30', from: 'Taady', fromZone: 'Matam', to: 'Centre-ville', toZone: 'Kaloum', fare: 10000, ratingGiven: 4, ratingReceived: 5 },
-  { id: 'h7', date: 'Hier 08:05', from: 'Marché Madina', fromZone: 'Matam', to: 'Aéroport', toZone: 'Matoto', fare: 22000, ratingGiven: 5, ratingReceived: 5 },
-]
-
-const HEATMAP_ZONES = [
-  { name: 'Kaloum', demand: 9, waitMin: 1, label: 'forte demande' },
-  { name: 'Matam', demand: 8, waitMin: 2, label: 'forte demande' },
-  { name: 'Ratoma', demand: 7, waitMin: 3, label: 'forte demande' },
-  { name: 'Gbessia', demand: 6, waitMin: 4, label: 'moyenne' },
-  { name: 'Dixinn', demand: 5, waitMin: 5, label: 'moyenne' },
-  { name: 'Matoto', demand: 4, waitMin: 6, label: 'moyenne' },
-  { name: 'Sonfonia', demand: 4, waitMin: 6, label: 'moyenne' },
-  { name: 'Lambanyi', demand: 3, waitMin: 7, label: 'moyenne' },
-  { name: 'Tombolia', demand: 3, waitMin: 7, label: 'moyenne' },
-  { name: 'Kagbelene', demand: 2, waitMin: 10, label: 'faible' },
-  { name: 'Maneah', demand: 2, waitMin: 10, label: 'faible' },
- { name: 'Sanoyah', demand: 1, waitMin: 12, label: 'faible' },
-]
+// Heatmap zones removed — data comes from /api/mova/zones API
 
 type Mission = {
   id: string
@@ -247,38 +150,7 @@ function saveClaimedMission(missionId: string) {
   }
 }
 
-const WEEKLY_EARNINGS = [
-  { day: 'Lun', amount: 145000 },
-  { day: 'Mar', amount: 210000 },
-  { day: 'Mer', amount: 95000 },
-  { day: 'Jeu', amount: 280000 },
-  { day: 'Ven', amount: 185000 },
-  { day: 'Sam', amount: 320000 },
-  { day: 'Dim', amount: 125000 },
-]
-
-const WEEKLY_RIDES = [
-  { day: 'Lun', rides: 6 },
-  { day: 'Mar', rides: 9 },
-  { day: 'Mer', rides: 5 },
-  { day: 'Jeu', rides: 11 },
-  { day: 'Ven', rides: 8 },
-  { day: 'Sam', rides: 13 },
-  { day: 'Dim', rides: 7 },
-]
-
-const PAYMENT_BREAKDOWN = [
-  { type: 'Especes', amount: 45000, color: 'bg-amber-500', textColor: 'text-amber-600 dark:text-amber-400' },
-  { type: 'Mobile Money', amount: 55000, color: 'bg-orange-500', textColor: 'text-orange-600 dark:text-orange-400' },
-  { type: 'Portefeuille MOVA', amount: 25000, color: 'bg-emerald-500', textColor: 'text-emerald-600 dark:text-emerald-400' },
-]
-
-const DOCUMENTS = [
-  { name: 'Permis de conduire', status: 'valid' as const, expiry: '15 juin 2026' },
-  { name: 'Carte grise', status: 'expiring' as const, expiry: '3 mai 2025' },
-  { name: 'Assurance vehicule', status: 'valid' as const, expiry: '30 juillet 2026' },
-  { name: 'Controle technique', status: 'missing' as const, expiry: '' },
-]
+// Weekly earnings, rides, payment breakdown, and documents removed — data comes from API or is empty
 
 // (GAMIFICATION_TIERS defined above with Mission type)
 
@@ -478,13 +350,16 @@ export default function DriverView() {
   const { data: completedResponse } = useRides({ status: 'completed', driverId: currentDriverId, limit: 100 })
   const completedRides = completedResponse?.rides ?? []
 
-  // ── Derived earnings data from completed rides (with mock fallback) ──
+  // ── Derived earnings data from completed rides ──
   const { computedEarnings, computedWeeklyEarnings, computedPaymentBreakdown, completedRidesCount } = useMemo(() => {
+    const dayLabels = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim']
+
     if (completedRides.length === 0) {
+      // No completed rides — return zero-based defaults
       return {
-        computedEarnings: WEEKLY_EARNINGS[new Date().getDay() === 0 ? 6 : new Date().getDay() - 1]?.amount ?? 0,
-        computedWeeklyEarnings: WEEKLY_EARNINGS,
-        computedPaymentBreakdown: PAYMENT_BREAKDOWN,
+        computedEarnings: 0,
+        computedWeeklyEarnings: dayLabels.map((day) => ({ day, amount: 0 })),
+        computedPaymentBreakdown: [],
         completedRidesCount: 0,
       }
     }
@@ -505,7 +380,6 @@ export default function DriverView() {
       .reduce((sum, r) => sum + (r.actualFare ?? r.estimatedFare ?? 0), 0)
 
     // Weekly earnings: group by day of week for the current week (Monday start)
-    const dayLabels = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim']
     const now = new Date()
     const dayOfWeek = now.getDay() // 0=Sun, 1=Mon, ...
     const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek
@@ -561,7 +435,7 @@ export default function DriverView() {
             color: v.color,
             textColor: v.textColor,
           }))
-      : PAYMENT_BREAKDOWN
+      : []
 
     return {
       computedEarnings: todayEarnings > 0 ? todayEarnings : totalEarnings,
@@ -602,15 +476,8 @@ export default function DriverView() {
     }
   }, [isDriverOnline, pendingResponse?.rides])
 
-  // Fallback to mock if API is empty
-  useEffect(() => {
-    if (isDriverOnline && availableRides.length === 0 && !(pendingResponse?.rides?.length || acceptedResponse?.rides?.length)) {
-      const timer = setTimeout(() => {
-        queueMicrotask(() => setAvailableRides(MOCK_AVAILABLE_RIDES))
-      }, 1500)
-      return () => clearTimeout(timer)
-    }
-  }, [isDriverOnline, availableRides.length, pendingResponse?.rides?.length, acceptedResponse?.rides?.length])
+  // Fallback: if API returns no pending rides and not accepted, keep empty
+  // (removed mock fallback to MOCK_AVAILABLE_RIDES)
 
   // Clear available rides when going offline via handler
   useEffect(() => {
@@ -692,7 +559,11 @@ export default function DriverView() {
     } else if (step === 'ride') {
       toast.success('Course démarrée !', { description: 'Conduisez en toute sécurité.' })
     } else {
-      const activeRide = acceptedRide ?? MOCK_CURRENT_RIDE
+      const activeRide = acceptedRide
+      if (!activeRide) {
+        toast.error('Aucune course active')
+        return
+      }
       const fare = activeRide.estimatedFare
       updateRide.mutate(
         { id: activeRide.id, data: { status: 'completed', actualFare: fare } },
@@ -878,9 +749,6 @@ export default function DriverView() {
     // Vehicle info filled: 25%
     const hasVehicle = vehicleData.brand && vehicleData.model && vehicleData.plate
     if (hasVehicle) pct += 25
-    // Documents uploaded (at least 2 valid out of 4): 25%
-    const validDocCount = DOCUMENTS.filter((d) => d.status === 'valid').length
-    if (validDocCount >= 2) pct += 25
     // First ride completed: 25%
     const hasCompletedRide = completedRidesCount > 0
     if (hasCompletedRide) pct += 25
@@ -893,7 +761,7 @@ export default function DriverView() {
   const maxWeeklyEarnings = Math.max(...computedWeeklyEarnings.map((d) => d.amount), 1)
   const totalWeeklyEarnings = computedWeeklyEarnings.reduce((sum, d) => sum + d.amount, 0)
   const totalPayments = computedPaymentBreakdown.reduce((sum, p) => sum + p.amount, 0)
-  const validDocs = DOCUMENTS.filter((d) => d.status === 'valid').length
+  const validDocs = 0
 
   // ── Render ──
 
@@ -977,7 +845,7 @@ export default function DriverView() {
                 isDriverOnline={isDriverOnline}
                 onToggleOnline={handleToggleOnline}
                 onlineSeconds={onlineSeconds}
-                heatmapZones={HEATMAP_ZONES}
+                heatmapZones={[]}
                 missions={dynamicMissions}
                 weeklyEarnings={computedWeeklyEarnings}
                 maxWeeklyEarnings={maxWeeklyEarnings}
@@ -997,12 +865,12 @@ export default function DriverView() {
                 availableRides={availableRides}
                 rideTimers={rideTimers}
                 showCurrentRide={showCurrentRide}
-                currentRide={acceptedRide ?? MOCK_CURRENT_RIDE}
+                currentRide={acceptedRide}
                 currentRideStep={currentRideStep}
                 onAccept={handleAcceptRide}
                 onDecline={handleDeclineRide}
                 onRideAction={handleRideAction}
-                rideHistory={MOCK_RIDE_HISTORY}
+                rideHistory={[]}
                 isDriverOnline={isDriverOnline}
               />
             </motion.div>
@@ -1033,7 +901,7 @@ export default function DriverView() {
                 setEditVehicle={setEditVehicle}
                 setVehicleData={setVehicleData}
                 onSaveVehicle={handleSaveVehicle}
-                documents={DOCUMENTS}
+                documents={[]}
                 validDocs={validDocs}
                 currentTier={currentTier}
                 nextTier={nextTier}
@@ -1117,9 +985,9 @@ function DashboardTab({ isDriverOnline, onToggleOnline, onlineSeconds, heatmapZo
   isDriverOnline: boolean
   onToggleOnline: () => void
   onlineSeconds: number
-  heatmapZones: typeof HEATMAP_ZONES
+  heatmapZones: { name: string; demand: number; waitMin: number; label: string }[]
   missions: Mission[]
-  weeklyEarnings: typeof WEEKLY_EARNINGS
+  weeklyEarnings: { day: string; amount: number }[]
   maxWeeklyEarnings: number
   todayEarnings: number
   todayRides: number
@@ -1387,7 +1255,7 @@ function RidesTab({ availableRides, rideTimers, showCurrentRide, currentRide, cu
   onAccept: (ride: Ride) => void
   onDecline: (ride: Ride) => void
   onRideAction: (step: 'pickup' | 'ride' | 'complete') => void
-  rideHistory: typeof MOCK_RIDE_HISTORY
+  rideHistory: { id: string; date: string; from: string; fromZone: string; to: string; toZone: string; fare: number; ratingGiven: number; ratingReceived: number }[]
   isDriverOnline: boolean
 }) {
   return (
@@ -1652,10 +1520,10 @@ function RidesTab({ availableRides, rideTimers, showCurrentRide, currentRide, cu
 
 function EarningsTab({ driverEarnings, weeklyEarnings, maxWeeklyEarnings, totalWeeklyEarnings, paymentBreakdown, totalPayments, onPayout, completedRidesCount }: {
   driverEarnings: number
-  weeklyEarnings: typeof WEEKLY_EARNINGS
+  weeklyEarnings: { day: string; amount: number }[]
   maxWeeklyEarnings: number
   totalWeeklyEarnings: number
-  paymentBreakdown: typeof PAYMENT_BREAKDOWN
+  paymentBreakdown: { type: string; amount: number; color: string; textColor: string }[]
   totalPayments: number
   onPayout: () => void
   completedRidesCount: number
@@ -1863,7 +1731,7 @@ function ProfileTab({ user, driverInitials, vehicleData, editVehicle, setEditVeh
   setEditVehicle: (v: boolean) => void
   setVehicleData: React.Dispatch<React.SetStateAction<{ brand: string; model: string; plate: string; color: string; year: string; type: string }>>
   onSaveVehicle: () => void
-  documents: typeof DOCUMENTS
+  documents: { name: string; status: string; expiry: string }[]
   validDocs: number
   currentTier: GamificationTier
   nextTier: GamificationTier | null

@@ -84,81 +84,7 @@ interface Booking {
   status: 'confirmed' | 'pending' | 'cancelled'
 }
 
-// ── Demo Data ──────────────────────────────────────────────
-
-const demoTrips: AvailableTrip[] = [
-  {
-    id: 'cp-001', driver: { name: 'Aminata Diallo', avatar: 'AD', rating: 4.9, rides: 156, verified: true },
-    from: 'Aéroport Gbessia', fromZone: 'Matoto', to: 'Centre-ville Kaloum', toZone: 'Kaloum',
-    departure: '07:30', departureDate: '2025-04-02', totalSeats: 4, seatsLeft: 2, price: 5000,
-    preferences: ['Femmes uniquement', 'Silencieux'], vehicle: 'Toyota Corolla - Blanc', vehicleType: 'standard',
-  },
-  {
-    id: 'cp-002', driver: { name: 'Moussa Kante', avatar: 'MK', rating: 4.7, rides: 89, verified: true },
-    from: 'Sonfonia Centre', fromZone: 'Sonfonia', to: 'Lambanyi Centre', toZone: 'Lambanyi',
-    departure: '08:00', departureDate: '2025-04-02', totalSeats: 4, seatsLeft: 1, price: 3000,
-    preferences: ['Musique'], vehicle: 'Honda Civic - Gris', vehicleType: 'standard',
-  },
-  {
-    id: 'cp-003', driver: { name: 'Fatoumata Soumah', avatar: 'FS', rating: 4.95, rides: 234, verified: true },
-    from: 'Marché Madina', fromZone: 'Matam', to: 'Corniche Nord', toZone: 'Dixinn',
-    departure: '18:00', departureDate: '2025-04-02', totalSeats: 3, seatsLeft: 3, price: 4000,
-    preferences: ['Femmes uniquement'], vehicle: 'Hyundai Accent - Rouge', vehicleType: 'standard',
-  },
-  {
-    id: 'cp-004', driver: { name: 'Ibrahima Bah', avatar: 'IB', rating: 4.6, rides: 45, verified: true },
-    from: 'Belle Vue', fromZone: 'Dixinn', to: 'Université Gammal', toZone: 'Dixinn',
-    departure: '07:45', departureDate: '2025-04-03', totalSeats: 2, seatsLeft: 2, price: 2500,
-    preferences: [], vehicle: 'Kia Rio - Bleu', vehicleType: 'standard',
-  },
-  {
-    id: 'cp-005', driver: { name: 'Hawa Conde', avatar: 'HC', rating: 4.85, rides: 178, verified: true },
-    from: 'Hôtel Riviera', fromZone: 'Kaloum', to: 'Palais du Peuple', toZone: 'Dixinn',
-    departure: '09:15', departureDate: '2025-04-03', totalSeats: 3, seatsLeft: 1, price: 2000,
-    preferences: ['Silencieux', 'Fumeur'], vehicle: 'Mercedes C-Class - Noir', vehicleType: 'premium',
-  },
-]
-
-const demoPublishedTrips: PublishedTrip[] = [
-  {
-    id: 'pub-001', from: 'Centre-ville Kaloum', fromZone: 'Kaloum', to: 'Aéroport Gbessia', toZone: 'Matoto',
-    date: '2025-04-03', time: '07:00', totalSeats: 3, reservedSeats: 2, pricePerSeat: 5000,
-    status: 'upcoming', preferences: ['Silencieux'], vehicle: 'Toyota Corolla - Blanc', earnings: 10000,
-  },
-  {
-    id: 'pub-002', from: 'Lambanyi Centre', fromZone: 'Lambanyi', to: 'Centre-ville Kaloum', toZone: 'Kaloum',
-    date: '2025-04-02', time: '08:30', totalSeats: 4, reservedSeats: 3, pricePerSeat: 3500,
-    status: 'in_progress', preferences: [], vehicle: 'Honda Civic - Gris', earnings: 10500,
-  },
-  {
-    id: 'pub-003', from: 'Corniche Nord', fromZone: 'Dixinn', to: 'Marché Madina', toZone: 'Matam',
-    date: '2025-04-01', time: '17:00', totalSeats: 3, reservedSeats: 1, pricePerSeat: 4000,
-    status: 'completed', preferences: ['Musique'], vehicle: 'Hyundai Accent - Rouge', earnings: 4000,
-  },
-  {
-    id: 'pub-004', from: 'Sonfonia Centre', fromZone: 'Sonfonia', to: 'Belle Vue', toZone: 'Dixinn',
-    date: '2025-03-28', time: '09:00', totalSeats: 4, reservedSeats: 0, pricePerSeat: 2500,
-    status: 'cancelled', preferences: [], vehicle: 'Kia Rio - Bleu', earnings: 0,
-  },
-]
-
-const demoBookings: Booking[] = [
-  {
-    id: 'bk-001', driverName: 'Aminata Diallo', driverAvatar: 'AD', driverPhone: '+224 621 55 66 77',
-    from: 'Aéroport Gbessia', to: 'Centre-ville Kaloum', date: '2025-04-02', time: '07:30',
-    seatNumber: 2, price: 5000, status: 'confirmed',
-  },
-  {
-    id: 'bk-002', driverName: 'Fatoumata Soumah', driverAvatar: 'FS', driverPhone: '+224 622 33 44 55',
-    from: 'Marché Madina', to: 'Corniche Nord', date: '2025-04-03', time: '18:00',
-    seatNumber: 1, price: 4000, status: 'pending',
-  },
-  {
-    id: 'bk-003', driverName: 'Moussa Kante', driverAvatar: 'MK', driverPhone: '+224 623 77 88 99',
-    from: 'Sonfonia Centre', to: 'Lambanyi Centre', date: '2025-03-30', time: '08:00',
-    seatNumber: 3, price: 3000, status: 'cancelled',
-  },
-]
+// ── Helpers ──────────────────────────────────────────────
 
 function getPrefColor(pref: string): string {
   if (pref.includes('Silencieux') || pref.includes('Silence')) return 'bg-blue-100 text-blue-700 border-blue-200'
@@ -247,8 +173,8 @@ export default function CarpoolView() {
   const [showPublishSuccess, setShowPublishSuccess] = useState(false)
 
   // My trips
-  const [publishedTrips, setPublishedTrips] = useState<PublishedTrip[]>(demoPublishedTrips)
-  const [bookings, setBookings] = useState<Booking[]>(demoBookings)
+  const [publishedTrips, setPublishedTrips] = useState<PublishedTrip[]>([])
+  const [bookings, setBookings] = useState<Booking[]>([])
   const [loadingCarpool, setLoadingCarpool] = useState(true)
 
   // Confirm reservation dialog
@@ -306,16 +232,18 @@ export default function CarpoolView() {
   }, [])
 
 
+  const [availableTrips, setAvailableTrips] = useState<AvailableTrip[]>([])
+
   // Search filtering
   const filteredTrips = useMemo(() => {
-    if (!searchDone) return demoTrips
-    return demoTrips.filter(trip => {
+    if (!searchDone) return availableTrips
+    return availableTrips.filter(trip => {
       const matchFrom = !searchFrom || trip.from.toLowerCase().includes(searchFrom.toLowerCase()) || trip.fromZone.toLowerCase().includes(searchFrom.toLowerCase())
       const matchTo = !searchTo || trip.to.toLowerCase().includes(searchTo.toLowerCase()) || trip.toZone.toLowerCase().includes(searchTo.toLowerCase())
       const matchSeats = searchSeats <= trip.seatsLeft
       return matchFrom && matchTo && matchSeats
     })
-  }, [searchFrom, searchTo, searchDone, searchSeats])
+  }, [searchFrom, searchTo, searchDone, searchSeats, availableTrips])
 
   // Suggested price for publish (deterministic: base + seat factor + distance factor)
   const suggestedPrice = useMemo(() => {
@@ -335,9 +263,9 @@ export default function CarpoolView() {
   function handleSearch() {
     setSearchDone(true)
     if (!searchFrom && !searchTo) {
-      toast.success(`${demoTrips.length} trajets disponibles`)
+      toast.success(`${availableTrips.length} trajets disponibles`)
     } else {
-      toast.success(`${filteredTrips.length} trajet(s) trouvé(s)`)
+      toast.success(`${filteredTrips.length} trajet(s) trouve(s)`)
     }
   }
 

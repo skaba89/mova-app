@@ -4,22 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { validateBody, feedbackSchema } from '@/lib/validations';
 import { errorLogger } from '@/lib/error-logger';
 import { cache } from '@/lib/cache';
-
-// ─── In-Memory Storage (demo mode) ─────────────────────────────────────
-
-interface FeedbackEntry {
-  id: string;
-  userId: string;
-  type: 'ride' | 'delivery' | 'general';
-  targetId?: string;
-  rating: number;
-  comment?: string;
-  categories?: string[];
-  createdAt: string;
-}
-
-const feedbackStore = new Map<string, FeedbackEntry>();
-let feedbackCounter = 0;
+import { db } from '@/lib/db';
 
 // ─── POST /api/mova/feedback — Submit feedback ──────────────────────────
 
@@ -40,27 +25,22 @@ export async function POST(request: NextRequest) {
 
     const { type, targetId, rating, comment, categories } = validated.data;
 
-    feedbackCounter++;
-    const feedbackId = `fb-${Date.now()}-${feedbackCounter}`;
-
-    const entry: FeedbackEntry = {
-      id: feedbackId,
-      userId,
-      type,
-      targetId,
-      rating,
-      comment,
-      categories,
-      createdAt: new Date().toISOString(),
-    };
-
-    feedbackStore.set(feedbackId, entry);
+    const feedback = await db.feedback.create({
+      data: {
+        userId,
+        type,
+        targetId,
+        rating,
+        comment,
+        categories: categories ? JSON.stringify(categories) : null,
+      },
+    });
 
     // Invalidate cached stats
     cache.del('feedback:stats');
 
     // Log as info
-    errorLogger.logInfo(`Nouveau feedback soumis: ${feedbackId}`, {
+    errorLogger.logInfo(`Nouveau feedback soumis: ${feedback.id}`, {
       path: '/api/mova/feedback',
       method: 'POST',
       userId,
@@ -68,7 +48,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      data: { feedbackId },
+      data: { feedbackId: feedback.id },
       message: 'Merci pour votre retour !',
     }, { status: 201 });
   } catch (error: unknown) {
@@ -99,42 +79,60 @@ export async function GET(request: NextRequest) {
     const page = parseInt(searchParams.get('page') || '1', 10);
     const limit = parseInt(searchParams.get('limit') || '20', 10);
 
-    // Get all feedback entries
-    let entries = Array.from(feedbackStore.values());
+    // Build Prisma where clause
+    const where: Record<string, unknown> = {};
 
     // Non-admin users only see their own feedback
     if (userRole !== 'admin') {
-      entries = entries.filter((e) => e.userId === userId);
+      where.userId = userId;
     }
 
     // Apply filters
     if (type) {
-      entries = entries.filter((e) => e.type === type);
+      where.type = type;
     }
     if (targetId) {
-      entries = entries.filter((e) => e.targetId === targetId);
+      where.targetId = targetId;
     }
     if (minRating) {
-      const min = parseInt(minRating, 10);
-      entries = entries.filter((e) => e.rating >= min);
+      where.rating = {
+        gte: parseInt(minRating, 10),
+      };
     }
 
-    // Sort by newest first
-    entries.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    // Get total count and average for matching records
+    const [entries, aggResult] = await Promise.all([
+      db.feedback.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      db.feedback.aggregate({
+        where,
+        _count: true,
+        _avg: { rating: true },
+      }),
+    ]);
 
-    // Calculate average rating
-    const totalEntries = entries.length;
-    const averageRating = totalEntries > 0
-      ? entries.reduce((sum, e) => sum + e.rating, 0) / totalEntries
-      : 0;
+    const totalEntries = aggResult._count;
+    const averageRating = aggResult._avg.rating ?? 0;
 
-    // Paginate
-    const offset = (page - 1) * limit;
-    const paginatedEntries = entries.slice(offset, offset + limit);
+    // Map entries to response format (parse categories from JSON string)
+    const mappedEntries = entries.map((e) => ({
+      id: e.id,
+      userId: e.userId,
+      type: e.type as 'ride' | 'delivery' | 'general',
+      targetId: e.targetId,
+      rating: e.rating,
+      comment: e.comment,
+      categories: e.categories ? JSON.parse(e.categories) : undefined,
+      createdAt: e.createdAt.toISOString(),
+    }));
 
     return NextResponse.json({
       success: true,
-      data: paginatedEntries,
+      data: mappedEntries,
       meta: {
         averageRating: Math.round(averageRating * 10) / 10,
         totalCount: totalEntries,

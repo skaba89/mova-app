@@ -315,17 +315,10 @@ export const useAppStore = create<AppState>((set) => ({
   clearPromo: () => set({ promoCode: '', promoApplied: false, promoDiscount: 0 }),
 
   // Loyalty
-  loyaltyPoints: 1250,
-  loyaltyTier: 'silver',
-  loyaltyTransactions: [
-    { id: 'lt-001', type: 'earned', points: 150, description: 'Course Kaloum → Matoto', timestamp: '2025-01-15T09:12:00Z' },
-    { id: 'lt-002', type: 'earned', points: 100, description: 'Course Kipé → Madina', timestamp: '2025-01-14T14:22:00Z' },
-    { id: 'lt-003', type: 'bonus', points: 500, description: 'Bonus parrainage Fatou', timestamp: '2025-01-13T10:00:00Z' },
-    { id: 'lt-004', type: 'earned', points: 80, description: 'Course Dixinn → Ratoma', timestamp: '2025-01-12T10:38:00Z' },
-    { id: 'lt-005', type: 'bonus', points: 200, description: 'Bonus série 5 courses', timestamp: '2025-01-11T20:30:00Z' },
-    { id: 'lt-006', type: 'spent', points: 300, description: 'Réduction 3,000 GNF', timestamp: '2025-01-10T12:00:00Z' },
-  ],
-  loyaltyStreak: 5,
+  loyaltyPoints: 0,
+  loyaltyTier: 'bronze',
+  loyaltyTransactions: [],
+  loyaltyStreak: 0,
   setLoyaltyPoints: (points) => set({ loyaltyPoints: points }),
   addLoyaltyTransaction: (tx) => set((state) => ({ loyaltyTransactions: [tx, ...state.loyaltyTransactions] })),
   setLoyaltyTier: (tier) => set({ loyaltyTier: tier }),

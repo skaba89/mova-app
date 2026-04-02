@@ -553,6 +553,100 @@ async function main() {
     console.log(`  + Employee: ${emp.userPhone} (${emp.department})`)
   }
 
+  // --- 14. NOTIFICATIONS ---
+  console.log('\n[14/18] Creating notifications...')
+  const notifData = [
+    { userPhone: '+224 622 00 01 00', type: 'ride', title: 'Course acceptee', message: 'Mamadou Diallo a accepte votre course Kaloum → Kipe.', read: true },
+    { userPhone: '+224 622 00 01 00', type: 'promo', title: 'Promo BIENVENUE50', message: 'Utilisez le code BIENVENUE50 pour 50% de remise sur votre prochaine course.', read: false },
+    { userPhone: '+224 622 00 01 00', type: 'system', title: 'Bienvenue sur MOVA', message: 'Merci de rejoindre MOVA, votre super app de mobilite a Conakry.', read: true },
+    { userPhone: '+224 622 00 02 00', type: 'ride', title: 'Course terminee', message: 'Votre course Kipe → Kaloum est terminee. Cout: 7 500 GNF.', read: true },
+    { userPhone: '+224 622 00 02 00', type: 'delivery', title: 'Livraison en cours', message: 'Votre colis est en route vers Kipe, Ratoma.', read: false },
+    { userPhone: '+224 622 00 03 00', type: 'safety', title: 'Alerte securite', message: 'Rappel: verifiez toujours le nom du chauffeur et la plaque avant de monter.', read: true },
+    { userPhone: '+224 661 00 01 00', type: 'ride', title: 'Nouvelle demande', message: 'Course disponible: Almamya → Marche Niger (5.2 km, 5 000 GNF).', read: false },
+    { userPhone: '+224 661 00 01 00', type: 'system', title: 'Documents expirant', message: 'Votre assurance expire dans 15 jours. Renouvelez-la rapidement.', read: false },
+    { userPhone: '+224 628 00 01 00', type: 'promo', title: 'Cashback entreprise', message: 'Vous avez gagne 3 750 GNF de cashback ce mois.', read: true },
+    { userPhone: '+224 622 00 04 00', type: 'ride', title: 'Course annulee', message: 'Votre course Belle Vue → Koloma a ete annulee.', read: true },
+  ]
+  for (const n of notifData) {
+    await db.appNotification.create({
+      data: { userId: userMap.get(n.userPhone)!, type: n.type, title: n.title, message: n.message, read: n.read },
+    })
+  }
+  console.log(`  + ${notifData.length} notifications created`)
+
+  // --- 15. SUPPORT TICKETS ---
+  console.log('\n[15/18] Creating support tickets...')
+  const ticketData = [
+    { userPhone: '+224 622 00 01 00', subject: 'Paiement non debite', description: 'J\'ai paye par Orange Money mais le solde du wallet n\'a pas augmente. Montant: 10 000 GNF.', category: 'paiement', status: 'resolved', priority: 'high', response: 'Le paiement a ete retroactive. Votre solde a ete mis a jour.' },
+    { userPhone: '+224 622 00 04 00', subject: 'Chauffeur absent', description: 'Le chauffeur n\'est pas venu au point de depart apres acceptation.', category: 'course', status: 'open', priority: 'medium', response: null },
+    { userPhone: '+224 622 00 09 00', subject: 'Objet oublie', description: 'J\'ai oublie mon telephone dans le vehicule CG-1234-AB.', category: 'autre', status: 'in_progress', priority: 'high', response: 'Nous contactons le chauffeur. Vous serez informe sous 24h.' },
+    { userPhone: '+224 628 00 01 00', subject: 'Facture entreprise', description: 'Besoin de la facture detaillee de janvier 2025 pour la comptabilite SOCOPAO.', category: 'compte', status: 'open', priority: 'low', response: null },
+  ]
+  for (const t of ticketData) {
+    await db.supportTicket.create({
+      data: { userId: userMap.get(t.userPhone)!, subject: t.subject, description: t.description, category: t.category, status: t.status, priority: t.priority, response: t.response },
+    })
+  }
+  console.log(`  + ${ticketData.length} support tickets created`)
+
+  // --- 16. FEEDBACK ---
+  console.log('\n[16/18] Creating feedback entries...')
+  const feedbackData = [
+    { userPhone: '+224 622 00 01 00', type: 'ride', targetRideIdx: 0, rating: 5, comment: 'Excellent chauffeur, vehicule propre et climatisation', categories: '["ponctualite","confort"]' },
+    { userPhone: '+224 622 00 02 00', type: 'ride', targetRideIdx: 1, rating: 4, comment: 'Bon service, un peu de circulation', categories: '["confort"]' },
+    { userPhone: '+224 622 00 03 00', type: 'ride', targetRideIdx: 2, rating: 5, comment: 'Tres ponctuel, je recommande', categories: '["ponctualite","securite"]' },
+    { userPhone: '+224 622 00 05 00', type: 'delivery', targetRideIdx: null, rating: 4, comment: 'Livraison rapide mais emballage un peu abime', categories: '["delai"]' },
+    { userPhone: '+224 622 00 07 00', type: 'ride', targetRideIdx: 6, rating: 5, comment: 'Chauffeur tres professionnel', categories: '["professionnalisme"]' },
+    { userPhone: '+224 622 00 04 00', type: 'ride', targetRideIdx: 3, rating: 4, comment: 'Bon trajet', categories: '["confort"]' },
+    { userPhone: '+224 622 00 09 00', type: 'ride', targetRideIdx: 8, rating: 5, comment: 'Course parfaite', categories: '["ponctualite","confort","securite"]' },
+    { userPhone: '+224 622 00 06 00', type: 'ride', targetRideIdx: 5, rating: 5, comment: 'Tres bien', categories: '["securite"]' },
+  ]
+  for (const f of feedbackData) {
+    await db.feedback.create({
+      data: { userId: userMap.get(f.userPhone)!, type: f.type, targetId: f.targetRideIdx !== null ? rideMap.get(f.targetRideIdx)! : null, rating: f.rating, comment: f.comment, categories: f.categories },
+    })
+  }
+  console.log(`  + ${feedbackData.length} feedback entries created`)
+
+  // --- 17. LOYALTY PROFILES ---
+  console.log('\n[17/18] Creating loyalty profiles...')
+  const loyaltyData = [
+    { userPhone: '+224 622 00 01 00', points: 350, tier: 'bronze', streak: 3, totalEarned: 350, totalSpent: 0, transactions: [{ type: 'earned', points: 150, desc: 'Course Kaloum → Matoto' }, { type: 'earned', points: 100, desc: 'Course Almamya → Madina' }, { type: 'bonus', points: 100, desc: 'Bonus parrainage' }] },
+    { userPhone: '+224 622 00 04 00', points: 1200, tier: 'silver', streak: 8, totalEarned: 1500, totalSpent: 300, transactions: [{ type: 'earned', points: 350, desc: 'Course Cosa → Kaloum' }, { type: 'bonus', points: 500, desc: 'Bonus serie 5 courses' }, { type: 'spent', points: 300, desc: 'Reduction 3 000 GNF' }] },
+    { userPhone: '+224 622 00 07 00', points: 500, tier: 'bronze', streak: 2, totalEarned: 500, totalSpent: 0, transactions: [{ type: 'earned', points: 300, desc: 'Course Sandervalia → Gbessia' }, { type: 'bonus', points: 200, desc: 'Avis laisse' }] },
+    { userPhone: '+224 628 00 01 00', points: 5500, tier: 'gold', streak: 15, totalEarned: 6000, totalSpent: 500, transactions: [{ type: 'earned', points: 800, desc: 'Course SOCOPAO Aeroport' }, { type: 'bonus', points: 500, desc: 'Bonus serie 15 courses' }, { type: 'spent', points: 500, desc: 'Course gratuite 8 000 GNF' }] },
+  ]
+  for (const l of loyaltyData) {
+    const profile = await db.loyaltyProfile.create({
+      data: { userId: userMap.get(l.userPhone)!, points: l.points, tier: l.tier, streak: l.streak, lastRideDate: new Date().toISOString().split('T')[0], totalEarned: l.totalEarned, totalSpent: l.totalSpent },
+    })
+    for (const tx of l.transactions) {
+      await db.loyaltyTransaction.create({
+        data: { profileId: profile.id, type: tx.type, points: tx.points, description: tx.desc },
+      })
+    }
+  }
+  console.log(`  + ${loyaltyData.length} loyalty profiles created`)
+
+  // --- 18. CHAT MESSAGES ---
+  console.log('\n[18/18] Creating chat messages...')
+  const chatData = [
+    { rideIdx: 0, senderPhone: '+224 622 00 01 00', receiverPhone: '+224 661 00 01 00', content: 'Bonjour, je suis devant Almamya pres du magasin', type: 'text' },
+    { rideIdx: 0, senderPhone: '+224 661 00 01 00', receiverPhone: '+224 622 00 01 00', content: 'J\'arrive dans 2 minutes, vehicule blanc Toyota Corolla CG-1234-AB', type: 'text' },
+    { rideIdx: 0, senderPhone: '+224 661 00 01 00', receiverPhone: '+224 622 00 01 00', content: 'Je suis la, a cote du portail vert', type: 'text' },
+    { rideIdx: 0, senderPhone: '+224 622 00 01 00', receiverPhone: '+224 661 00 01 00', content: 'Merci, j\'arrive !', type: 'text' },
+    { rideIdx: 15, senderPhone: '+224 622 00 01 00', receiverPhone: '+224 661 00 05 00', content: 'Bonjour, je serai a l\'entree principale de SOCOPAO', type: 'text' },
+    { rideIdx: 15, senderPhone: '+224 661 00 05 00', receiverPhone: '+224 622 00 01 00', content: 'Bien recu, j\'arrive a 7h25', type: 'text' },
+    { rideIdx: 15, senderPhone: '+224 622 00 01 00', receiverPhone: '+224 661 00 05 00', content: 'Parfait, c\'est pour un voyage avec 6 personnes', type: 'text' },
+    { rideIdx: 15, senderPhone: '+224 661 00 05 00', receiverPhone: '+224 622 00 01 00', content: 'Pas de probleme, le Hiace peut accommoder 8 personnes', type: 'text' },
+  ]
+  for (const c of chatData) {
+    await db.chatMessage.create({
+      data: { rideId: rideMap.get(c.rideIdx)!, senderId: userMap.get(c.senderPhone)!, receiverId: userMap.get(c.receiverPhone)!, content: c.content, type: c.type, read: true },
+    })
+  }
+  console.log(`  + ${chatData.length} chat messages created`)
+
   // --- SUMMARY ---
   console.log('\n========================================')
   console.log('  SEED COMPLETE')
@@ -570,6 +664,11 @@ async function main() {
   console.log(`  Incidents:     ${incidents.length}`)
   console.log(`  Subscriptions: ${subscriptions.length}`)
   console.log(`  Business:      1 account, ${costCenters.length} cost centers, ${businessEmployees.length} employees`)
+  console.log(`  Notifications: ${notifData.length}`)
+  console.log(`  Support:       ${ticketData.length}`)
+  console.log(`  Feedback:      ${feedbackData.length}`)
+  console.log(`  Loyalty:       ${loyaltyData.length} profiles`)
+  console.log(`  Chat:          ${chatData.length} messages`)
   console.log('========================================')
 }
 

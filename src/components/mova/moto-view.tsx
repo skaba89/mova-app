@@ -52,82 +52,6 @@ const CONAKRY_LOCATIONS = [
   'Dixinn - Camayenne',
 ]
 
-const DEMO_HISTORY = [
-  {
-    id: 'moto-1',
-    date: '2025-01-15',
-    pickup: 'Kaloum - Centre-ville',
-    dropoff: 'Ratoma - Kipé',
-    fare: 5000,
-    status: 'completed' as const,
-    driver: 'Ibrahima Sow',
-    driverPhone: '+224 661 00 01 00',
-    rating: 5,
-    duration: '18 min',
-  },
-  {
-    id: 'moto-2',
-    date: '2025-01-14',
-    pickup: 'Matam - Marche Madina',
-    dropoff: 'Matoto - Hamdallaye',
-    fare: 6500,
-    status: 'completed' as const,
-    driver: 'Moussa Conde',
-    driverPhone: '+224 662 00 02 00',
-    rating: 4,
-    duration: '25 min',
-  },
-  {
-    id: 'moto-3',
-    date: '2025-01-13',
-    pickup: 'Dixinn - Belle Vue',
-    dropoff: 'Kaloum - Almamya',
-    fare: 3500,
-    status: 'completed' as const,
-    driver: 'Sekou Bah',
-    driverPhone: '+224 663 00 03 00',
-    rating: 5,
-    duration: '12 min',
-  },
-  {
-    id: 'moto-4',
-    date: '2025-01-12',
-    pickup: 'Ratoma - Cosa',
-    dropoff: 'Dixinn - Camayenne',
-    fare: 4000,
-    status: 'cancelled' as const,
-    driver: 'Aboubacar Diallo',
-    driverPhone: '+224 664 00 04 00',
-    rating: 0,
-    duration: '--',
-  },
-  {
-    id: 'moto-5',
-    date: '2025-01-10',
-    pickup: 'Matoto - Cimenterie',
-    dropoff: 'Matam - Niger',
-    fare: 7000,
-    status: 'completed' as const,
-    driver: 'Fode Bangoura',
-    driverPhone: '+224 665 00 05 00',
-    rating: 4,
-    duration: '30 min',
-  },
-]
-
-const DEMO_ACTIVE_RIDE = {
-  driver: 'Ibrahima Sow',
-  phone: '+224 661 00 01 00',
-  plate: 'GN-1234-A',
-  rating: 4.9,
-  eta: '4 min',
-  pickup: 'Kaloum - Centre-ville',
-  dropoff: 'Ratoma - Kipé',
-  fare: 5000,
-  status: 'in_progress' as const,
-  startedAt: '09:30',
-}
-
 function formatGNF(amount: number) {
   return amount.toLocaleString('fr-FR') + ' GNF'
 }
@@ -138,8 +62,22 @@ export default function MotoView() {
   const [dropoff, setDropoff] = useState('')
   const [bookingStep, setBookingStep] = useState<'form' | 'searching' | 'found' | 'riding'>('form')
   const [showHistory, setShowHistory] = useState(false)
-  const [rideHistory, setRideHistory] = useState(DEMO_HISTORY)
-  const [activeRide, setActiveRide] = useState<typeof DEMO_ACTIVE_RIDE | null>(null)
+  const [rideHistory, setRideHistory] = useState<Array<{
+    id: string
+    date: string
+    pickup: string
+    dropoff: string
+    fare: number
+    status: 'completed' | 'cancelled'
+    driver: string
+    driverPhone: string
+    rating: number
+    duration: string
+  }>>([])
+  const [activeRide, setActiveRide] = useState<{
+    driver: string; phone: string; plate: string; rating: number; eta: string;
+    pickup: string; dropoff: string; fare: number; status: string; startedAt: string;
+  } | null>(null)
   const [apiRideId, setApiRideId] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isLoadingHistory, setIsLoadingHistory] = useState(true)
@@ -155,7 +93,7 @@ export default function MotoView() {
         const token = localStorage.getItem('mova_token')
         const userId = user?.id
         if (!userId || !token) {
-          setRideHistory(DEMO_HISTORY)
+          setRideHistory([])
           setIsLoadingHistory(false)
           return
         }
@@ -192,7 +130,7 @@ export default function MotoView() {
         }
       } catch {
         if (!cancelled) {
-          setRideHistory(DEMO_HISTORY)
+          setRideHistory([])
           setHistoryError('Impossible de charger l\'historique depuis le serveur')
         }
       } finally {

@@ -1,27 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod/v4'
+import { db } from '@/lib/db'
 
 export const runtime = 'nodejs'
-
-// In-memory notification store (demo)
-export interface Notification {
-  id: string
-  userId: string
-  type: 'ride' | 'delivery' | 'system' | 'promo' | 'safety'
-  title: string
-  message: string
-  read: boolean
-  createdAt: string
-}
-
-declare global {
-  var __movaNotifications__: Map<string, Notification[]>
-}
-
-if (!globalThis.__movaNotifications__) {
-  globalThis.__movaNotifications__ = new Map<string, Notification[]>()
-}
-const notificationStore = globalThis.__movaNotifications__
 
 // GET /api/mova/notifications?userId=xxx
 export async function GET(request: NextRequest) {
@@ -36,12 +17,23 @@ export async function GET(request: NextRequest) {
       )
     }
 
-    const notifications = notificationStore.get(userId) || []
+    const notifications = await db.appNotification.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+    })
 
     return NextResponse.json({
       success: true,
       data: {
-        notifications,
+        notifications: notifications.map((n) => ({
+          id: n.id,
+          userId: n.userId,
+          type: n.type as 'ride' | 'delivery' | 'system' | 'promo' | 'safety',
+          title: n.title,
+          message: n.message,
+          read: n.read,
+          createdAt: n.createdAt.toISOString(),
+        })),
         unreadCount: notifications.filter((n) => !n.read).length,
         totalCount: notifications.length,
       },
@@ -69,22 +61,28 @@ export async function POST(request: NextRequest) {
     const body = await request.json()
     const { userId, type, title, message } = createNotificationSchema.parse(body)
 
-    const notification: Notification = {
-      id: `notif-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-      userId,
-      type,
-      title,
-      message,
-      read: false,
-      createdAt: new Date().toISOString(),
-    }
-
-    const existing = notificationStore.get(userId) || []
-    existing.unshift(notification)
-    notificationStore.set(userId, existing)
+    const notification = await db.appNotification.create({
+      data: {
+        userId,
+        type,
+        title,
+        message,
+      },
+    })
 
     return NextResponse.json(
-      { success: true, data: notification },
+      {
+        success: true,
+        data: {
+          id: notification.id,
+          userId: notification.userId,
+          type: notification.type as 'ride' | 'delivery' | 'system' | 'promo' | 'safety',
+          title: notification.title,
+          message: notification.message,
+          read: notification.read,
+          createdAt: notification.createdAt.toISOString(),
+        },
+      },
       { status: 201 }
     )
   } catch (error: unknown) {

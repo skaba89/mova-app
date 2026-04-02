@@ -1,14 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod/v4'
-import type { Notification } from '../route'
+import { db } from '@/lib/db'
 
 export const runtime = 'nodejs'
-
-declare global {
-  var __movaNotifications__: Map<string, Notification[]>
-}
-
-const notificationStore = globalThis.__movaNotifications__ || new Map()
 
 const updateNotificationSchema = z.object({
   read: z.boolean().optional(),
@@ -31,20 +25,33 @@ export async function DELETE(
       )
     }
 
-    const notifications = notificationStore.get(userId) || []
-    const index = notifications.findIndex((n) => n.id === id)
+    const notification = await db.appNotification.findFirst({
+      where: { id, userId },
+    })
 
-    if (index === -1) {
+    if (!notification) {
       return NextResponse.json(
         { success: false, error: 'Notification non trouvee' },
         { status: 404 }
       )
     }
 
-    const [removed] = notifications.splice(index, 1)
-    notificationStore.set(userId, notifications)
+    const removed = await db.appNotification.delete({
+      where: { id },
+    })
 
-    return NextResponse.json({ success: true, data: removed })
+    return NextResponse.json({
+      success: true,
+      data: {
+        id: removed.id,
+        userId: removed.userId,
+        type: removed.type as 'ride' | 'delivery' | 'system' | 'promo' | 'safety',
+        title: removed.title,
+        message: removed.message,
+        read: removed.read,
+        createdAt: removed.createdAt.toISOString(),
+      },
+    })
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Erreur serveur'
     console.error('Notification DELETE error:', message)
@@ -75,25 +82,33 @@ export async function PATCH(
     const body = await request.json()
     const { read } = updateNotificationSchema.parse(body)
 
-    const notifications = notificationStore.get(userId) || []
-    const index = notifications.findIndex((n) => n.id === id)
+    const notification = await db.appNotification.findFirst({
+      where: { id, userId },
+    })
 
-    if (index === -1) {
+    if (!notification) {
       return NextResponse.json(
         { success: false, error: 'Notification non trouvee' },
         { status: 404 }
       )
     }
 
-    if (read !== undefined) {
-      notifications[index].read = read
-    }
-
-    notificationStore.set(userId, notifications)
+    const updated = await db.appNotification.update({
+      where: { id },
+      data: { read },
+    })
 
     return NextResponse.json({
       success: true,
-      data: notifications[index],
+      data: {
+        id: updated.id,
+        userId: updated.userId,
+        type: updated.type as 'ride' | 'delivery' | 'system' | 'promo' | 'safety',
+        title: updated.title,
+        message: updated.message,
+        read: updated.read,
+        createdAt: updated.createdAt.toISOString(),
+      },
     })
   } catch (error: unknown) {
     if (error instanceof z.ZodError) {

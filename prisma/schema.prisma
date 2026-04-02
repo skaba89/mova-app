@@ -54,6 +54,22 @@ model User {
   // B2B / CORPORATE
   businessEmployees BusinessEmployee[] @relation("BusinessEmployees")
 
+  // NOTIFICATIONS
+  notifications     AppNotification[]
+
+  // SUPPORT
+  supportTickets    SupportTicket[]
+
+  // FEEDBACK
+  feedbacks         Feedback[]
+
+  // LOYALTY
+  loyaltyProfile    LoyaltyProfile?
+
+  // CHAT
+  chatMessagesSent     ChatMessage[] @relation("SenderMessages")
+  chatMessagesReceived ChatMessage[] @relation("ReceiverMessages")
+
   @@index([role])
   @@index([zone])
   @@index([isOnline])
@@ -481,5 +497,156 @@ model Listing {
   @@index([location])
   @@index([status])
   @@index([price])
+  @@index([createdAt])
+}
+
+// ============ NOTIFICATIONS ============
+
+model AppNotification {
+  id          String   @id @default(cuid())
+  userId      String
+  type        String   @default("system") // ride, delivery, system, promo, safety
+  title       String
+  message     String
+  read        Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([read])
+  @@index([createdAt])
+}
+
+// ============ SUPPORT TICKETS ============
+
+model SupportTicket {
+  id            String   @id @default(cuid())
+  userId        String
+  subject       String
+  description   String
+  category      String   @default("autre") // course, paiement, livraison, compte, technique, autre
+  status        String   @default("open") // open, in_progress, resolved, closed
+  priority      String   @default("medium") // low, medium, high
+  response      String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+// ============ FEEDBACK ============
+
+model Feedback {
+  id            String   @id @default(cuid())
+  userId        String
+  type          String   @default("general") // ride, delivery, general
+  targetId      String?
+  rating        Int      // 1-5
+  comment       String?
+  categories    String?  // JSON array of categories
+  createdAt     DateTime @default(now())
+
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([type])
+  @@index([targetId])
+  @@index([rating])
+  @@index([createdAt])
+}
+
+// ============ BETA REGISTRATION ============
+
+model BetaRegistration {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  name          String
+  phone         String?
+  inviteCode    String   @unique
+  referralCode  String?
+  referredById  String?
+  invited       Boolean  @default(false)
+  position      Int
+  createdAt     DateTime @default(now())
+
+  @@index([email])
+  @@index([inviteCode])
+  @@index([invited])
+}
+
+// ============ PUSH SUBSCRIPTIONS ============
+
+model PushSubscription {
+  id              String   @id @default(cuid())
+  userId          String
+  endpoint        String
+  p256dhKey       String
+  authKey         String
+  expirationTime  Int?
+  createdAt       DateTime @default(now())
+
+  @@index([userId])
+  @@unique([userId, endpoint])
+}
+
+// ============ LOYALTY ============
+
+model LoyaltyProfile {
+  id            String              @id @default(cuid())
+  userId        String              @unique
+  points        Int                 @default(0)
+  tier          String              @default("bronze") // bronze, silver, gold, platinum, diamond
+  streak        Int                 @default(0)
+  lastRideDate  String?
+  totalEarned   Int                 @default(0)
+  totalSpent    Int                 @default(0)
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+
+  user          User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions  LoyaltyTransaction[]
+
+  @@index([userId])
+  @@index([tier])
+}
+
+model LoyaltyTransaction {
+  id            String         @id @default(cuid())
+  profileId     String
+  type          String         @default("earned") // earned, spent, bonus
+  points        Int
+  description   String
+  createdAt     DateTime       @default(now())
+
+  profile       LoyaltyProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([profileId])
+  @@index([type])
+  @@index([createdAt])
+}
+
+// ============ CHAT MESSAGES ============
+
+model ChatMessage {
+  id          String   @id @default(cuid())
+  rideId      String
+  senderId    String
+  receiverId  String
+  content     String
+  type        String   @default("text") // text, image, location, system
+  read        Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  sender      User     @relation("SenderMessages", fields: [senderId], references: [id])
+  receiver    User     @relation("ReceiverMessages", fields: [receiverId], references: [id])
+
+  @@index([rideId])
+  @@index([senderId])
+  @@index([receiverId])
   @@index([createdAt])
 }
