@@ -226,6 +226,78 @@ Implement corporate invoices and data export in the MOVA corporate dashboard: dy
 - 🔲 Pricing intelligent ML
 
 ---
+## Task ID: TRANSPORT-VIEWS - moto-intercity-delivery-ux-improvements
+### Work Task
+Audit and improve three MOVA transport views (moto-view, intercity-view, delivery-view) for better UX: loading states, error handling, empty states, API integration, auth headers, form validation, and French text consistency.
+
+### Work Summary
+
+**Files Modified:**
+1. `moto-view.tsx` (647 -> 752 lines, +105 lines)
+2. `intercity-view.tsx` (620 -> 643 lines, +23 lines)
+3. `delivery-view.tsx` (1,734 -> 1,782 lines, +48 lines)
+
+**Also created:**
+- `src/components/ui/skeleton.tsx` (13 lines) — shadcn/ui Skeleton component
+
+**moto-view.tsx improvements:**
+- Added Skeleton loading skeletons for ride history (3 placeholder cards while API fetches)
+- Added error banner when history API fails (AlertCircle + French message)
+- Added `isLoadingHistory` state with "..." badge while loading
+- Added empty state guard: only shows empty message when not loading and no errors
+- Fixed `useCallback` -> removed (React Compiler handles optimization)
+- Added `useEffect` to fetch moto ride history from `/api/moto` on mount with auth headers
+- Changed booking API endpoint from `/api/mova/rides` to `/api/mova/moto` (proper moto endpoint)
+- Added `x-user-id` header for API authentication
+- Added pickup === dropoff validation with French error toast
+- Added `AlertCircle` icon import
+- Removed unused `Input` and `useCallback` imports
+- Added user-friendly French error toasts for confirm/finish API failures
+
+**intercity-view.tsx improvements:**
+- Rewrote component to properly fetch routes from `/api/mova/intercity` API on mount
+- Added `isLoadingRoutes`, `routesError` state variables
+- Added Skeleton loading state for booking form while routes load
+- Added error banner when routes API fails
+- Added empty routes state with Inbox icon + French message
+- Added `displayRoutes` computed from API data or fallback to demo data
+- Added `resolvedRouteData` computed to handle both API and local route formats
+- Added `resolvedTotalPrice` that uses API fare data when available
+- Added `displayRouteInfo`, `fromCity`, `toCity`, `displayDistance`, `displayDuration` resolved fields
+- Changed confirmation step to use `displayRouteInfo` instead of raw `routeData`
+- Added date validation (must be in the future) in `handleSearch`
+- Changed booking API to POST to `/api/mova/intercity` with proper fields (departureCity, arrivalCity, scheduledDate, vehicleType, seats, estimatedFare)
+- Added auth headers (`Authorization: Bearer`, `x-user-id`) to all API calls
+- Fixed duplicate routeData/vehicleData/totalPrice declarations that broke during partial edits
+- Removed `useCallback` and unused `Calendar`/`Users`/`Badge` imports
+- Added `AlertCircle` icon import
+- Replaced arrow symbol `→` with `-` in route display text (avoid encoding issues)
+- Used `displayRoutes` instead of hardcoded `INTERCITY_ROUTES` in select and popular routes
+- Fixed success/confirmation screens to use resolved city names and resolved total price
+
+**delivery-view.tsx improvements:**
+- Added Skeleton loading skeletons for delivery list tab (3 placeholder cards)
+- Added error banner when deliveries API query fails
+- Added empty state with Inbox icon + French message when API returns no data
+- Changed demo fallback logic: only shows demo data during loading or on error, returns empty array when API returns no results
+- Added `isLoadingDeliveries` computed flag and "..." badge while loading
+- Removed all `useCallback` wrappers (React Compiler handles memoization)
+- Added `Skeleton` and `Inbox` icon imports
+- Improved form validation: added checks for pickup name and phone before confirming delivery
+- Added auth headers to merchant pre-registration API call (`Authorization: Bearer ${token}`)
+- Fixed French accented characters in status labels: "Livreés" -> "Livrees", "Annulées" -> "Annulees"
+- Fixed accented chars in toast messages throughout
+- Added `Inbox` to lucide-react imports for empty state icon
+
+**Verification:**
+- `bun run lint`: 0 errors, 0 warnings
+- All text in French, zero emojis, Lucide icons only
+- Proper Skeleton loading states on all API-dependent sections
+- Error banners with AlertCircle icon and French messages
+- Auth headers on all API calls
+- Form validation with user-friendly French error toasts
+
+---
 ## Task ID: EMOJI-1 - emoji-cleaner
 ### Work Task
 Remove ALL emoji characters from MOVA component files and replace them with proper Lucide React icons or text-only equivalents.
@@ -3849,3 +3921,67 @@ Improve notification-center.tsx with better UX: smart polling, real-time badge u
 - `bun run lint`: 0 errors, 0 warnings
 - All text in French, zero emojis, Lucide icons only
 - No manual `useCallback` used (React Compiler)
+
+---
+## Task ID: UX-1 - carpool-promotions-referral-views-improvement
+### Work Task
+Audit and improve carpool-view, promotions-view, and referral-view for better UX: loading states (Skeleton), error handling (try/catch + French toast), empty states, API integration with auth headers, form validation, and French text compliance.
+
+### Work Summary
+
+**Files Modified:**
+1. `/home/z/my-project/src/components/mova/carpool-view.tsx` (~1,230 lines)
+2. `/home/z/my-project/src/components/mova/promotions-view.tsx` (~525 lines, full rewrite)
+3. `/home/z/my-project/src/components/mova/referral-view.tsx` (~335 lines, full rewrite)
+
+**1. carpool-view.tsx:**
+- Added `Skeleton` import from shadcn/ui
+- Replaced inline SVG bell icon with Lucide `Bell` component
+- Added `Bell` to lucide-react imports (alphabetically sorted)
+- Added `loadingCarpool` state variable
+- Added `useEffect` to fetch from `/api/mova/carpool` on mount with `Authorization: Bearer ${token}` header
+- API response mapped to `PublishedTrip[]` interface, sets `publishedTrips` state
+- Falls back to demo data on API error or empty response
+- Added Skeleton loading indicators (3 skeleton cards) in "Mes trajets" tab while fetching
+- Existing try/catch error handling preserved with French toast messages
+- Existing empty states preserved (search results, published trips, bookings)
+- Existing form validation preserved (publish form required fields)
+
+**2. promotions-view.tsx (full rewrite):**
+- Added `Skeleton`, `AlertCircle` imports from shadcn/ui and lucide-react
+- Added `useEffect` import, `user` from store
+- Renamed `ACTIVE_PROMOS` to `DEMO_PROMOS`, made it the fallback dataset
+- Added `PromoItem` interface for type safety
+- Added `activePromos` state (initialized empty), `usedPromos` state, `loadingPromos` state
+- Added `useEffect` to fetch from `/api/mova/promotions?active=true` on mount with auth header
+- API promotions mapped to `PromoItem[]` interface (code, description, discount, dates, usage)
+- Falls back to `DEMO_PROMOS` on API error or empty response
+- `handleApplyPromo` now tries API POST `/api/mova/promotions` first (with code + userId), falls back to local check
+- API error responses shown via `toast.error(data.error)` in French
+- Added Skeleton loading for promos horizontal scroll section (3 skeleton cards)
+- Added empty state for promotions (Gift icon + French message)
+- Added empty state for promo history (Tag icon + French message)
+- Fixed "utilisa." typo to "utilisations" in promo card footer
+- All French text verified, zero emojis, Lucide icons only
+
+**3. referral-view.tsx (full rewrite):**
+- Added `Skeleton` import from shadcn/ui
+- Added `useEffect` import, `loadingReferral` state, `referralList` state
+- Added `useEffect` to fetch from `/api/mova/referrals?userId=${userId}` on mount with auth header
+- API response populates: `referralCode`, `stats` (totalReferrals, totalEarned, pendingTotal, conversionRate), `referralList`
+- Falls back to demo data on API error or empty response
+- Added dynamic referral list section (rendered when API returns referrals): shows name, date, bonus, paid status
+- Added Skeleton loading for referral code display and stats grid (4 skeleton cards)
+- Added empty state for leaderboard (Crown icon + French message)
+- Fixed `h-8 h-8` typo to `w-8 h-8` on Gift icon in referral code card
+- Removed unused imports (ChevronRight, Award, Star, ArrowRight)
+- All French text verified, zero emojis, Lucide icons only
+
+**Verification:**
+- `bun run lint`: 0 errors, 0 warnings
+- All text in French, zero emojis, Lucide icons only
+- No manual `useCallback` used (React Compiler)
+- All API calls include `Authorization: Bearer ${token}` when available
+- All `fetch()` calls wrapped in try/catch with French error messages
+- Skeleton loading states for all data-dependent sections
+- Empty states with French messages and Lucide icons for all list views

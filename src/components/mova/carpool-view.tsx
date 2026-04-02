@@ -16,8 +16,9 @@ import { Switch } from '@/components/ui/switch'
 import { Separator } from '@/components/ui/separator'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Skeleton } from '@/components/ui/skeleton'
 import {
-  ArrowLeft, Car, Users, Navigation, Clock, Star, Search,
+  ArrowLeft, Bell, Car, Users, Navigation, Clock, Star, Search,
   Check, X, MessageCircle, Calendar, Route,
   Shield, VolumeX, Music, Briefcase, Filter,
   Moon, Sun
@@ -248,12 +249,61 @@ export default function CarpoolView() {
   // My trips
   const [publishedTrips, setPublishedTrips] = useState<PublishedTrip[]>(demoPublishedTrips)
   const [bookings, setBookings] = useState<Booking[]>(demoBookings)
+  const [loadingCarpool, setLoadingCarpool] = useState(true)
 
   // Confirm reservation dialog
   const [selectedTrip, setSelectedTrip] = useState<AvailableTrip | null>(null)
   const [confirmReserve, setConfirmReserve] = useState(false)
 
   useEffect(() => { queueMicrotask(() => setMounted(true)) }, [])
+
+  // Fetch carpools from API on mount
+  useEffect(() => {
+    async function fetchCarpools() {
+      try {
+        const token = localStorage.getItem('mova_token')
+        const res = await fetch('/api/mova/carpool', {
+          headers: {
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+        })
+        if (!res.ok) throw new Error('Erreur serveur')
+        const data = await res.json()
+        if (data.carpools && data.carpools.length > 0) {
+          const mapped = data.carpools.map((ride: Record<string, unknown>) => {
+            const cp = (ride.carpoolData as Record<string, unknown>) || {}
+            const driver = (ride.driver as Record<string, unknown>) || {}
+            return {
+              id: ride.id as string,
+              from: ride.pickupAddress as string,
+              fromZone: ride.pickupZone as string,
+              to: ride.dropoffAddress as string,
+              toZone: ride.dropoffZone as string,
+              date: ride.createdAt ? new Date(ride.createdAt as string).toISOString().split('T')[0] : '',
+              time: (cp.departureTime as string) ? new Date(cp.departureTime as string).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '',
+              totalSeats: (cp.availableSeats as number) || 1,
+              reservedSeats: 0,
+              pricePerSeat: (cp.perSeatFare as number) || 0,
+              status: ride.status === 'completed' ? 'completed' as CarpoolStatus
+                : ride.status === 'cancelled' ? 'cancelled' as CarpoolStatus
+                : ride.status === 'in_progress' ? 'in_progress' as CarpoolStatus
+                : 'upcoming' as CarpoolStatus,
+              preferences: [] as string[],
+              vehicle: (driver.name as string) ? `${driver.name} - Covoiturage` : 'Conducteur',
+              earnings: (cp.perSeatFare as number) || 0,
+            } as PublishedTrip
+          })
+          setPublishedTrips(mapped)
+        }
+      } catch (err) {
+        console.error('Erreur chargement covoiturages:', err)
+        // Fall back to demo data (already set as initial state)
+      } finally {
+        queueMicrotask(() => setLoadingCarpool(false))
+      }
+    }
+    fetchCarpools()
+  }, [])
 
 
   // Search filtering
@@ -438,7 +488,7 @@ export default function CarpoolView() {
             className="relative p-2 rounded-full hover:bg-muted transition-colors"
             aria-label="Notifications"
           >
-            <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" /></svg>
+            <Bell className="h-5 w-5" />
             <span className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-red-500 text-[10px] text-white flex items-center justify-center font-bold leading-none">2</span>
           </button>
           {mounted && (
@@ -848,6 +898,30 @@ export default function CarpoolView() {
           {/* ═══ TAB 3: Mes trajets ═══════════════════════ */}
           <TabsContent value="mytrips" className="mt-0 space-y-4">
             <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
+              {loadingCarpool ? (
+                <div className="space-y-3">
+                  {Array.from({ length: 3 }).map((_, i) => (
+                    <Card key={i} className="p-4">
+                      <div className="space-y-3">
+                        <Skeleton className="h-4 w-24" />
+                        <div className="flex items-start gap-2">
+                          <div className="flex flex-col items-center gap-0.5 pt-1">
+                            <Skeleton className="w-2 h-2 rounded-full" />
+                            <Skeleton className="w-0.5 h-8" />
+                            <Skeleton className="w-2 h-2 rounded-full" />
+                          </div>
+                          <div className="flex-1 space-y-3">
+                            <Skeleton className="h-4 w-40" />
+                            <Skeleton className="h-4 w-32" />
+                          </div>
+                        </div>
+                        <Skeleton className="h-3 w-full" />
+                      </div>
+                    </Card>
+                  ))}
+                </div>
+              ) : (
+              <>
               {/* Stats */}
               <div className="grid grid-cols-3 gap-3 mb-4">
                 <Card className="text-center p-3">
@@ -981,6 +1055,8 @@ export default function CarpoolView() {
                   })
                 )}
               </div>
+              </>
+              )}
             </motion.div>
           </TabsContent>
 

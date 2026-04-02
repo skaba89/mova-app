@@ -1,13 +1,13 @@
 'use client'
 
-import { useState, useMemo, useCallback } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { useAppStore } from '@/lib/mova/store'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Skeleton } from '@/components/ui/skeleton'
 import {
   Select,
   SelectContent,
@@ -17,14 +17,11 @@ import {
 } from '@/components/ui/select'
 import { Separator } from '@/components/ui/separator'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   ArrowLeft,
   Plane,
   MapPin,
-  Calendar,
   Clock,
-  Users,
   Bus,
   Car,
   CheckCircle2,
@@ -36,6 +33,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Loader2,
+  AlertCircle,
 } from 'lucide-react'
 
 const INTERCITY_ROUTES = [
@@ -59,7 +57,6 @@ const DEPARTURE_TIMES = [
   '06:00', '07:00', '08:00', '09:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00',
 ]
 
-// Approximate coordinates for Guinean cities (used by bookings API)
 const CITY_COORDS: Record<string, { lat: number; lng: number }> = {
   'Conakry': { lat: 9.5092, lng: -13.7122 },
   'Kindia': { lat: 10.0556, lng: -12.8639 },
@@ -72,11 +69,12 @@ const CITY_COORDS: Record<string, { lat: number; lng: number }> = {
   'Koundara': { lat: 11.88, lng: -13.82 },
 }
 
-// Map frontend vehicle types to API-valid vehicle types
-const VEHICLE_TYPE_MAP: Record<string, string> = {
-  bus_shared: 'standard',
-  car_shared: 'premium',
-  car_private: 'van',
+interface ApiRoute {
+  route: string
+  departure: string
+  arrival: string
+  distance: number
+  fares: { bus_shared: number; car_shared: number; car_private: number }
 }
 
 function formatGNF(amount: number) {
@@ -92,58 +90,134 @@ export default function IntercityView() {
   const [seatCount, setSeatCount] = useState(1)
   const [step, setStep] = useState<'search' | 'confirm' | 'done'>('search')
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [isLoadingRoutes, setIsLoadingRoutes] = useState(true)
+  const [routesError, setRoutesError] = useState<string | null>(null)
+  const [apiRoutes, setApiRoutes] = useState<ApiRoute[] | null>(null)
 
-  const routeData = useMemo(() => INTERCITY_ROUTES.find(r => r.id === selectedRoute), [selectedRoute])
+  // Fetch available routes from API on mount
+  useEffect(() => {
+    let cancelled = false
+    const fetchRoutes = async () => {
+      setIsLoadingRoutes(true)
+      setRoutesError(null)
+      try {
+        const token = localStorage.getItem('mova_token')
+        const res = await fetch('/api/mova/intercity', {
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+            ...(user?.id ? { 'x-user-id': user.id } : {}),
+          },
+        })
+        if (!res.ok) throw new Error(`Erreur ${res.status}`)
+        const data = await res.json()
+        if (cancelled) return
+        if (data.routes && Array.isArray(data.routes) && data.routes.length > 0) {
+          setApiRoutes(data.routes)
+        }
+      } catch {
+        if (!cancelled) {
+          setRoutesError('Impossible de charger les trajets depuis le serveur')
+        }
+      } finally {
+        if (!cancelled) setIsLoadingRoutes(false)
+      }
+    }
+    fetchRoutes()
+    return () => { cancelled = true }
+  }, [user?.id])
+
   const vehicleData = useMemo(() => VEHICLE_TYPES.find(v => v.id === selectedVehicle), [selectedVehicle])
 
-  const totalPrice = useMemo(() => {
-    if (!routeData || !vehicleData) return 0
-    return routeData.basePrice * vehicleData.multiplier * seatCount
-  }, [routeData, vehicleData, seatCount])
+  // Display routes: API data mapped to local shape, fallback to demo
+  const displayRoutes = useMemo(() => {
+    if (apiRoutes && apiRoutes.length > 0) {
+      return apiRoutes.map((r) => ({
+        id: r.route,
+        from: r.departure,
+        to: r.arrival,
+        distance: `${r.distance} km`,
+        duration: `${Math.max(1, Math.round(r.distance / 60))}h`,
+        basePrice: r.fares.bus_shared,
+      }))
+    }
+    return INTERCITY_ROUTES
+  }, [apiRoutes])
+
+  // Resolve route data from API or local fallback
+  const resolvedRouteData = useMemo(() => {
+    if (apiRoutes && apiRoutes.length > 0) {
+      return apiRoutes.find((r) => r.route === selectedRoute)
+    }
+    return INTERCITY_ROUTES.find((r) => r.id === selectedRoute)
+  }, [selectedRoute, apiRoutes])
+
+  // Fallback local routeData for non-API fields
+  const localRouteData = useMemo(() => INTERCITY_ROUTES.find(r => r.id === selectedRoute), [selectedRoute])
+
+  // Resolved display info
+  const displayRouteInfo = resolvedRouteData ?? localRouteData
+  const fromCity = displayRouteInfo?.departure ?? displayRouteInfo?.from ?? 'Conakry'
+  const toCity = displayRouteInfo?.arrival ?? displayRouteInfo?.to ?? ''
+  const displayDistance = typeof displayRouteInfo?.distance === 'number'
+    ? `${displayRouteInfo.distance} km`
+    : (displayRouteInfo?.distance ?? localRouteData?.distance ?? '')
+  const displayDuration = typeof displayRouteInfo?.distance === 'number'
+    ? `${Math.max(1, Math.round(displayRouteInfo.distance / 60))}h`
+    : (displayRouteInfo?.duration ?? localRouteData?.duration ?? '')
+
+  // Calculate price
+  const resolvedTotalPrice = useMemo(() => {
+    if (resolvedRouteData && resolvedRouteData.fares) {
+      const farePerSeat = resolvedRouteData.fares[selectedVehicle as keyof typeof resolvedRouteData.fares] ?? resolvedRouteData.fares.bus_shared
+      return farePerSeat * seatCount
+    }
+    if (localRouteData && vehicleData) {
+      return localRouteData.basePrice * vehicleData.multiplier * seatCount
+    }
+    return 0
+  }, [resolvedRouteData, localRouteData, selectedVehicle, seatCount, vehicleData])
 
   const handleSearch = () => {
     if (!selectedRoute || !travelDate || !travelTime) {
-      toast.error('Veuillez remplir tous les champs')
+      toast.error('Veuillez remplir tous les champs obligatoires')
+      return
+    }
+    // Validate date is in the future
+    const selectedDate = new Date(travelDate)
+    const today = new Date()
+    today.setHours(0, 0, 0, 0)
+    if (selectedDate < today) {
+      toast.error('La date de depart doit etre dans le futur')
       return
     }
     setStep('confirm')
   }
 
   const handleConfirm = async () => {
+    if (!displayRouteInfo) {
+      toast.error('Aucun trajet selectionne')
+      return
+    }
     setIsSubmitting(true)
-    const fromCoords = CITY_COORDS[routeData?.from ?? 'Conakry'] ?? CITY_COORDS['Conakry']
-    const toCoords = CITY_COORDS[routeData?.to ?? 'Conakry'] ?? CITY_COORDS['Conakry']
     const scheduledFor = `${travelDate}T${travelTime}:00.000Z`
 
     try {
       const token = localStorage.getItem('mova_token')
-      const res = await fetch('/api/mova/bookings', {
+      const res = await fetch('/api/mova/intercity', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+          ...(user?.id ? { 'x-user-id': user.id } : {}),
         },
         body: JSON.stringify({
-          passengerId: user?.id || 'demo',
-          pickupAddress: routeData?.from ?? 'Conakry',
-          pickupLat: fromCoords.lat,
-          pickupLng: fromCoords.lng,
-          pickupZone: routeData?.from ?? 'Conakry',
-          dropoffAddress: routeData?.to ?? '',
-          dropoffLat: toCoords.lat,
-          dropoffLng: toCoords.lng,
-          dropoffZone: routeData?.to ?? '',
-          scheduledFor,
-          vehicleType: VEHICLE_TYPE_MAP[selectedVehicle] ?? 'standard',
-          notes: JSON.stringify({
-            type: 'intercity',
-            routeId: selectedRoute,
-            travelDate,
-            travelTime,
-            originalVehicleType: selectedVehicle,
-            seatCount,
-            totalPrice,
-          }),
+          departureCity: fromCity,
+          arrivalCity: toCity,
+          scheduledDate: scheduledFor,
+          vehicleType: selectedVehicle,
+          seats: seatCount,
+          estimatedFare: resolvedTotalPrice,
         }),
       })
       const data = await res.json()
@@ -201,7 +275,7 @@ export default function IntercityView() {
                 <div>
                   <h3 className="text-xl font-bold text-emerald-700 dark:text-emerald-400">Reservation confirmee !</h3>
                   <p className="text-sm text-muted-foreground mt-2">
-                    Votre trajet {routeData?.from} - {routeData?.to} est reserve.
+                    Votre trajet {fromCity} - {toCity} est reserve.
                     <br />
                     Un SMS de confirmation sera envoye.
                   </p>
@@ -209,7 +283,7 @@ export default function IntercityView() {
                 <div className="bg-white dark:bg-gray-900 rounded-xl p-4 text-left space-y-2">
                   <div className="flex justify-between text-sm">
                     <span className="text-muted-foreground">Route</span>
-                    <span className="font-medium">{routeData?.from} → {routeData?.to}</span>
+                    <span className="font-medium">{fromCity} - {toCity}</span>
                   </div>
                   <div className="flex justify-between text-sm">
                     <span className="text-muted-foreground">Date</span>
@@ -231,7 +305,7 @@ export default function IntercityView() {
                   <Separator />
                   <div className="flex justify-between">
                     <span className="font-semibold">Total</span>
-                    <span className="font-bold text-emerald-600">{formatGNF(totalPrice)}</span>
+                    <span className="font-bold text-emerald-600">{formatGNF(resolvedTotalPrice)}</span>
                   </div>
                 </div>
                 <Button className="w-full" onClick={handleReset}>
@@ -242,7 +316,7 @@ export default function IntercityView() {
           )}
 
           {/* Confirmation Step */}
-          {step === 'confirm' && routeData && vehicleData && (
+          {step === 'confirm' && displayRouteInfo && vehicleData && (
             <div className="space-y-4">
               <Card className="border-amber-200 bg-amber-50/30 dark:bg-amber-950/10">
                 <CardContent className="p-4 flex items-start gap-3">
@@ -262,16 +336,16 @@ export default function IntercityView() {
                   <div className="flex items-center gap-4 p-4 bg-emerald-50 dark:bg-emerald-950/20 rounded-xl">
                     <div className="flex-1 text-center">
                       <MapPin className="h-5 w-5 text-emerald-500 mx-auto mb-1" />
-                      <p className="font-bold">{routeData.from}</p>
+                      <p className="font-bold">{fromCity}</p>
                     </div>
                     <div className="flex-1 flex flex-col items-center">
                       <ArrowRight className="h-5 w-5 text-muted-foreground" />
-                      <p className="text-xs text-muted-foreground mt-1">{routeData.distance}</p>
-                      <p className="text-xs text-muted-foreground">{routeData.duration}</p>
+                      <p className="text-xs text-muted-foreground mt-1">{displayDistance}</p>
+                      <p className="text-xs text-muted-foreground">{displayDuration}</p>
                     </div>
                     <div className="flex-1 text-center">
                       <MapPin className="h-5 w-5 text-red-500 mx-auto mb-1" />
-                      <p className="font-bold">{routeData.to}</p>
+                      <p className="font-bold">{toCity}</p>
                     </div>
                   </div>
 
@@ -304,7 +378,7 @@ export default function IntercityView() {
                   <div className="flex items-center justify-between p-3 bg-emerald-100 dark:bg-emerald-900/30 rounded-xl">
                     <span className="font-semibold">Total a payer</span>
                     <span className="text-2xl font-bold text-emerald-700 dark:text-emerald-400">
-                      {formatGNF(totalPrice)}
+                      {formatGNF(resolvedTotalPrice)}
                     </span>
                   </div>
 
@@ -331,7 +405,7 @@ export default function IntercityView() {
                 <Card className="mova-card-hover">
                   <CardContent className="p-3 text-center">
                     <Route className="h-5 w-5 text-emerald-500 mx-auto mb-1" />
-                    <p className="text-xs text-muted-foreground">8 destinations</p>
+                    <p className="text-xs text-muted-foreground">{displayRoutes.length} destinations</p>
                   </CardContent>
                 </Card>
                 <Card className="mova-card-hover">
@@ -348,176 +422,218 @@ export default function IntercityView() {
                 </Card>
               </div>
 
-              {/* Booking Form */}
-              <Card>
-                <CardHeader className="pb-3">
-                  <CardTitle className="text-base">Reserver un trajet interurbain</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  {/* Route Selection */}
-                  <div className="space-y-2">
-                    <Label className="text-sm font-medium">Destination</Label>
-                    <Select value={selectedRoute} onValueChange={setSelectedRoute}>
-                      <SelectTrigger className="w-full">
-                        <SelectValue placeholder="Conakry → Choisir la destination" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {INTERCITY_ROUTES.map((route) => (
-                          <SelectItem key={route.id} value={route.id}>
-                            <div className="flex items-center gap-2">
-                              <span>Conakry → {route.to}</span>
-                              <span className="text-xs text-muted-foreground">({route.distance})</span>
-                            </div>
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  {/* Date and Time */}
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="space-y-2">
-                      <Label className="text-sm font-medium">Date de depart</Label>
-                      <Input
-                        type="date"
-                        value={travelDate}
-                        onChange={(e) => setTravelDate(e.target.value)}
-                        min={new Date().toISOString().split('T')[0]}
-                      />
+              {/* Routes Loading Skeleton */}
+              {isLoadingRoutes && (
+                <Card>
+                  <CardHeader className="pb-3">
+                    <CardTitle className="text-base">Reserver un trajet interurbain</CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    <Skeleton className="h-10 w-full" />
+                    <div className="grid grid-cols-2 gap-3">
+                      <Skeleton className="h-10 w-full" />
+                      <Skeleton className="h-10 w-full" />
                     </div>
+                    <Skeleton className="h-10 w-full" />
+                  </CardContent>
+                </Card>
+              )}
+
+              {/* Routes Error Banner */}
+              {!isLoadingRoutes && routesError && (
+                <Card className="border-amber-200 bg-amber-50/50 dark:bg-amber-950/20">
+                  <CardContent className="p-3 flex items-start gap-2">
+                    <AlertCircle className="h-4 w-4 text-amber-600 mt-0.5 shrink-0" />
+                    <p className="text-sm text-amber-700 dark:text-amber-400">{routesError}</p>
+                  </CardContent>
+                </Card>
+              )}
+
+              {/* Booking Form */}
+              {!isLoadingRoutes && (
+                <Card>
+                  <CardHeader className="pb-3">
+                    <CardTitle className="text-base">Reserver un trajet interurbain</CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    {/* Route Selection */}
                     <div className="space-y-2">
-                      <Label className="text-sm font-medium">Heure</Label>
-                      <Select value={travelTime} onValueChange={setTravelTime}>
-                        <SelectTrigger>
-                          <SelectValue placeholder="Heure" />
+                      <Label className="text-sm font-medium">Destination</Label>
+                      <Select value={selectedRoute} onValueChange={setSelectedRoute}>
+                        <SelectTrigger className="w-full">
+                          <SelectValue placeholder="Conakry - Choisir la destination" />
                         </SelectTrigger>
                         <SelectContent>
-                          {DEPARTURE_TIMES.map((t) => (
-                            <SelectItem key={t} value={t}>{t}</SelectItem>
+                          {displayRoutes.map((route) => (
+                            <SelectItem key={route.id} value={route.id}>
+                              <div className="flex items-center gap-2">
+                                <span>Conakry - {route.to}</span>
+                                <span className="text-xs text-muted-foreground">({route.distance})</span>
+                              </div>
+                            </SelectItem>
                           ))}
                         </SelectContent>
                       </Select>
                     </div>
-                  </div>
 
-                  {/* Vehicle Type */}
-                  <div className="space-y-2">
-                    <Label className="text-sm font-medium">Type de vehicule</Label>
-                    <div className="grid grid-cols-3 gap-2">
-                      {VEHICLE_TYPES.map((v) => (
-                        <button
-                          key={v.id}
-                          onClick={() => setSelectedVehicle(v.id)}
-                          className={`p-3 rounded-xl border-2 text-center transition-all ${
-                            selectedVehicle === v.id
-                              ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/20'
-                              : 'border-transparent bg-muted hover:bg-muted/80'
-                          }`}
+                    {/* Date and Time */}
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="space-y-2">
+                        <Label className="text-sm font-medium">Date de depart</Label>
+                        <Input
+                          type="date"
+                          value={travelDate}
+                          onChange={(e) => setTravelDate(e.target.value)}
+                          min={new Date().toISOString().split('T')[0]}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label className="text-sm font-medium">Heure</Label>
+                        <Select value={travelTime} onValueChange={setTravelTime}>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Heure" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {DEPARTURE_TIMES.map((t) => (
+                              <SelectItem key={t} value={t}>{t}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+
+                    {/* Vehicle Type */}
+                    <div className="space-y-2">
+                      <Label className="text-sm font-medium">Type de vehicule</Label>
+                      <div className="grid grid-cols-3 gap-2">
+                        {VEHICLE_TYPES.map((v) => (
+                          <button
+                            key={v.id}
+                            onClick={() => setSelectedVehicle(v.id)}
+                            className={`p-3 rounded-xl border-2 text-center transition-all ${
+                              selectedVehicle === v.id
+                                ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/20'
+                                : 'border-transparent bg-muted hover:bg-muted/80'
+                            }`}
+                          >
+                            <v.icon className={`h-5 w-5 mx-auto mb-1 ${
+                              selectedVehicle === v.id ? 'text-emerald-600' : 'text-muted-foreground'
+                            }`} />
+                            <p className={`text-xs font-medium ${
+                              selectedVehicle === v.id ? 'text-emerald-700' : ''
+                            }`}>{v.label}</p>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Seat Count */}
+                    <div className="space-y-2">
+                      <Label className="text-sm font-medium">Nombre de places</Label>
+                      <div className="flex items-center gap-3">
+                        <Button
+                          variant="outline"
+                          size="icon"
+                          onClick={() => setSeatCount(Math.max(1, seatCount - 1))}
+                          disabled={seatCount <= 1}
                         >
-                          <v.icon className={`h-5 w-5 mx-auto mb-1 ${
-                            selectedVehicle === v.id ? 'text-emerald-600' : 'text-muted-foreground'
-                          }`} />
-                          <p className={`text-xs font-medium ${
-                            selectedVehicle === v.id ? 'text-emerald-700' : ''
-                          }`}>{v.label}</p>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Seat Count */}
-                  <div className="space-y-2">
-                    <Label className="text-sm font-medium">Nombre de places</Label>
-                    <div className="flex items-center gap-3">
-                      <Button
-                        variant="outline"
-                        size="icon"
-                        onClick={() => setSeatCount(Math.max(1, seatCount - 1))}
-                        disabled={seatCount <= 1}
-                      >
-                        <ChevronLeft className="h-4 w-4" />
-                      </Button>
-                      <div className="flex-1 text-center">
-                        <span className="text-2xl font-bold">{seatCount}</span>
-                        <p className="text-xs text-muted-foreground">place{seatCount > 1 ? 's' : ''}</p>
+                          <ChevronLeft className="h-4 w-4" />
+                        </Button>
+                        <div className="flex-1 text-center">
+                          <span className="text-2xl font-bold">{seatCount}</span>
+                          <p className="text-xs text-muted-foreground">place{seatCount > 1 ? 's' : ''}</p>
+                        </div>
+                        <Button
+                          variant="outline"
+                          size="icon"
+                          onClick={() => setSeatCount(Math.min(9, seatCount + 1))}
+                          disabled={seatCount >= 9}
+                        >
+                          <ChevronRight className="h-4 w-4" />
+                        </Button>
                       </div>
-                      <Button
-                        variant="outline"
-                        size="icon"
-                        onClick={() => setSeatCount(Math.min(9, seatCount + 1))}
-                        disabled={seatCount >= 9}
-                      >
-                        <ChevronRight className="h-4 w-4" />
-                      </Button>
                     </div>
-                  </div>
 
-                  {/* Price Estimate */}
-                  {routeData && vehicleData && totalPrice > 0 && (
-                    <div className="bg-emerald-50 dark:bg-emerald-950/30 rounded-xl p-4">
-                      <div className="flex items-center justify-between">
-                        <div className="space-y-1">
-                          <div className="flex items-center gap-2">
-                            <Zap className="h-4 w-4 text-emerald-600" />
-                            <span className="text-sm font-medium">Tarif estime</span>
+                    {/* Price Estimate */}
+                    {displayRouteInfo && vehicleData && resolvedTotalPrice > 0 && (
+                      <div className="bg-emerald-50 dark:bg-emerald-950/30 rounded-xl p-4">
+                        <div className="flex items-center justify-between">
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-2">
+                              <Zap className="h-4 w-4 text-emerald-600" />
+                              <span className="text-sm font-medium">Tarif estime</span>
+                            </div>
+                            <p className="text-xs text-muted-foreground">
+                              {vehicleData.label} x {seatCount} place{seatCount > 1 ? 's' : ''}
+                            </p>
                           </div>
-                          <p className="text-xs text-muted-foreground">
-                            {vehicleData.label} x {seatCount} place{seatCount > 1 ? 's' : ''}
-                          </p>
-                        </div>
-                        <div className="text-right">
-                          <span className="text-2xl font-bold text-emerald-700 dark:text-emerald-400">
-                            {formatGNF(totalPrice)}
-                          </span>
+                          <div className="text-right">
+                            <span className="text-2xl font-bold text-emerald-700 dark:text-emerald-400">
+                              {formatGNF(resolvedTotalPrice)}
+                            </span>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  )}
+                    )}
 
-                  <Button
-                    className="w-full bg-emerald-600 hover:bg-emerald-700 h-12 text-base font-semibold mova-gradient"
-                    onClick={handleSearch}
-                    disabled={!selectedRoute || !travelDate || !travelTime}
-                  >
-                    <Plane className="h-5 w-5 mr-2" />
-                    Continuer
-                  </Button>
-                </CardContent>
-              </Card>
+                    <Button
+                      className="w-full bg-emerald-600 hover:bg-emerald-700 h-12 text-base font-semibold mova-gradient"
+                      onClick={handleSearch}
+                      disabled={!selectedRoute || !travelDate || !travelTime}
+                    >
+                      <Plane className="h-5 w-5 mr-2" />
+                      Continuer
+                    </Button>
+                  </CardContent>
+                </Card>
+              )}
 
               {/* Popular Routes */}
-              <Card>
-                <CardHeader className="pb-3">
-                  <CardTitle className="text-base">Trajets populaires</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-2">
-                  {INTERCITY_ROUTES.slice(0, 4).map((route) => (
-                    <button
-                      key={route.id}
-                      onClick={() => setSelectedRoute(route.id)}
-                      className={`w-full flex items-center justify-between p-3 rounded-xl transition-all ${
-                        selectedRoute === route.id
-                          ? 'bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200'
-                          : 'hover:bg-muted'
-                      }`}
-                    >
-                      <div className="flex items-center gap-3">
-                        <MapPin className="h-4 w-4 text-emerald-500" />
-                        <div className="text-left">
-                          <p className="text-sm font-medium">Conakry → {route.to}</p>
-                          <p className="text-xs text-muted-foreground">{route.distance} · {route.duration}</p>
+              {!isLoadingRoutes && (
+                <Card>
+                  <CardHeader className="pb-3">
+                    <CardTitle className="text-base">Trajets populaires</CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-2">
+                    {displayRoutes.slice(0, 4).map((route) => (
+                      <button
+                        key={route.id}
+                        onClick={() => setSelectedRoute(route.id)}
+                        className={`w-full flex items-center justify-between p-3 rounded-xl transition-all ${
+                          selectedRoute === route.id
+                            ? 'bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200'
+                            : 'hover:bg-muted'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3">
+                          <MapPin className="h-4 w-4 text-emerald-500" />
+                          <div className="text-left">
+                            <p className="text-sm font-medium">Conakry - {route.to}</p>
+                            <p className="text-xs text-muted-foreground">{route.distance} - {route.duration}</p>
+                          </div>
                         </div>
-                      </div>
-                      <div className="text-right">
-                        <p className="text-sm font-bold text-emerald-600">
-                          {formatGNF(route.basePrice)}
-                        </p>
-                        <p className="text-xs text-muted-foreground">A partir de</p>
-                      </div>
-                    </button>
-                  ))}
-                </CardContent>
-              </Card>
+                        <div className="text-right">
+                          <p className="text-sm font-bold text-emerald-600">
+                            {formatGNF(route.basePrice)}
+                          </p>
+                          <p className="text-xs text-muted-foreground">A partir de</p>
+                        </div>
+                      </button>
+                    ))}
+                  </CardContent>
+                </Card>
+              )}
+
+              {/* Empty routes state */}
+              {!isLoadingRoutes && displayRoutes.length === 0 && (
+                <div className="flex flex-col items-center justify-center py-12 text-center">
+                  <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center mb-4">
+                    <Plane className="w-8 h-8 text-muted-foreground" />
+                  </div>
+                  <h3 className="font-semibold text-base mb-1">Aucun trajet disponible</h3>
+                  <p className="text-sm text-muted-foreground max-w-xs">Les trajets interurbains apparaitront ici bientot. Revenez plus tard.</p>
+                </div>
+              )}
             </>
           )}
         </div>

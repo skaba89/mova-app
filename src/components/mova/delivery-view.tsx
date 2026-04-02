@@ -1,8 +1,8 @@
 'use client'
 
-import { useState, useCallback, useMemo, useEffect } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { useState, useMemo, useEffect } from 'react'
 import { useTheme } from 'next-themes'
+import { motion, AnimatePresence } from 'framer-motion'
 import { useAppStore } from '@/lib/mova/store'
 import { useDeliveries, useCreateDelivery, useUpdateDelivery } from '@/lib/mova/api-hooks'
 import type { DeliveryData, DeliveryStatus as ApiDeliveryStatus } from '@/lib/mova/api-types'
@@ -21,13 +21,14 @@ import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Progress } from '@/components/ui/progress'
+import { Skeleton } from '@/components/ui/skeleton'
 import {
   Package, FileText, ShoppingBag, Truck, MapPin, Phone, Clock,
   CheckCircle, AlertCircle, ArrowLeft, Plus, Send, Copy, Home,
   Building, Users, Edit, Trash2, ChevronRight, ChevronLeft, Star,
   Store, UtensilsCrossed, Pill, ShoppingBasket, Croissant, Circle,
   CircleDot, CircleCheck, Wallet, Banknote, Smartphone, Navigation,
-  MessageSquare, ShieldAlert, X, Eye, Moon, Sun, Loader2
+  MessageSquare, ShieldAlert, X, Eye, Moon, Sun, Loader2, Inbox
 } from 'lucide-react'
 import { CONAKRY_LOCATIONS } from '@/lib/mova/regions'
 
@@ -401,12 +402,19 @@ export default function DeliveryView() {
   const updateDelivery = useUpdateDelivery()
 
   // Merge API deliveries with demo fallback
+  const hasApiData = deliveriesQuery.data && deliveriesQuery.data.data.length > 0
   const deliveries: DeliveryItem[] = useMemo(() => {
-    if (deliveriesQuery.data && deliveriesQuery.data.data.length > 0) {
+    if (hasApiData) {
       return deliveriesQuery.data.data.map(mapDeliveryDataToItem)
     }
-    return generateDemoDeliveries()
-  }, [deliveriesQuery.data])
+    // Only show demo data if API is still loading or errored
+    if (deliveriesQuery.isLoading || deliveriesQuery.isError) {
+      return generateDemoDeliveries()
+    }
+    return []
+  }, [hasApiData, deliveriesQuery.data, deliveriesQuery.isLoading, deliveriesQuery.isError])
+
+  const isLoadingDeliveries = deliveriesQuery.isLoading && !deliveriesQuery.data
 
   // State
   const [activeTab, setActiveTab] = useState("new")
@@ -480,20 +488,30 @@ export default function DeliveryView() {
   const estimatedPrice = useMemo(() => calculatePrice(estimatedDistance, details.size), [estimatedDistance, details.size])
 
   // Handlers
-  const resetForm = useCallback(() => {
+  const resetForm = () => {
     setSelectedType(null)
     setFormStep(1)
     setPickup({ location: "", name: "", phone: "", instructions: "" })
     setDelivery({ location: "", name: "", phone: "", instructions: "" })
     setDetails({ size: "moyen", weight: "1-2 kg", declaredValue: "" })
     setPaymentMethod("cash")
-  }, [])
+  }
 
-  const handleConfirmDelivery = useCallback(() => {
+  const handleConfirmDelivery = () => {
     if (!selectedType || !pickup.location || !delivery.location) return
     if (!delivery.name) {
       toast.error("Le nom du destinataire est requis")
       setFormStep(2)
+      return
+    }
+    if (!pickup.name) {
+      toast.error("Le nom de l'expediteur est requis")
+      setFormStep(1)
+      return
+    }
+    if (!pickup.phone) {
+      toast.error("Le telephone de l'expediteur est requis")
+      setFormStep(1)
       return
     }
 
@@ -527,22 +545,22 @@ export default function DeliveryView() {
       },
       {
         onSuccess: (response) => {
-          toast.success("Livraison créée !", {
-            description: `OTP: ${response.otp} — ${response.estimatedPriceFormatted}`,
+          toast.success("Livraison creee !", {
+            description: `OTP: ${response.otp} - ${response.estimatedPriceFormatted}`,
           })
           resetForm()
           setActiveTab("my")
         },
         onError: (error: Error) => {
-          toast.error("Erreur lors de la création", {
+          toast.error("Erreur lors de la creation", {
             description: error.message,
           })
         },
       },
     )
-  }, [selectedType, pickup, delivery, details, user, estimatedPrice, createDelivery, resetForm])
+  }
 
-  const handleUpdateDeliveryStatus = useCallback((
+  const handleUpdateDeliveryStatus = (
     deliveryId: string,
     newStatus: ApiDeliveryStatus,
   ) => {
@@ -550,23 +568,23 @@ export default function DeliveryView() {
       { id: deliveryId, data: { status: newStatus } },
       {
         onSuccess: () => {
-          toast.success("Statut mis à jour")
+          toast.success("Statut mis a jour")
         },
         onError: (error: Error) => {
-          toast.error("Erreur de mise à jour", {
+          toast.error("Erreur de mise a jour", {
             description: error.message,
           })
         },
       },
     )
-  }, [updateDelivery])
+  }
 
-  const handleCopyCode = useCallback((code: string) => {
+  const handleCopyCode = (code: string) => {
     navigator.clipboard?.writeText(code)
-    toast.success("Code copié!", { description: code })
-  }, [])
+    toast.success("Code copie !", { description: code })
+  }
 
-  const handleAddFavorite = useCallback(() => {
+  const handleAddFavorite = () => {
     if (!newFavorite.label || !newFavorite.address) {
       toast.error("Veuillez remplir le label et l'adresse")
       return
@@ -574,15 +592,15 @@ export default function DeliveryView() {
     setFavorites(prev => [...prev, { ...newFavorite, id: `fav-${Date.now()}` }])
     setNewFavorite({ label: "", address: "", contact: "", phone: "", landmark: "", icon: "home" })
     setShowAddFavorite(false)
-    toast.success("Adresse ajoutée!")
-  }, [newFavorite])
+    toast.success("Adresse ajoutee !")
+  }
 
-  const handleDeleteFavorite = useCallback((id: string) => {
+  const handleDeleteFavorite = (id: string) => {
     setFavorites(prev => prev.filter(f => f.id !== id))
-    toast.success("Adresse supprimée")
-  }, [])
+    toast.success("Adresse supprimee")
+  }
 
-  const handleMerchantSubmit = useCallback(async () => {
+  const handleMerchantSubmit = async () => {
     if (!merchantForm.name || !merchantForm.type) {
       toast.error("Veuillez remplir tous les champs obligatoires")
       return
@@ -613,9 +631,13 @@ export default function DeliveryView() {
     // Also POST to API if email and phone are provided
     if (merchantForm.email && merchantForm.phone) {
       try {
+        const token = localStorage.getItem('mova_token')
         const res = await fetch('/api/mova/business', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+          },
           body: JSON.stringify({
             name: merchantForm.name,
             email: merchantForm.email,
@@ -625,32 +647,32 @@ export default function DeliveryView() {
         })
         const data = await res.json()
         if (data.success) {
-          toast.success("Pré-inscription envoyée !", {
-            description: `ID: ${merchantId} — Compte entreprise créé.`,
+          toast.success("Pre-inscription envoyee !", {
+            description: `ID: ${merchantId} - Compte entreprise cree.`,
             duration: 6000,
           })
         } else {
-          toast.warning("Enregistré localement", {
-            description: data.error || "Erreur lors de la création du compte entreprise.",
+          toast.warning("Enregistre localement", {
+            description: data.error || "Erreur lors de la creation du compte entreprise.",
             duration: 6000,
           })
         }
       } catch {
-        toast.success("Pré-inscription enregistrée localement", {
-          description: `ID: ${merchantId} — Vous serez contacté sous 24h.`,
+        toast.success("Pre-inscription enregistree localement", {
+          description: `ID: ${merchantId} - Vous serez contacte sous 24h.`,
           duration: 6000,
         })
       }
     } else {
-      toast.success("Pré-inscription envoyée !", {
-        description: `ID: ${merchantId} — Vous serez contacté sous 24h.`,
+      toast.success("Pre-inscription envoyee !", {
+        description: `ID: ${merchantId} - Vous serez contacte sous 24h.`,
         duration: 6000,
       })
     }
 
     setMerchantForm({ name: "", type: "", phone: "", email: "", address: "" })
     setShowMerchantForm(false)
-  }, [merchantForm, merchants])
+  }
 
   // History stats
   const historyStats = useMemo(() => {
@@ -667,15 +689,14 @@ export default function DeliveryView() {
   }, [deliveries])
 
   const filteredDeliveries = useMemo(() => {
-    if (deliveriesQuery.isLoading) return generateDemoDeliveries()
     if (!trackingId) return deliveries
     return deliveries.filter(d => d.id === trackingId)
-  }, [deliveries, trackingId, deliveriesQuery.isLoading])
+  }, [deliveries, trackingId])
 
-  const filteredByStatus = useCallback((status: string) => {
+  const filteredByStatus = (status: string) => {
     if (status === 'all') return filteredDeliveries
     return filteredDeliveries.filter(d => d.status === status)
-  }, [filteredDeliveries])
+  }
 
   return (
     <div className="min-h-screen bg-background">
@@ -847,7 +868,13 @@ export default function DeliveryView() {
                             </div>
                           </CardContent>
                         </Card>
-                        <Button onClick={() => !pickup.location ? toast.error("Sélectionnez une adresse") : setFormStep(2)} className="w-full mova-gradient text-white hover:opacity-90">
+                        <Button onClick={() => {
+                          if (!pickup.location) {
+                            toast.error("Selectionnez une adresse de ramassage")
+                            return
+                          }
+                          setFormStep(2)
+                        }} className="w-full mova-gradient text-white hover:opacity-90">
                           Continuer <ChevronRight className="w-4 h-4 ml-1" />
                         </Button>
                       </motion.div>
@@ -1246,14 +1273,56 @@ export default function DeliveryView() {
                   <div className="flex items-center gap-2 mb-4">
                     <Package className="w-4 h-4 text-emerald-600" />
                     <h2 className="font-bold text-lg">Mes livraisons</h2>
-                    <Badge variant="secondary" className="ml-auto">{deliveries.length}</Badge>
+                    <Badge variant="secondary" className="ml-auto">{isLoadingDeliveries ? '...' : deliveries.length}</Badge>
                   </div>
+
+                  {/* Loading Skeleton */}
+                  {isLoadingDeliveries && (
+                    <div className="space-y-3 mb-4">
+                      {[1, 2, 3].map((i) => (
+                        <Card key={i}>
+                          <CardContent className="p-4 space-y-3">
+                            <div className="flex items-start justify-between">
+                              <Skeleton className="h-5 w-32" />
+                              <Skeleton className="h-5 w-16" />
+                            </div>
+                            <Skeleton className="h-4 w-64" />
+                            <div className="flex items-center justify-between">
+                              <Skeleton className="h-4 w-20" />
+                              <Skeleton className="h-3 w-24" />
+                            </div>
+                          </CardContent>
+                        </Card>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Error Banner */}
+                  {deliveriesQuery.isError && !isLoadingDeliveries && (
+                    <Card className="border-amber-200 bg-amber-50/50 dark:bg-amber-950/20 mb-4">
+                      <CardContent className="p-3 flex items-start gap-2">
+                        <AlertCircle className="h-4 w-4 text-amber-600 mt-0.5 shrink-0" />
+                        <p className="text-sm text-amber-700 dark:text-amber-400">Impossible de charger les livraisons. Donnees de demonstration affichees.</p>
+                      </CardContent>
+                    </Card>
+                  )}
+
+                  {/* Empty State (API returned no data) */}
+                  {!isLoadingDeliveries && !deliveriesQuery.isError && deliveries.length === 0 && (
+                    <div className="flex flex-col items-center justify-center py-12 text-center">
+                      <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center mb-4">
+                        <Inbox className="w-8 h-8 text-muted-foreground" />
+                      </div>
+                      <h3 className="font-semibold text-base mb-1">Aucune livraison</h3>
+                      <p className="text-sm text-muted-foreground max-w-xs">Vos livraisons apparaitront ici une fois creees.</p>
+                    </div>
+                  )}
 
                   <Tabs defaultValue="all" className="w-full mb-4">
                     <TabsList className="w-full flex bg-muted/50 p-1 rounded-lg h-auto">
                       {["all", "pending", "in_transit", "delivered", "cancelled"].map(s => (
                         <TabsTrigger key={s} value={s} className="flex-1 text-xs py-1.5 rounded-md data-[state=active]:bg-emerald-500 data-[state=active]:text-white transition-all">
-                          {s === 'all' ? 'Toutes' : s === 'pending' ? 'En attente' : s === 'in_transit' ? 'En cours' : s === 'delivered' ? 'Livrées' : 'Annulées'}
+                          {s === 'all' ? 'Toutes' : s === 'pending' ? 'En attente' : s === 'in_transit' ? 'En cours' : s === 'delivered' ? 'Livrees' : 'Annulees'}
                         </TabsTrigger>
                       ))}
                     </TabsList>

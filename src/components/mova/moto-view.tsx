@@ -1,12 +1,12 @@
 'use client'
 
-import { useState, useMemo, useCallback } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { useAppStore } from '@/lib/mova/store'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import { Input } from '@/components/ui/input'
+import { Skeleton } from '@/components/ui/skeleton'
 import {
   Select,
   SelectContent,
@@ -34,6 +34,7 @@ import {
   Route,
   ChevronRight,
   Loader2,
+  AlertCircle,
 } from 'lucide-react'
 
 const CONAKRY_LOCATIONS = [
@@ -141,6 +142,66 @@ export default function MotoView() {
   const [activeRide, setActiveRide] = useState<typeof DEMO_ACTIVE_RIDE | null>(null)
   const [apiRideId, setApiRideId] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [isLoadingHistory, setIsLoadingHistory] = useState(true)
+  const [historyError, setHistoryError] = useState<string | null>(null)
+
+  // Fetch moto ride history from API on mount
+  useEffect(() => {
+    let cancelled = false
+    const fetchHistory = async () => {
+      setIsLoadingHistory(true)
+      setHistoryError(null)
+      try {
+        const token = localStorage.getItem('mova_token')
+        const userId = user?.id
+        if (!userId || !token) {
+          setRideHistory(DEMO_HISTORY)
+          setIsLoadingHistory(false)
+          return
+        }
+        const res = await fetch('/api/mova/moto', {
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`,
+            'x-user-id': userId,
+          },
+        })
+        if (!res.ok) throw new Error(`Erreur ${res.status}`)
+        const data = await res.json()
+        if (cancelled) return
+        if (data.rides && Array.isArray(data.rides) && data.rides.length > 0) {
+          const mapped = data.rides.map((r: Record<string, unknown>) => {
+            const createdAt = typeof r.createdAt === 'string' ? r.createdAt : ''
+            const durationMin = (r.duration as number) || 0
+            return {
+              id: r.id,
+              date: createdAt.split('T')[0] || new Date().toISOString().split('T')[0],
+              pickup: (r.pickupAddress as string) || '',
+              dropoff: (r.dropoffAddress as string) || '',
+              fare: (r.estimatedFare as number) || 0,
+              status: (r.status as string) === 'completed' ? 'completed' as const : 'cancelled' as const,
+              driver: (r.driver as Record<string, string>)?.name || (r.driverId as string) || 'Motard',
+              driverPhone: (r.driver as Record<string, string>)?.phone || '',
+              rating: ((r.passengerRating as number) || 0),
+              duration: durationMin > 0 ? `${durationMin} min` : '--',
+            }
+          })
+          setRideHistory(mapped)
+        } else {
+          setRideHistory([])
+        }
+      } catch {
+        if (!cancelled) {
+          setRideHistory(DEMO_HISTORY)
+          setHistoryError('Impossible de charger l\'historique depuis le serveur')
+        }
+      } finally {
+        if (!cancelled) setIsLoadingHistory(false)
+      }
+    }
+    fetchHistory()
+    return () => { cancelled = true }
+  }, [user?.id])
 
   const estimatedPrice = useMemo(() => {
     if (!pickup || !dropoff) return null
@@ -158,19 +219,23 @@ export default function MotoView() {
       toast.error('Veuillez selectionner les lieux de depart et d\'arrivee')
       return
     }
+    if (pickup === dropoff) {
+      toast.error('Les lieux de depart et d\'arrivee doivent etre differents')
+      return
+    }
     setBookingStep('searching')
     setIsSubmitting(true)
 
     try {
       const token = localStorage.getItem('mova_token')
-      const res = await fetch('/api/mova/rides', {
+      const res = await fetch('/api/mova/moto', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+          ...(user?.id ? { 'x-user-id': user.id } : {}),
         },
         body: JSON.stringify({
-          passengerId: user?.id || 'demo',
           pickupAddress: pickup,
           dropoffAddress: dropoff,
           pickupZone: pickup.split(' - ')[0],
@@ -179,8 +244,8 @@ export default function MotoView() {
         }),
       })
       const data = await res.json()
-      if (data.success && data.data?.id) {
-        setApiRideId(data.data.id)
+      if (data.ride?.id) {
+        setApiRideId(data.ride.id)
       }
     } catch {
       toast.error('Erreur de connexion. Mode hors ligne active.')
@@ -212,7 +277,7 @@ export default function MotoView() {
     if (apiRideId) {
       try {
         const token = localStorage.getItem('mova_token')
-        await fetch(`/api/mova/rides/${apiRideId}`, {
+        const res = await fetch(`/api/mova/rides/${apiRideId}`, {
           method: 'PATCH',
           headers: {
             'Content-Type': 'application/json',
@@ -220,8 +285,11 @@ export default function MotoView() {
           },
           body: JSON.stringify({ status: 'in_progress' }),
         })
+        if (!res.ok) {
+          toast.error('Impossible de mettre a jour le statut de la course')
+        }
       } catch {
-        // best-effort status update
+        toast.error('Erreur de connexion lors de la confirmation')
       }
     }
   }
@@ -231,7 +299,7 @@ export default function MotoView() {
     if (apiRideId) {
       try {
         const token = localStorage.getItem('mova_token')
-        await fetch(`/api/mova/rides/${apiRideId}`, {
+        const res = await fetch(`/api/mova/rides/${apiRideId}`, {
           method: 'PATCH',
           headers: {
             'Content-Type': 'application/json',
@@ -239,8 +307,11 @@ export default function MotoView() {
           },
           body: JSON.stringify({ status: 'completed' }),
         })
+        if (!res.ok) {
+          toast.error('Impossible de mettre a jour le statut de la course')
+        }
       } catch {
-        // best-effort status update
+        toast.error('Erreur de connexion lors de la finalisation')
       }
     }
 
@@ -570,22 +641,57 @@ export default function MotoView() {
             <div className="flex items-center gap-2">
               <History className="h-4 w-4" />
               <span>Historique des courses</span>
-              <Badge variant="secondary">{rideHistory.length}</Badge>
+              <Badge variant="secondary">{isLoadingHistory ? '...' : rideHistory.length}</Badge>
             </div>
             <ChevronRight className={`h-4 w-4 transition-transform ${showHistory ? 'rotate-90' : ''}`} />
           </Button>
 
+          {/* History Loading Skeleton */}
+          {showHistory && isLoadingHistory && (
+            <div className="space-y-3">
+              {[1, 2, 3].map((i) => (
+                <Card key={i}>
+                  <CardContent className="p-4 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <Skeleton className="h-4 w-24" />
+                      <Skeleton className="h-5 w-16" />
+                    </div>
+                    <Skeleton className="h-4 w-48" />
+                    <Separator />
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <Skeleton className="h-6 w-6 rounded-full" />
+                        <Skeleton className="h-3 w-28" />
+                      </div>
+                      <Skeleton className="h-3 w-16" />
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
+
+          {/* History Error Banner */}
+          {showHistory && historyError && !isLoadingHistory && (
+            <Card className="border-amber-200 bg-amber-50/50 dark:bg-amber-950/20">
+              <CardContent className="p-3 flex items-start gap-2">
+                <AlertCircle className="h-4 w-4 text-amber-600 mt-0.5 shrink-0" />
+                <p className="text-sm text-amber-700 dark:text-amber-400">{historyError}</p>
+              </CardContent>
+            </Card>
+          )}
+
           {/* Ride History List */}
-          {showHistory && rideHistory.length === 0 && (
+          {showHistory && !isLoadingHistory && rideHistory.length === 0 && (
             <div className="flex flex-col items-center justify-center py-12 text-center">
               <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center mb-4">
                 <History className="w-8 h-8 text-muted-foreground" />
               </div>
               <h3 className="font-semibold text-base mb-1">Aucune course moto</h3>
-              <p className="text-sm text-muted-foreground max-w-xs">Vos courses moto-terminee apparaitront ici.</p>
+              <p className="text-sm text-muted-foreground max-w-xs">Vos courses moto-terminees apparaitront ici.</p>
             </div>
           )}
-          {showHistory && rideHistory.length > 0 && (
+          {showHistory && !isLoadingHistory && rideHistory.length > 0 && (
             <div className="space-y-3">
               {rideHistory.map((ride) => (
                 <Card key={ride.id} className="mova-card-hover">
