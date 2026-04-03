@@ -29,6 +29,7 @@ import {
   Zap,
   Star,
 } from 'lucide-react'
+import { useWalletTopUp } from '@/lib/mova/api-hooks'
 import { MobileMoneyPayment } from '@/components/mova/mobile-money-payment'
 
 // ── Types ────────────────────────────────────────────────────────────────────
@@ -79,6 +80,9 @@ export function WalletTopUp({
 
   // Refs
   const inputRef = useRef<HTMLInputElement>(null)
+
+  // Real API mutation for card/top-up
+  const walletTopUp = useWalletTopUp()
 
   // Reset on open
   useEffect(() => {
@@ -170,23 +174,34 @@ export function WalletTopUp({
       setMobileMoneyOpen(true)
     } else {
       setSelectedMethod(method)
-      // Simulate card payment
+      // Call real API for card top-up
       setIsProcessing(true)
-      setTimeout(() => {
-        setIsProcessing(false)
-        setIsSuccess(true)
-        const newBal = currentBalance + finalAmount
-        setSuccessData({ newBalance: newBal, transactionId: `txn-card-${Date.now()}` })
-        onTopUpSuccess?.(newBal)
-      }, 2000)
+      walletTopUp.mutate(
+        { userId, amount: finalAmount, method: 'card', provider: 'card' },
+        {
+          onSuccess: (data) => {
+            setIsProcessing(false)
+            setIsSuccess(true)
+            setSuccessData({ newBalance: data.newBalance, transactionId: data.transactionId })
+            onTopUpSuccess?.(data.newBalance)
+          },
+          onError: (err) => {
+            setIsProcessing(false)
+            setIsError(true)
+            setErrorMsg(err.message || 'Erreur lors de la recharge. Veuillez reessayer.')
+          },
+        }
+      )
     }
-  }, [finalAmount, currentBalance, onTopUpSuccess])
+  }, [finalAmount, userId, walletTopUp, onTopUpSuccess])
 
   // Handle mobile money success
   const handleMobileMoneySuccess = useCallback((transactionId: string) => {
     setMobileMoneyOpen(false)
     setStep('method')
     setIsSuccess(true)
+    // The mobile money API handler already updates the wallet via server
+    // Use current balance + amount as approximation, the wallet query will refetch
     const newBal = currentBalance + finalAmount
     setSuccessData({ newBalance: newBal, transactionId })
     onTopUpSuccess?.(newBal)

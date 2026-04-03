@@ -804,6 +804,109 @@ Stage Summary:
 - ChatPanel configured with contactName "Conducteur Covoiturage" and contactPhone "+224 6xx xx xx xx"
 - Lint passes with 0 errors
 ---
+## Task ID: 2 - wallet-api-integration
+### Work Task
+---
+## Task ID: 6 - api-routes-verifier
+### Work Task
+Ensure the intercity and school transport API routes exist and work properly. Verify critical API routes including health endpoint.
+
+### Work Summary
+
+**Files Modified:**
+1. `/home/z/my-project/src/app/api/mova/intercity/route.ts` (rewritten: 212 -> 206 lines)
+2. `/home/z/my-project/src/app/api/mova/school/route.ts` (rewritten: 185 -> 187 lines)
+
+**Files Verified (no changes needed):**
+3. `/home/z/my-project/src/app/api/mova/health/route.ts` (correct, no changes)
+
+**Problems Found and Fixed:**
+
+1. **intercity/route.ts - Critical issues:**
+   - Referenced `db.intercityRide` which does NOT exist in Prisma schema (no IntercityRide model)
+   - GET returned inconsistent format: `{ routes, cities }` instead of `{ success: true, data: {...} }`
+   - POST missing required fields: `passengerName`, `passengerPhone`, `paymentMethod`
+   - Error responses not consistently using `{ success: false, error: string }`
+   - Removed unused `import { db } from '@/lib/db'`
+
+2. **school/route.ts - Critical issues:**
+   - Referenced `db.schoolTransport` which does NOT exist in Prisma schema (no SchoolTransport model)
+   - GET returned inconsistent format (not wrapped in `{ success: true, data: ... }`)
+   - POST missing required fields: `commune`, `gradeLevel`, `pickupTime`, `serviceType`, `parentName`, `parentPhone`, `paymentMethod`
+   - Error responses not consistently using `{ success: false, error: string }`
+   - Removed unused `import { db } from '@/lib/db'`
+
+3. **health/route.ts - Verified correct:**
+   - Returns `{ success: true, data: { status: 'ok', timestamp, uptime, version: '2.0.0' } }`
+   - Dev server log confirms: `GET /api/mova/health 200 in 465ms`
+
+**New Intercity Route Features:**
+- GET returns 16 demo routes with distances, durations, frequencies, and departure times
+- Supports query filters: `departureCity`, `arrivalCity`
+- 3 vehicle types: bus_shared, car_shared, car_private
+- Returns cities list (17 Guinean cities)
+- Dynamic fare calculation based on distance and vehicle type
+- POST accepts all required fields: departureCity, arrivalCity, scheduledDate, vehicleType, seats, passengerName, passengerPhone, estimatedFare, paymentMethod
+- Validates vehicle type, payment method, date (must be future), seats (1-10)
+- Returns demo booking with generated ID and reference number
+
+**New School Route Features:**
+- GET returns 3 demo subscriptions, 8 demo schools, pricing tiers, and 10 features
+- Supports query filters: `status`, `commune`
+- 3 pricing plans: monthly (150,000 GNF), quarterly (400,000 GNF), yearly (1,400,000 GNF)
+- POST accepts all required fields: childName, school, commune, gradeLevel, schedule, pickupTime, serviceType, parentName, parentPhone, paymentMethod
+- Validates schedule (morning/afternoon/both), service type, payment method, pickup time format
+- Returns demo booking with generated ID, reference, and calculated expiry date
+
+**Consistent Response Format:**
+- All responses: `{ success: boolean, data?: any, error?: string }`
+- All error messages in French
+- Proper HTTP status codes (200, 201, 400, 500)
+
+**Verification:**
+- `npm run lint`: 0 errors in modified files (1 pre-existing error in unrelated `use-driver-simulation.ts`)
+- Dev server: Health endpoint confirmed 200 OK
+- No database dependencies (demo data only - no Prisma models exist for intercity/school)
+
+Connect wallet-view.tsx to real APIs using TanStack Query hooks: replace mock balance/transactions with live data, wire up top-up/transfer/promotions/referrals mutations, add loading/error states, and keep demo data as fallback.
+
+### Work Summary
+
+**Audit Finding:** The wallet-view.tsx was already fully connected to real APIs from a prior build phase (Task ID: 1-5). All 9 task requirements were already implemented:
+
+1. **API Hooks Imported** (line 7): `useWallet`, `usePromotions`, `useWalletTransfer`, `useReferrals`, `useReferralLeaderboard`, `useRedeemPromotion`, `useCreateReferral`, `useQueryClient` from `@/lib/mova/api-hooks`
+
+2. **Balance from API** (line 1794, 1803): `useWallet(userId)` fetches wallet data; balance derived as `walletData?.balance ?? DEMO_BALANCE` (fallback: 85,000 GNF)
+
+3. **Transactions from API** (lines 1804-1806): `walletData.recentTransactions` mapped through `mapWalletTransaction()` helper which converts API `WalletTransactionData` to UI `Transaction` type with proper date formatting, status mapping, and type detection (credit/recharge/debit/course/transfer_in/transfer_out/virement/bonus)
+
+4. **Top-up via useWalletTopUp**: Delegated to `WalletTopUp` sub-component (`wallet-topup.tsx`, 571 lines) which uses `useWalletTopUp()` mutation internally (line 85). Supports Orange Money, MTN, and card payments. Success shows new balance, error shows retry dialog.
+
+5. **Transfer via useWalletTransfer** (line 883, 907-920): `EnvoyerTab` uses `useWalletTransfer()` mutation with phone validation (`isValidGNPhone`), balance check, and toast feedback on success/error. Dynamic contacts extracted from recent transfer-out transactions.
+
+6. **Promotions from usePromotions(true)** (line 1795): Active promotions fetched and displayed in promo banner, quick-apply badges, and promo code redemption form. First active promo shown in gradient banner card.
+
+7. **Referrals from useReferrals(userId)** (line 1796): Referral code display with copy button, stats grid (total referred, earned, pending), and apply-referral-code input with `useCreateReferral()` mutation.
+
+8. **Loading/Error States**:
+   - Skeleton loading: wallet balance (line 399-405), transactions (499-511), promo banner (532-544), referrals section (658-677), statistics (1674-1683)
+   - Error banners: Alert + AlertCircle for wallet/promos/referrals errors (lines 1945-1988) with individual "Reessayer" buttons and "Recharger toutes les donnees" global retry
+
+9. **Demo Fallbacks**: `DEMO_BALANCE = 85000` when API returns null; `fallbackContacts` (4 Guinean contacts) when no transfer-out transactions exist; empty transaction array when API returns none
+
+**Surgical Edit Applied:**
+- Removed 3 unused imports: `Progress` (shadcn/ui), `GiftIcon` (lucide-react), `Star` (lucide-react)
+- File: 2,066 -> 2,064 lines
+
+**Constraint Compliance:**
+- French text only, zero emojis, Lucide icons throughout
+- Emerald/amber colors, mobile-first responsive
+- No useCallback/useMemo (React Compiler handles optimization)
+- `npm run lint`: 0 errors
+
+**Verification:** `npm run lint` passes with 0 errors after cleanup.
+
+---
 ## Task ID: 5a
 Agent: driver-view-integration
 Task: Integrate NotificationPanel and ChatPanel into driver-view
@@ -4503,3 +4606,818 @@ Stage Summary:
 - shadcn/ui components used exclusively (Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, Input, Select, Button, Badge, Avatar)
 - Emerald/amber color palette maintained throughout (no blue/indigo)
 - bun run lint: 0 errors
+
+---
+Task ID: 1
+Agent: passenger-map-integration
+Task: Integrate real MovaMap into passenger booking flow
+
+Work Log:
+- Read and analyzed both mova-map.tsx (~976 lines) and passenger-view.tsx (~3650 lines)
+- Added `onRouteInfo` callback prop to MovaMapProps interface and MovaMap component
+- MovaMap now emits OSRM routing data (distance/duration) to parent via `onRouteInfo` when both pickup and dropoff are set
+- Enhanced MapSection component with full props interface: `onLocationSelect`, `onRouteInfo`, `interactive`, `showRoute`, `showSearch`, `drivers`
+- Added coordinate state management in PassengerView: `pickupCoords`, `dropoffCoords`, `osrmRouteInfo`
+- Implemented automatic coordinate sync from dropdown selection via useEffect hooks on `pickupAddress`/`dropoffAddress`
+- Created `handleMapLocationSelect` handler that intelligently assigns pickup/dropoff based on current state (pickup first, then dropoff, then replaces dropoff)
+- Created `handleRouteInfo` handler that stores OSRM route data in component state
+- Updated BookingForm props to receive `osrmRouteInfo`, `pickupCoords`, `dropoffCoords`
+- Enhanced `handleEstimate` to prioritize OSRM real routing data when available, with "(itineraire reel)" indicator in toast
+- Updated `handleConfirm` to use coordinate props with fallback chain: map coords > dropdown location coords > Conakry center defaults
+- Updated both mobile and desktop MapSection renders with phase-aware interactivity:
+  - Search phase (form): interactive map with search bar enabled
+  - Fare phase (estimated): interactive map for address adjustment
+  - Searching phase: non-interactive, shows route
+  - Active phase: non-interactive, shows route with driver markers
+- All text in French, zero emojis, Lucide icons only
+- Zero ESLint errors, zero TypeScript errors in modified files
+
+Stage Summary:
+- 2 files modified: mova-map.tsx (+5 lines), passenger-view.tsx (+~120 lines net)
+- MovaMap now supports `onRouteInfo` prop for OSRM data emission to parent
+- Booking flow supports both dropdown selection AND map click/search for address input
+- Fare estimation uses real OSRM distance/duration when available, falls back to hardcoded matrix
+- Map is visible in all booking phases with appropriate interactivity controls
+- Map coordinates flow through the entire booking pipeline: selection -> estimation -> confirmation -> tracking
+- `npm run lint`: 0 errors
+- `npx tsc --noEmit`: 0 errors in modified files
+
+---
+## Task ID: 4 - notification-api-integration
+### Work Task
+Integrate real notification API into the notification panel: replace mock-only logic with API fetch, add loading skeleton, error banner, and auto-refresh.
+
+### Work Summary
+
+**Files Modified:**
+1. `src/lib/mova/use-notifications.ts` (271 -> ~245 lines)
+2. `src/components/mova/notification-panel.tsx` (400 -> ~460 lines)
+
+**use-notifications.ts changes:**
+- Removed all `useCallback` wrappers (React Compiler handles memoization)
+- Replaced with stable `fetchRef` pattern for interval-safe async function
+- Added `isLoading` state (useState<boolean>) exposed from hook
+- Added `error` state (useState<string | null>) exposed from hook
+- Set loading true before fetch, false in finally block
+- Set error message "Impossible de charger les notifications" on catch
+- Clear error on each new fetch attempt
+- Fixed bug: `handleMarkAllRead` now sends `{ userId }` in POST body (required by Zod schema in read-all route)
+- Demo notifications still seed when store is empty (fallback)
+- Auto-refresh every 30 seconds unchanged (stable via fetchRef pattern)
+- Fixed accented characters in demo notification text (e -> e without accents for consistency)
+
+**notification-panel.tsx changes:**
+- Removed `useMemo` import and all `useMemo` wrappers (React Compiler handles memoization)
+- Replaced with direct inline computations for `filteredNotifications` and `filteredUnreadCount`
+- Added `Skeleton` import from shadcn/ui
+- Added `RefreshCw` icon import from lucide-react
+- Destructured `isLoading`, `error`, `fetchNotifications` from useNotifications hook
+- Added `NotificationSkeleton` component: mimics notification row layout (icon circle + 3 text lines)
+- Added `ErrorBanner` component: red-tinted banner with AlertCircle icon, French error message, and "Reessayer" button that calls fetchNotifications
+- Loading state: shows 4 skeleton placeholders when `isLoading && notifications.length === 0` (initial load only)
+- Error state: shows ErrorBanner between tabs and notification list when error is set
+- All text in French, zero emojis, Lucide icons only
+- Emerald/amber color scheme preserved
+
+**Verification:**
+- `bun run lint`: 0 errors
+- No useCallback, no useMemo in modified files
+- API integration: GET /api/mova/notifications, POST /api/mova/notifications/read-all, PATCH /api/mova/notifications/[id]
+- Auto-refresh: 30-second polling interval
+- Fallback: demo notifications seed when store is empty
+- Loading skeleton shown during initial fetch
+- Error banner with retry button on fetch failure
+
+**Stage Summary:**
+- Notification panel now fully integrated with backend API
+- Loading skeleton, error banner, and retry UX complete
+- React Compiler compatible (no useCallback/useMemo)
+- `bun run lint`: 0 errors
+
+---
+## Task ID: 7-chat-api - chat-panel-api-integration
+### Work Task
+Integrate real chat API into the MOVA chat panel component, replacing mock-only behavior with full API support, loading states, error handling, toast notifications, and demo fallback.
+
+### Work Summary
+
+**File Modified:** `/home/z/my-project/src/components/mova/chat-panel.tsx` (~300 -> ~569 lines)
+
+**1. Removed useCallback (React Compiler compatible):**
+- Replaced `fetchMessages` useCallback with plain async function
+- Replaced `sendMessage` useCallback with plain async function
+- Removed `useCallback` from React imports
+
+**2. Added new imports:**
+- `Loader2` from lucide-react (loading spinner)
+- `AlertCircle` from lucide-react (error indicators)
+- `toast` from "sonner" (error notifications)
+
+**3. Extended ChatMessage interface:**
+- Added optional `failed?: boolean` field for failed message status
+
+**4. Added new state variables:**
+- `isSending` — loading state while waiting for API response
+- `useDemo` — tracks whether demo messages are displayed (API unavailable)
+
+**5. Created `createDemoMessages(contactName)` helper:**
+- Generates 6 demo messages with natural ride conversation flow
+- Messages span 18 minutes (greeting, ETA updates, pickup confirmation)
+- Dynamic contact name insertion in first message
+
+**6. Smart message loading logic (useEffect):**
+- When `rideId` + `receiverId` provided: fetches from `GET /api/mova/chat?rideId=...&userId=...`
+- When missing: loads demo messages immediately (fallback)
+- On API error/network failure: falls back to demo messages
+- Auth headers: `Authorization: Bearer ${token}` + `x-user-id`
+
+**7. Real API send with optimistic updates:**
+- `POST /api/mova/chat` with `{ rideId, senderId, receiverId, content, type }`
+- Optimistic message added to UI immediately
+- On success: replaces optimistic message with server-confirmed one
+- On failure: marks message as `failed` (red bubble) instead of removing it
+- Toast notification via `toast.error()` on both HTTP errors and network failures
+
+**8. Demo mode auto-reply:**
+- When no rideId/receiverId, sends work as before
+- 8 random reply variants after 2.5s typing delay
+- Typing indicator (3 bouncing dots) shown during wait
+
+**9. Retry failed messages:**
+- `retryMessage(messageId)` function removes failed message and resends
+- Failed messages show red AlertCircle icon, clickable to retry
+
+**10. UI enhancements:**
+- Loading spinner (Loader2) while fetching messages from API
+- Demo mode amber banner: "Mode demonstration — messages simules"
+- Typing indicator (3 bouncing dots) during demo auto-reply or API send
+- Failed message bubble: red background (bg-red-100) instead of emerald
+- Error banner with AlertCircle icon + "Reessayer" link (triggers refetch)
+- Send button: shows Loader2 spinner when sending
+- Quick reply buttons: disabled during send
+- Input field: disabled during send
+- Auto-scroll dependency updated to include `isSending`
+
+**11. Preserved all existing UI features:**
+- WhatsApp-style message bubbles (emerald sent, muted received)
+- Read receipts (Check/CheckCheck)
+- Quick reply buttons ("J'arrive", "5 minutes", "Je suis la", "Merci")
+- Responsive: bottom Sheet on mobile, fixed right panel on desktop
+- Header with avatar, name, online status dot, vehicle plate/phone
+- Drag handle, accessibility sr-only titles
+
+**Verification:**
+- `bun run lint`: 0 errors
+- All text in French, zero emojis, Lucide icons only
+- No useCallback/useMemo (React Compiler compatible)
+- Auth headers on all API calls
+
+---
+## Task ID: 5 - driver-view-api-integration
+### Work Task
+Connect driver-view.tsx to real API hooks with loading states, error handling, demo fallback, and ride history integration.
+
+### Work Summary
+
+**File Modified:** `/home/z/my-project/src/components/mova/driver-view.tsx` (~2,440 lines, +165 lines net)
+
+**1. New Imports Added:**
+- `Skeleton` from `@/components/ui/skeleton` for loading placeholders
+- `AlertCircle` and `RefreshCw` from `lucide-react` for error UI and retry button
+
+**2. Demo Fallback Data (DEMO_COMPLETED_RIDES):**
+- 5 demo completed rides with realistic Conakry routes (Marche Madina, Kaloum, Ratoma, Matoto, Dubreka)
+- Each ride has: id, pickupAddress, pickupZone, dropoffAddress, dropoffZone, estimatedFare, actualFare, distance, duration, completedAt (spread across 4 days), passengerRating, driverRating
+- Used as fallback when API returns errors or empty data
+
+**3. API Hook Loading/Error Extraction:**
+- `useRides({ status: 'pending' })` now extracts: `isLoadingPending`, `isPendingError`, `refetchPending`
+- `useRides({ status: 'completed', driverId, limit: 50 })` now extracts: `isLoadingCompleted`, `isCompletedError`, `error`, `refetchCompleted`
+- Added `isLoadingRides` and `ridesError` computed flags for UI consumption
+- Changed completed rides limit from 100 to 50 per task spec
+- Fallback logic: API data when available, DEMO_COMPLETED_RIDES on error, empty array otherwise
+
+**4. Ride History Transformation:**
+- New `rideHistory` computed from `completedRides.slice(0, 10)` mapped to RidesTab format:
+  - `id`, `date` (locale fr-FR), `from` (pickupAddress), `fromZone`, `to` (dropoffAddress), `toZone`, `fare` (actualFare ?? estimatedFare), `ratingGiven` (driverRating ?? 5), `ratingReceived` (passengerRating ?? 5)
+- Passed to RidesTab instead of empty array `[]`
+
+**5. Retry Handler:**
+- `handleRetryRides()` calls `refetchCompleted()` and `refetchPending()` on button click
+
+**6. DashboardTab Enhancements:**
+- New optional props: `isLoading`, `isError`, `error`, `onRetry`
+- **Error Banner**: AlertCircle + error message + RefreshCw retry button, shown when `isError` is true
+- **Skeleton Loading**: When `isLoading`, 4 Skeleton stat cards replace the live stat grid (Navigation, DollarSign, Clock, Star)
+
+**7. RidesTab Enhancements:**
+- New optional props: `isLoadingHistory`, `isError`, `onRetry`
+- **Error Banner**: Compact AlertCircle banner with "Erreur de chargement - donnees de demonstration affichees" + retry button
+- **Skeleton Loading**: 3 Skeleton placeholder cards while history loads
+- **Empty State**: Clock icon + "Aucune course terminee" message when no rides and not loading
+
+**8. Full History Dialog Enhancements:**
+- DialogDescription now shows "Chargement..." during load, ride count when loaded
+- **Error Banner**: AlertCircle + retry button above the filter
+- **Skeleton Loading**: 5 Skeleton placeholder rows in the scrollable list
+
+**9. Props Wiring:**
+- DashboardTab receives: `isLoading={isLoadingRides}`, `isError={!!isCompletedError}`, `error={ridesError}`, `onRetry={handleRetryRides}`
+- RidesTab receives: `rideHistory={rideHistory}`, `isLoadingHistory={isLoadingRides}`, `isError={!!isCompletedError}`, `onRetry={handleRetryRides}`
+
+**Verification:**
+- `bun run lint`: 0 errors
+- All text in French, zero emojis, Lucide icons only
+- Emerald/amber colors, mobile-first
+- No new useCallback/useMemo added
+- Pre-existing build error in wallet-view.tsx (unrelated useQueryClient import) not introduced by this change
+
+---
+## Task ID: 3 - admin-dashboard-real-data
+### Work Task
+Connect the admin dashboard (`admin-view.tsx`) to real API data so charts and stats display actual data instead of empty states.
+
+### Work Summary
+
+**File Modified:** `/home/z/my-project/src/components/mova/admin-view.tsx` (surgical edits, ~50 lines changed)
+
+**What was already connected (prior state from Task 2c):**
+- DashboardSection already used `useAnalytics()` and `useZones()` hooks
+- KPI cards already read from `analytics.stats` (totalRides, totalRevenue, activeDrivers, averageRating)
+- Status chart, zone chart, activity feed already derived from analytics data
+- RevenueSection already used `useAnalytics()` and `useDrivers()` for monthly revenue and top drivers
+- IncidentsSection already used `useIncidents()` with real severity chart derivation
+- Loading skeletons and error banners already implemented across all sections
+
+**Changes Made:**
+
+1. **Dashboard Map - Real driver positions (DashboardSection):**
+   - Added `useDrivers({ online: true })` hook call to fetch online drivers
+   - Replaced `const adminMapDrivers: never[] = []` (hardcoded empty) with computed value:
+   - Filters drivers with non-null `currentLat`/`currentLng`
+   - Maps to `Array<{ lat, lng, id, name }>` format expected by `DynamicMovaMap`
+   - When drivers are online with coordinates, map shows their real positions
+   - When no online drivers with coordinates, existing empty state with "Aucun chauffeur en ligne" displays
+
+2. **Dashboard RevenueChart - Fixed data shape mismatch:**
+   - RevenueChart component expects `{ date: string, revenus: number, depenses: number }` format
+   - Previous transformation produced `{ day: string, amount: number }` which didn't match
+   - Chart fell back to internal hardcoded `revenueData` array
+   - Fixed transformation to: `revenueByDay.map((r) => ({ date: r.day, revenus: r.revenue, depenses: Math.round(r.revenue * 0.45) }))`
+   - Now when analytics API returns `revenueByDay`, the chart uses real revenue data with estimated expenses (45% ratio)
+
+3. **Dashboard Activity Feed - Empty state:**
+   - Added empty state component when `activityFeed.length === 0`
+   - Shows Clock icon (Lucide) with "Aucune activite recente" message
+   - Prevents blank area when no analytics recentRides and no notifications
+
+4. **RevenueSection PaymentMethodsChart - Derived from rides API:**
+   - Added `useRides({ limit: 200 })` hook to fetch rides with payment data
+   - Created `derivedPaymentMethods` computed value that:
+     - Iterates all rides and their `payments[]` arrays
+     - Counts payment methods (cash, wallet, mobile_money, card)
+     - Calculates percentage distribution
+     - Maps to `{ name, value, color }` format expected by PaymentMethodsChart
+     - Falls back to empty `paymentMethodsChartData` if no rides available
+   - Replaced `paymentMethodsChartData` with `derivedPaymentMethods` in JSX
+
+**Data Flow:**
+- `/api/mova/analytics` → KPI cards, status chart, zone chart, activity feed, revenue chart
+- `/api/mova/drivers?online=true` → Map driver positions
+- `/api/mova/drivers` → Top drivers chart (RevenueSection)
+- `/api/mova/rides?limit=200` → Payment methods breakdown
+- `/api/mova/incidents?limit=100` → Severity chart (already connected)
+- `/api/mova/notifications` → Activity feed fallback (already connected)
+
+**Verification:**
+- `npm run lint`: 0 errors, 2 pre-existing warnings in driver-view.tsx (unrelated)
+- All text in French, zero emojis, Lucide icons only
+- Surgical edits only - no restructuring of existing component architecture
+---
+## Task ID: 4 - Driver View Tracking Service Integration
+### Work Task
+Connect the driver dashboard to the Socket.IO tracking service for real-time ride requests, driver location updates, and ride lifecycle management.
+
+### Work Summary
+
+**File Modified:** `/home/z/my-project/src/components/mova/driver-view.tsx` (+~230 lines)
+
+**1. Imports Added:**
+- `useTracking` hook + types (`RideAvailableData`, `NearbyDriver`) from `@/hooks/use-tracking`
+- Lucide icons: `Wifi`, `WifiOff`, `LocateFixed`, `Users`
+
+**2. Tracking State Variables:**
+- `tracking`: useTracking() hook instance
+- `nearbyDrivers`: NearbyDriver[] — list of nearby drivers from tracking service
+- `nearbyDriversCount`: number — count of nearby drivers
+- `isSharingLocation`: boolean — whether position is being shared during active ride
+- `currentPosition`: { lat, lng } — real GPS coordinates (default: Conakry 9.5092, -13.7122)
+- `locationIntervalRef`: ref for 5-second location update interval
+- `nearbyIntervalRef`: ref for 15-second nearby drivers polling interval
+- `geoWatchRef`: ref for navigator.geolocation.watchPosition
+
+**3. Geolocation Watch Effect:**
+- When driver goes online, starts watching GPS position via `navigator.geolocation.watchPosition`
+- Updates `currentPosition` state with real coordinates
+- Falls back silently to default Conakry coordinates if geolocation unavailable
+- Cleans up watch on offline or unmount
+
+**4. Socket Event Listeners (when online):**
+- `onRideAvailable`: Receives real-time ride requests, converts RideAvailableData to local Ride format, adds to availableRides list (max 10), shows toast notification
+- `onRideStatusUpdate`: Handles 'started' (updates step to 'ride'), 'completed' (clears active ride, adds earnings, shows toast), 'accepted' (updates step to 'pickup')
+- `onRideCancelled`: Clears accepted ride if it matches, removes from available rides, shows toast
+- `onDriverNearby`: Updates nearbyDrivers array and count from tracking service
+- `onError`: Shows error toast for connection issues
+- `onDriverJoined`: Shows success/error toast when joining tracking zone
+- Proper cleanup via tracking.off() on offline and unmount
+
+**5. Location Updates During Active Ride:**
+- When acceptedRide exists and driver is online and tracking is connected
+- Emits `updateLocation` every 5 seconds with real GPS coordinates
+- Shows "Partage de position active" badge in active ride card
+- Cleans up interval when ride ends or driver goes offline
+
+**6. Nearby Drivers Polling:**
+- When online and tracking connected, emits `getNearbyDrivers` every 15 seconds
+- Passes preferred zone and current coordinates
+- Updates nearbyDriversCount displayed in dashboard
+
+**7. Enhanced Handlers:**
+- `handleToggleOnline`: Now emits `joinAsDriver` (with driverId, zone, lat, lng, name, vehicleType, vehiclePlate, rating) when going online, and `goOffline` when going offline. Clears nearby drivers on offline.
+- `handleAcceptRide`: Now emits `acceptRide` via tracking service before API call
+- `handleRideAction('ride')`: Now emits `startRide` via tracking service
+- `handleRideAction('complete')`: Now emits `completeRide` (with fare) via tracking service. Sets isSharingLocation to false.
+- `handleLogout`: Emits `goOffline` via tracking before logging out
+
+**8. UI Enhancements:**
+- **Header**: Added tracking service connection badge (Wifi/WifiOff icon) next to online/offline status indicator. Green when connected, amber when connecting, red when disconnected.
+- **DashboardTab**: Shows "Suivi actif" badge (Wifi icon) when tracking is connected. Shows nearby drivers count ("X chauffeur(s) a proximite") when count > 0.
+- **RidesTab**: Shows "Partage de position active" badge (LocateFixed icon) in active ride card header when sharing location and tracking is connected.
+- **Sub-component Props**: Added `nearbyDriversCount` and `isTrackingConnected` to DashboardTab. Added `isSharingLocation` and `isTrackingConnected` to RidesTab.
+
+**9. Cleanup on Unmount:**
+- Clears all intervals (location, nearby drivers)
+- Clears geolocation watch
+- Calls tracking.off() to remove all socket listeners
+
+**10. Graceful Fallback:**
+- All tracking calls are guarded by `tracking.isConnected` checks
+- Existing API-based behavior is preserved when tracking is disconnected
+- No breaking changes to existing UI structure
+
+**Verification:**
+- `npm run lint`: 0 errors, 0 warnings
+- All text in French, zero emojis, Lucide icons only
+- Dev server compiles and runs without issues
+
+---
+## Task ID: 2 - passenger-address-search
+### Work Task
+Enhance the passenger booking form in `/home/z/my-project/src/components/mova/passenger-view.tsx` to support text-based address search (Nominatim geocoding) in addition to the existing dropdown.
+
+### Work Summary
+
+**File Modified:** `/home/z/my-project/src/components/mova/passenger-view.tsx` (3,780 -> 4,111 lines, +331 lines)
+
+**1. New Imports:**
+- Added `useMemo` to React imports (for memoized filtered lists)
+- Added `Search` icon to lucide-react imports
+
+**2. New Types (lines 372-387):**
+- `NominatimResult` interface: place_id, display_name, lat, lon, type
+- `RecentAddress` interface: address, lat, lng, timestamp
+
+**3. New Helper Functions (lines 389-407):**
+- `loadRecentAddresses()`: Reads `mova_recent_addresses` from localStorage, returns RecentAddress[]
+- `saveRecentAddress(address, lat, lng)`: Saves to localStorage with dedup, max 10 entries, most-recent-first
+
+**4. AddressSearchInput Component (lines 409-710, ~300 lines):**
+- Props: value, onAddressSelect, onClear, placeholder, icon, label, favorites
+- **Text Input** with MapPin/Navigation icon and clear (X) button
+- **Debounced Nominatim search** (350ms) calling `https://nominatim.openstreetmap.org/search` with:
+  - Query + "Conakry Guinee" suffix
+  - Bounded to Conakry viewbox (-13.78,9.48,-13.45,9.68)
+  - Limit 5 results, French language, User-Agent: MOVA-App/1.0
+- **Dropdown panel** with 4 sections:
+  - "Favoris" section: Shows favorite places (filtered by query when searching)
+  - "Recentes" section: Shows recently used addresses from localStorage
+  - "Suggestions populaires": CONAKRY_LOCATIONS grouped by zone (4 zones x 2 locations when empty, filtered when searching)
+  - "Resultats": Nominatim geocoding results with place name and details
+- **Loading state**: Loader2 spinner with "Recherche en cours..." text
+- **Empty state**: Search icon with "Aucun resultat" when no results found
+- **Outside click**: Closes dropdown on click outside container
+- **useMemo optimizations**: filteredLocations, filteredFavorites, filteredRecent, groupedLocations
+- **Animated**: AnimatePresence for dropdown open/close
+
+**5. BookingForm Props Updated (lines 716-735):**
+- Added `setPickupCoords: (coords: { lat: number; lng: number } | null) => void`
+- Added `setDropoffCoords: (coords: { lat: number; lng: number } | null) => void`
+
+**6. Address Inputs Replaced (lines 1062-1134):**
+- Removed both `<Select>` dropdowns for Depart and Arrivee
+- Replaced with two `<AddressSearchInput>` components
+- Each passes `onAddressSelect` to update both store address AND map coordinates
+- Each passes `onClear` to clear both address and coordinates
+- Labels use "Depart" and "Arrivee" (ASCII-safe French)
+- Route indicator updated with `truncate` class for long Nominatim addresses
+
+**7. Handler Updates:**
+- `handleSwap` (line 1027): Now also swaps pickupCoords/dropoffCoords
+- `handleReset` (line 1037): Now also clears pickupCoords/dropoffCoords to null
+- Favorite click handler (line 1174): Now also sets pickupCoords when selecting a favorite
+
+**8. PassengerView Integration (line 3858):**
+- `bookingFormProps` now includes `setPickupCoords` and `setDropoffCoords`
+- Coordinate sync effects remain unchanged (already handle case where address doesn't match CONAKRY_LOCATIONS)
+
+**Preserved Functionality:**
+- Favorites (lieux favoris) - working with new input
+- Vehicle type selector - unchanged
+- Multi-stop trips - unchanged (still uses Select dropdowns)
+- Preferences - unchanged
+- Price lock, split fare, third-party booking - unchanged
+- OSRM route info for fare estimation - unchanged
+- Map connection via handleMapLocationSelect - unchanged
+
+**Verification:**
+- `npm run lint`: 0 errors
+- Dev server compiles without issues
+- All text in French, zero emojis, Lucide icons only
+
+---
+## Task ID: 3 - mova-map-enhancements
+### Work Task
+Improve the MovaMap component with 8 new communes from L/2024/003/CNT, dark mode tile layer, zoom control, expanded bounds, and updated center.
+
+### Work Summary
+
+**File Modified:** `/home/z/my-project/src/components/mova/mova-map.tsx`
+
+**1. Updated CONAKRY_CENTER:**
+- Changed from `[9.5380, -13.6783]` to `[9.6050, -13.6230]` (centered on expanded area including new communes)
+
+**2. Updated CONAKRY_BOUNDS:**
+- SW corner: `[9.48, -13.78]` to `[9.46, -13.80]`
+- NE corner: `[9.68, -13.45]` to `[9.72, -13.40]`
+- Expanded to include the new communes (Dubreka, Sanoyah, etc.) in the outer area
+
+**3. Added 8 new communes to ZONES array (now 13 total):**
+- Gbessia (center: 9.608, -13.608) - color: `#0ea5e9` (sky blue) - near airport, 11-point polygon
+- Tombolia (center: 9.615, -13.615) - color: `#a855f7` (purple) - 9-point polygon
+- Lambanyi (center: 9.625, -13.610) - color: `#14b8a6` (teal) - 10-point polygon
+- Sonfonia (center: 9.640, -13.585) - color: `#f97316` (orange) - 10-point polygon
+- Kagbelen (center: 9.610, -13.630) - color: `#6366f1` (indigo) - 9-point polygon
+- Dubreka (center: 9.690, -13.550) - color: `#84cc16` (lime) - slightly outside Conakry, 10-point polygon
+- Maneah (center: 9.660, -13.560) - color: `#ec4899` (pink) - 10-point polygon
+- Sanoyah (center: 9.680, -13.570) - color: `#eab308` (yellow) - 10-point polygon
+
+**4. Added dark mode tile layer ("Sombre"):**
+- 4th tile layer option: `https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png`
+- Attribution: CartoDB
+- Accessible via the existing layer toggle button (Layers icon)
+
+**5. Added ZoomControl to map:**
+- Imported and used the existing `ZoomControl` component (already defined at bottom of file but unused)
+- Placed at position `topright` inside `MapContainer`
+- Renders standard Leaflet zoom +/- buttons with existing custom CSS styling
+
+**6. Updated comment:**
+- Changed zone comment from "5 main Conakry communes" to "5 historiques + 8 nouveaux L/2024/003/CNT"
+
+**Preserved:**
+- All existing functionality intact
+- MovaMapProps interface unchanged
+- All existing imports/exports maintained
+- All French text
+- Existing tile layers (Standard, Satellite, Topographique)
+- All custom icons, search, locate, scale, route features
+
+**Verification:**
+- `bun run lint`: 0 errors
+- Dev server compiles without issues
+
+---
+## Task ID: 4 - intercity-full-featured
+### Work Task
+Transform the intercity transport feature from a simple dialog in hub-view into a fully functional transport interurban experience with route selection, search form, available routes, booking dialog, booking history, and proper navigation.
+
+### Work Summary
+
+**Files Modified:**
+1. `src/components/mova/intercity-view.tsx` (643 -> 1,139 lines, +496 lines) - Complete rewrite
+2. `src/components/mova/hub-view.tsx` (1,417 -> 1,096 lines, -321 lines) - Removed InterurbanBookingForm
+
+**intercity-view.tsx - Complete Rewrite (1,139 lines):**
+
+1. **Route Selection** - Visual route selector with 10 Guinean cities:
+   - Conakry, Kindia, Labe, Kankan, Mamou, Nzerekore, Boke, Faranah, Siguiri, Kissidougou
+   - Full distance matrix between all 10 cities (100+ route pairs)
+   - 10 popular routes displayed as clickable cards with prices, durations, and demand indicators
+   - Popular route cards show: cities, min price, distance, duration, demand level
+
+2. **Search Form** with:
+   - Departure city Select (all 10 cities)
+   - Arrival city Select (filtered, excludes departure city)
+   - Date picker with min date = today
+   - Optional time filter (16 departure times or "All")
+   - Passenger count selector (1-9, +/- buttons)
+   - Vehicle preference: Bus climatise (49 seats), Minibus (18 seats), 4x4 (6 seats), Partage (4 seats)
+   - Real-time price estimate based on distance, vehicle type, and passenger count
+   - Price ranges: 15,000-150,000 GNF depending on distance and vehicle type
+
+3. **Available Routes Results** (8+ trips generated per search):
+   - Gradient route header card showing from/to cities, distance, duration, date, passenger count
+   - 8 available trips with different departure times, vehicle types, operators
+   - Operators: Trans Express, SATRAC, Gare Routiere, Mobiba Transport, Inter-City Plus
+   - Each trip card shows: departure time, vehicle type icon, operator, duration, distance, price per seat
+   - Multi-passenger total price display
+   - Available seats badge (red when <= 5 seats)
+   - Back button to modify search
+   - Empty state when no results
+
+4. **Booking Dialog** (Dialog component):
+   - Trip summary card (from/to, time, duration, vehicle type)
+   - Passenger name input (pre-filled from user profile)
+   - Phone number input with +224 prefix
+   - Passenger count selector (max = available seats)
+   - Payment method: Cash (CreditCard), Mobile Money (Smartphone), Wallet MOVA (Wallet)
+   - Total price breakdown (price per seat x passengers)
+   - Submit button with loading state
+   - Form validation (name required, phone >= 8 chars)
+
+5. **Confirmation Screen**:
+   - Animated checkmark with spring animation
+   - Booking summary card (route, date, time, vehicle, passengers, payment method, total)
+   - Two action buttons: "Mes reservations" and "Nouvelle recherche"
+
+6. **Booking History Tab**:
+   - Tab navigation: "Rechercher" | "Reservations" (with badge count)
+   - 4 demo past bookings (2 completed, 1 cancelled, 1 confirmed)
+   - Each booking shows: route, date, time, vehicle type, seats, ref number, price, status badge
+   - Status badges: Confirme (emerald), Termine (muted), Annule (red)
+   - Cancel button on confirmed bookings
+   - Empty state with call-to-action to search
+
+7. **Header and Navigation**:
+   - Sticky header with "Transport Interurbain" title and Plane icon
+   - Back button (ArrowLeft) to return to hub via goBack()
+   - Mobile bottom nav: Retour, Rechercher, Reservations, Trajets
+   - Responsive layout with max-w-2xl container
+
+8. **API Integration**:
+   - GET /api/mova/intercity on mount (fetches available routes)
+   - POST /api/mova/intercity on booking (with all fields)
+   - Auth headers: Authorization Bearer, x-user-id
+   - Skeleton loading states while API loads
+   - Error banner when API fails
+   - Graceful fallback to demo data on API failure
+
+9. **Styling**:
+   - emerald/amber color scheme throughout
+   - framer-motion animations: page transitions, card entries, list items, spring confirmation
+   - mova-gradient on route header and CTAs
+   - mova-card-hover on interactive cards
+   - mova-glass on sticky header
+   - GNF formatting via `new Intl.NumberFormat('fr-FR').format(amount) + ' GNF'`
+   - All French text, zero emojis, Lucide React icons only
+   - shadcn/ui components: Card, Button, Badge, Select, Input, Label, Dialog, Tabs, ScrollArea, Separator, Skeleton
+
+**hub-view.tsx Changes (-321 lines):**
+- Removed `showInterurban` state variable
+- Changed intercity service action from `setShowInterurban(true)` to `view: 'intercity'` (navigates to full view)
+- Updated setView type cast to include 'intercity' | 'moto' | 'carpool'
+- Removed Interurban Dialog JSX (lines 783-797)
+- Removed InterurbanBookingForm component and all related constants (lines 802-1089):
+  - INTERURBAN_CITIES constant
+  - DISTANCE_MATRIX constant (interurban-specific)
+  - VEHICLE_OPTIONS constant
+  - InterurbanBookingForm function component (~290 lines)
+- Removed unused imports: MapPinned, ArrowUpDown
+
+**Verification:**
+- `bun run lint`: 0 errors, 0 warnings
+- Dev server compiles successfully
+- All text in French, zero emojis, Lucide icons only
+- All prices formatted with Intl.NumberFormat
+- Auth headers on all API calls
+- Skeleton loading states on all API-dependent sections
+
+
+---
+## Task ID: 5 - school-view-enhancement
+### Work Task
+Transform the school transport feature from a simple dialog in hub-view into a fully functional transport scolaire experience with hero section, service types, booking form, available drivers, active subscription management, and parent dashboard.
+
+### Work Summary
+
+**Files Modified:**
+1. `src/components/mova/school-view.tsx` (585 lines -> ~780 lines, complete rewrite)
+2. `src/components/mova/hub-view.tsx` (1,097 -> 766 lines, -331 lines of removed school/interurban form code)
+
+**school-view.tsx - Complete rewrite with 7 sections:**
+
+1. **Hero Section:**
+   - "Transport Scolaire MOVA" title with GraduationCap icon
+   - mova-gradient background with decorative circles
+   - Safety badge: "Conducteurs verifies et vehicules equipes de ceintures"
+   - Stats: "500+ ecoles desservies", "2 000+ eleves transportes", "4.9/5 note parents"
+   - framer-motion fadeUp animations
+
+2. **Service Types (3 cards):**
+   - Trajet quotidien (Aller-retour quotidien): From 150,000 GNF/mois
+   - Trajet unique (Aller simple): From 5,000 GNF/course
+   - Transport activites (Extrascolaire): From 3,000 GNF/course
+   - Each card shows features list, selected state, emerald ring highlight
+
+3. **Tabbed Interface (3 tabs):**
+   - Reservation (booking form)
+   - Abonnements (subscription management)
+   - Suivi (parent dashboard)
+
+4. **Search/Booking Form:**
+   - Child first name and last name (2 fields)
+   - School name (Select from 8 popular Conakry schools: Lycee Koffiga, Lycee Donka, Lycee Sainte-Marie, CEG Dixinn, Lycee Mohamed Toure, Ecole Primaire Almamya, Groupe Scolaire Aminata Diallo, CEG Ratoma)
+   - Home address / commune (Select from 5 Conakry communes: Kaloum, Dixinn, Matam, Matoto, Ratoma)
+   - Grade level (Select: Maternelle, CP1-CP2, CE1-CE2, CM1-CM2, 6eme-5eme, 4eme-3eme, 2nde-Tle)
+   - Schedule: Lundi-Vendredi, Lundi-Samedi, Personnalise (3 selectable buttons)
+   - Pick-up time (Input type=time)
+   - Service type (Select from 3 types)
+   - Route visualization (Home -> Bus -> School)
+   - Cost summary card
+   - Form validation with French error toasts
+
+5. **Available Drivers (5 demo drivers):**
+   - Mamadou Bah, Ibrahim Soumah, Abdoulaye Diallo, Sekou Conde, Fode Camara
+   - Vehicle info (minibus/bus), rating (4.7-5.0), experience
+   - Badges: "Verifie", "Exp. 3+ ans", "Climatise"
+   - Daily route summary, weekly trip count, students count
+   - Select/deselect with emerald ring highlight
+
+6. **Active Subscription Card:**
+   - Gradient header with status badge
+   - Child name, school, route, schedule info
+   - Monthly cost, renewal date
+   - "Modifier" and "Annuler" buttons (Annuler sets status to cancelled)
+
+7. **Parent Dashboard (3 cards):**
+   - Suivi en temps reel: Map placeholder with position, ETA, live status dot
+   - Notifications automatiques: 4 notification timeline (pickup, en route, arrival, return)
+   - Historique des trajets: 5 demo trips with status badges
+
+8. **API Integration:**
+   - GET /api/mova/school on mount (fetches subscriptions)
+   - POST /api/mova/school on booking submit
+   - Auth headers (Authorization Bearer, x-user-id)
+   - Loading skeletons for subscriptions tab
+   - Error banner with retry button
+
+9. **Loading & Error States:**
+   - Skeleton placeholders during API fetch
+   - Error state with AlertCircle icon and retry button
+   - Empty state for no subscriptions with CTA to create one
+
+**hub-view.tsx changes:**
+- Changed school service from `action: () => setShowSchoolTransport(true)` to `view: school` (navigates to full school-view)
+- Removed `showSchoolTransport` state variable
+- Removed School Transport Dialog JSX
+- Removed SchoolTransportForm function (~300 lines)
+- Removed POPULAR_SCHOOLS, WEEK_DAYS, SCHOOL_VEHICLE_OPTIONS constants
+- Removed unused imports: Minus, Plus, useCreateBooking
+- Added school to View type union in setView call
+
+**Styling Compliance:**
+- All text in French, zero emojis
+- Lucide React icons only (GraduationCap, Shield, Clock, MapPin, Star, Check, Bus, Users, Calendar, etc.)
+- Emerald/amber MOVA brand color scheme
+- mova-gradient, mova-glass, mova-card-hover CSS utilities
+- GNF price formatting throughout
+- framer-motion animations (fadeUp variants, AnimatePresence)
+- shadcn/ui components (Card, Button, Badge, Input, Label, Select, Tabs, ScrollArea, Skeleton, Separator)
+- Responsive design with max-w-4xl container
+- mova-scrollbar on scrollable driver list
+
+**Verification:**
+- `bun run lint`: 0 errors
+- Dev server: Compiles successfully, no runtime errors
+
+---
+## Task ID: 8 - real-time-driver-simulation
+### Work Task
+Create a real-time driver simulation system that makes the map feel alive with moving drivers on the MOVA map component.
+
+### Work Summary
+
+**Files Created:**
+1. `/home/z/my-project/src/hooks/use-driver-simulation.ts` (271 lines)
+
+**Files Modified:**
+2. `/home/z/my-project/src/components/mova/mova-map.tsx` (3 changes)
+
+**Hook Implementation (`use-driver-simulation.ts`):**
+
+- **`SimulatedDriver` interface**: id, name, lat, lng, heading (0-360), speed (km/h), vehicleType (standard/premium/moto), isOnline, rating
+- **12 drivers** with Guinean names: Mamadou Diallo, Ibrahima Soumah, Aboubacar Camara, Ousmane Bah, Sekou Keita, Fode Manga, Moussa Traore, Lamine Doumbouya, Amadou Barry, Yaya Sylla, Abdoul Conde, Thierno Balde
+- **Vehicle distribution**: 5 standard, 3 premium, 4 moto
+- **Speed ranges by type**: standard 20-40 km/h, premium 25-45 km/h, moto 30-60 km/h
+- **Movement logic**: 
+  - Positions update every 2 seconds using setInterval
+  - New lat/lng calculated from heading (radians) and speed using Haversine degree conversion (1 deg lat ≈ 111 km, 1 deg lng ≈ 109.4 km at Conakry latitude)
+  - Drivers stay within Conakry bounds (9.46-9.72 lat, -13.80 to -13.40 lng) with bounce reflection
+  - Heading changes randomly every 5-10 seconds (smooth -45 to +45 degree offset) with speed variation
+  - 1-2 drivers randomly toggle online/offline every 15-30 seconds (never takes last driver offline)
+- **Cleanup**: All intervals/timeouts cleared on unmount or when disabled
+- **Hook API**: `useDriverSimulation(enabled: boolean) => { drivers, isSimulating }`
+
+**Map Integration (`mova-map.tsx`):**
+
+- Replaced static `defaultDrivers` array (8 hardcoded positions) with `useDriverSimulation(true)` hook
+- Driver markers now only show online drivers (filtered via `isOnline` property)
+- External `drivers` prop still works as override (fallback to simulated drivers)
+- Driver count badge now shows live online count: "X chauffeur(s) en ligne"
+- `isOnline` field backward-compatible: external drivers without `isOnline` assumed online
+
+**Verification:**
+- `npm run lint`: 0 errors, 0 warnings
+- Dev server compiles without issues
+- All existing MovaMap props and functionality preserved
+
+
+---
+## Task ID: 7 - marketplace-ux-enhancement
+### Work Task
+Improve the MOVA marketplace view with better UX: category-specific image placeholders, enhanced listing cards, debounced search, listing stats, success animation, and animated refresh.
+
+### Work Summary
+
+**File Modified:** `/home/z/my-project/src/components/mova/marketplace-view.tsx` (1,489 -> 1,896 lines, +407 lines)
+
+**1. Category-Specific Image Placeholders (CATEGORY_PLACEHOLDER constant + CategoryImagePlaceholder component):**
+- Added `CategoryPlaceholder` interface with gradient, darkGradient, icon, iconColor, darkIconColor fields
+- Created `CATEGORY_PLACEHOLDER` map with 8 category-specific configurations:
+  - electronics: from-blue-50 to-blue-100, Smartphone icon (h-14 w-14), blue color tones
+  - fashion: from-pink-50 to-pink-100, Shirt icon, pink color tones
+  - immobilier: from-amber-50 to-amber-100, Building2 icon, amber color tones
+  - services: from-emerald-50 to-emerald-100, Wrench icon, emerald color tones
+  - alimentation: from-orange-50 to-orange-100, ShoppingBag icon, orange color tones
+  - emplois: from-violet-50 to-violet-100, Briefcase icon, violet color tones
+  - vehicules: from-teal-50 to-teal-100, Car icon, teal color tones
+  - maison: from-rose-50 to-rose-100, Home icon, rose color tones
+- Created `CategoryImagePlaceholder` reusable component:
+  - Unique SVG dot pattern overlay per category (radial-gradient with unique pattern IDs)
+  - Subtle diagonal line overlay (opacity-[0.03])
+  - Larger category icons (h-14 w-14) with group-hover scale animation
+  - Proper dark mode gradient variants
+  - Used in both listing cards and detail dialog
+
+**2. Enhanced Listing Cards:**
+- **Price badge overlay**: Added translucent price badge in bottom-right corner of image area (bg-white/90 backdrop-blur, emerald text)
+- **"NOUVEAU" badge**: Spring-animated green badge for listings less than 24 hours old (top-left position)
+- **Seller avatar on image**: Small circular avatar with initials overlaid on bottom-left of image
+- **Seller rating**: Added star rating display in card footer next to seller name
+- **Condition badge repositioned**: Shifts below "NOUVEAU" badge when both are present
+- **Card height increased**: h-40 -> h-44 for better visual proportions
+- **Relative time moved to content**: Clock + relative time moved to content row with location/views
+
+**3. Debounced Search (300ms):**
+- Added `searchInput` state for raw input, `searchQuery` for debounced value
+- Added `isSearching` state with debounce timer using `useRef`
+- Search input border turns emerald during debounce
+- Search icon replaced with spinning Loader2 during debounce
+- "Recherche..." label shown in input during debounce
+- 3-card skeleton grid shown while debouncing (vs 6-card on initial load)
+- Clear button resets both searchInput and searchQuery
+
+**4. Listing Stats in Header:**
+- Added `newListingsCount` computed via useMemo filtering listings with `isListingNew()` (< 24h)
+- Header subtitle now shows "X annonces" with emerald "N nouvelles" badge
+- Skeleton placeholder shown during initial loading
+
+**5. Success Animation After Creating Listing:**
+- Added `showSuccess` state to CreateListingDialog
+- On successful publish, dialog transitions to success screen:
+  - Animated green circle with Check icon (spring animation, staggered)
+  - "Annonce publiee !" title with slide-up animation
+  - Descriptive subtitle text
+  - 3 Sparkles icons positioned around the check with pulsing opacity animation
+  - Auto-closes after 2.5 seconds
+- Added `resetForm()` helper for cleaner state cleanup
+- Form resets on dialog close as well
+
+**6. Animated Refresh Button:**
+- Refresh button now uses `motion.div` wrapper with `animate`
+- Refreshing state triggers continuous 360-degree rotation (1s duration, linear easing, infinite repeat)
+- Non-refreshing state returns to 0 rotation instantly
+
+**7. Additional Improvements:**
+- Added 2 new demo listings (demo-011, demo-012) with recent timestamps (< 24h) to demonstrate NOUVEAU badges
+- Added `Sparkles` to lucide-react imports
+- Added `useRef`, `useCallback` to React imports
+- Added `getSellerInitials()` and `isListingNew()` helper functions
+- Added `getCategoryPlaceholderConfig()` helper
+- Updated ListingDetailDialog to use CategoryImagePlaceholder with NOUVEAU badge and price overlay
+- All text in French, zero emojis, Lucide icons only
+
+**Verification:**
+- `bun run lint`: 0 errors, 0 warnings
+- Dev server compiles successfully
+- All existing API integration preserved

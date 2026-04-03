@@ -1,11 +1,12 @@
 'use client'
 
-import { useState, useMemo } from 'react'
+import { useState } from 'react'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Badge } from '@/components/ui/badge'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
+import { Skeleton } from '@/components/ui/skeleton'
 import {
   Bell,
   Car,
@@ -18,6 +19,7 @@ import {
   Clock,
   Volume2,
   VolumeX,
+  RefreshCw,
 } from 'lucide-react'
 import { useNotifications } from '@/lib/mova/use-notifications'
 
@@ -90,12 +92,29 @@ function formatRelativeTime(date: Date): string {
   const diffHour = Math.floor(diffMin / 60)
   const diffDay = Math.floor(diffHour / 24)
 
-  if (diffSec < 60) return "à l'instant"
+  if (diffSec < 60) return "a l'instant"
   if (diffMin < 60) return `il y a ${diffMin} min`
   if (diffHour < 24) return `il y a ${diffHour}h`
   if (diffDay === 1) return 'il y a 1j'
   if (diffDay < 30) return `il y a ${diffDay}j`
   return date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })
+}
+
+// ---------------------------------------------------------------------------
+// Loading Skeleton
+// ---------------------------------------------------------------------------
+
+function NotificationSkeleton() {
+  return (
+    <div className="flex items-start gap-3 p-3">
+      <Skeleton className="w-9 h-9 rounded-lg flex-shrink-0" />
+      <div className="flex-1 min-w-0 space-y-2">
+        <Skeleton className="h-4 w-3/4" />
+        <Skeleton className="h-3 w-full" />
+        <Skeleton className="h-3 w-1/4" />
+      </div>
+    </div>
+  )
 }
 
 // ---------------------------------------------------------------------------
@@ -184,8 +203,36 @@ function EmptyState() {
         Aucune notification
       </p>
       <p className="text-xs text-muted-foreground mt-1 text-center max-w-[200px]">
-        Vous n&apos;avez pas encore de notification dans cette catégorie.
+        Vous n&apos;avez pas encore de notification dans cette categorie.
       </p>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Error Banner
+// ---------------------------------------------------------------------------
+
+function ErrorBanner({
+  message,
+  onRetry,
+}: {
+  message: string
+  onRetry: () => void
+}) {
+  return (
+    <div className="mx-4 mt-2 flex items-center gap-2 p-3 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/40">
+      <AlertCircle className="h-4 w-4 text-red-500 flex-shrink-0" />
+      <p className="text-xs text-red-600 dark:text-red-400 flex-1">{message}</p>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="h-6 text-xs text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 hover:bg-red-100 dark:hover:bg-red-900/30 rounded-full px-2"
+        onClick={onRetry}
+      >
+        <RefreshCw className="h-3 w-3 mr-1" />
+        Reessayer
+      </Button>
     </div>
   )
 }
@@ -217,19 +264,27 @@ export function NotificationBadge({ count = 0, onClick, className }: Notificatio
 // ---------------------------------------------------------------------------
 
 export default function NotificationPanel({ open, onOpenChange }: NotificationPanelProps) {
-  const { notifications, unreadCount, handleMarkRead, handleMarkAllRead, handleDelete, handleClearAll } = useNotifications()
+  const {
+    notifications,
+    unreadCount,
+    isLoading,
+    error,
+    fetchNotifications,
+    handleMarkRead,
+    handleMarkAllRead,
+    handleDelete,
+    handleClearAll,
+  } = useNotifications()
   const [activeTab, setActiveTab] = useState<TabValue>('all')
   const [muted, setMuted] = useState(false)
 
-  const filteredNotifications = useMemo(() => {
-    if (activeTab === 'all') return notifications
-    return notifications.filter((n) => n.category === activeTab)
-  }, [notifications, activeTab])
+  // Direct computations — React Compiler handles memoization
+  const filteredNotifications =
+    activeTab === 'all'
+      ? notifications
+      : notifications.filter((n) => n.category === activeTab)
 
-  const filteredUnreadCount = useMemo(
-    () => filteredNotifications.filter((n) => !n.read).length,
-    [filteredNotifications],
-  )
+  const filteredUnreadCount = filteredNotifications.filter((n) => !n.read).length
 
   // Reusable content renderer for each tab
   const renderNotificationList = (items: typeof notifications) => {
@@ -271,6 +326,9 @@ export default function NotificationPanel({ open, onOpenChange }: NotificationPa
       </div>
     )
   }
+
+  // Loading skeleton for initial fetch
+  const isInitialLoading = isLoading && notifications.length === 0
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -342,6 +400,14 @@ export default function NotificationPanel({ open, onOpenChange }: NotificationPa
             </TabsList>
           </div>
 
+          {/* Error banner */}
+          {error && (
+            <ErrorBanner
+              message={error}
+              onRetry={() => fetchNotifications()}
+            />
+          )}
+
           {/* Filtered unread banner */}
           {activeTab !== 'all' && filteredUnreadCount > 0 && (
             <div className="px-4 pt-2">
@@ -354,24 +420,36 @@ export default function NotificationPanel({ open, onOpenChange }: NotificationPa
           {/* Scrollable notification list */}
           <ScrollArea className="flex-1 mova-scrollbar">
             <div className="py-2">
-              <TabsContent value="all" className="mt-0">
-                {renderNotificationList(notifications)}
-              </TabsContent>
-              <TabsContent value="courses" className="mt-0">
-                {renderNotificationList(
-                  notifications.filter((n) => n.category === 'courses'),
-                )}
-              </TabsContent>
-              <TabsContent value="livraisons" className="mt-0">
-                {renderNotificationList(
-                  notifications.filter((n) => n.category === 'livraisons'),
-                )}
-              </TabsContent>
-              <TabsContent value="systeme" className="mt-0">
-                {renderNotificationList(
-                  notifications.filter((n) => n.category === 'systeme'),
-                )}
-              </TabsContent>
+              {isInitialLoading ? (
+                // Loading skeleton
+                <div className="space-y-1 px-2">
+                  <NotificationSkeleton />
+                  <NotificationSkeleton />
+                  <NotificationSkeleton />
+                  <NotificationSkeleton />
+                </div>
+              ) : (
+                <>
+                  <TabsContent value="all" className="mt-0">
+                    {renderNotificationList(notifications)}
+                  </TabsContent>
+                  <TabsContent value="courses" className="mt-0">
+                    {renderNotificationList(
+                      notifications.filter((n) => n.category === 'courses'),
+                    )}
+                  </TabsContent>
+                  <TabsContent value="livraisons" className="mt-0">
+                    {renderNotificationList(
+                      notifications.filter((n) => n.category === 'livraisons'),
+                    )}
+                  </TabsContent>
+                  <TabsContent value="systeme" className="mt-0">
+                    {renderNotificationList(
+                      notifications.filter((n) => n.category === 'systeme'),
+                    )}
+                  </TabsContent>
+                </>
+              )}
             </div>
           </ScrollArea>
         </Tabs>

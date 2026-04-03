@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useMemo, useEffect, useRef, useCallback } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useAppStore } from '@/lib/mova/store'
 import { toast } from 'sonner'
@@ -25,7 +25,7 @@ import {
   AlertCircle, ArrowLeft, Clock, MapPin, Eye, Phone, MessageCircle, Share2,
   Star, Plus, X, ChevronRight, SlidersHorizontal, RefreshCw, Search,
   Smartphone, Shirt, Building2, Wrench, ShoppingBag, Briefcase, Car, Home,
-  Check, Loader2, Heart, Tag, Package, Camera, Trash2
+  Check, Loader2, Heart, Tag, Package, Camera, Trash2, Sparkles
 } from 'lucide-react'
 
 // ── Types ──────────────────────────────────────────────────
@@ -93,6 +93,83 @@ const CONDITION_OPTIONS = [
   { value: 'occasion', label: 'Occasion' },
   { value: 'reconditionné', label: 'Reconditionné' },
 ]
+
+// ── Category Placeholder Config ────────────────────────────
+
+interface CategoryPlaceholder {
+  gradient: string
+  darkGradient: string
+  icon: React.ReactNode
+  iconColor: string
+  darkIconColor: string
+}
+
+const CATEGORY_PLACEHOLDER: Record<string, CategoryPlaceholder> = {
+  electronics: {
+    gradient: 'from-blue-50 to-blue-100',
+    darkGradient: 'dark:from-blue-900/20 dark:to-blue-800/20',
+    icon: <Smartphone className="h-14 w-14" />,
+    iconColor: 'text-blue-300',
+    darkIconColor: 'dark:text-blue-600',
+  },
+  fashion: {
+    gradient: 'from-pink-50 to-pink-100',
+    darkGradient: 'dark:from-pink-900/20 dark:to-pink-800/20',
+    icon: <Shirt className="h-14 w-14" />,
+    iconColor: 'text-pink-300',
+    darkIconColor: 'dark:text-pink-600',
+  },
+  immobilier: {
+    gradient: 'from-amber-50 to-amber-100',
+    darkGradient: 'dark:from-amber-900/20 dark:to-amber-800/20',
+    icon: <Building2 className="h-14 w-14" />,
+    iconColor: 'text-amber-300',
+    darkIconColor: 'dark:text-amber-600',
+  },
+  services: {
+    gradient: 'from-emerald-50 to-emerald-100',
+    darkGradient: 'dark:from-emerald-900/20 dark:to-emerald-800/20',
+    icon: <Wrench className="h-14 w-14" />,
+    iconColor: 'text-emerald-300',
+    darkIconColor: 'dark:text-emerald-600',
+  },
+  alimentation: {
+    gradient: 'from-orange-50 to-orange-100',
+    darkGradient: 'dark:from-orange-900/20 dark:to-orange-800/20',
+    icon: <ShoppingBag className="h-14 w-14" />,
+    iconColor: 'text-orange-300',
+    darkIconColor: 'dark:text-orange-600',
+  },
+  emplois: {
+    gradient: 'from-violet-50 to-violet-100',
+    darkGradient: 'dark:from-violet-900/20 dark:to-violet-800/20',
+    icon: <Briefcase className="h-14 w-14" />,
+    iconColor: 'text-violet-300',
+    darkIconColor: 'dark:text-violet-600',
+  },
+  vehicules: {
+    gradient: 'from-teal-50 to-teal-100',
+    darkGradient: 'dark:from-teal-900/20 dark:to-teal-800/20',
+    icon: <Car className="h-14 w-14" />,
+    iconColor: 'text-teal-300',
+    darkIconColor: 'dark:text-teal-600',
+  },
+  maison: {
+    gradient: 'from-rose-50 to-rose-100',
+    darkGradient: 'dark:from-rose-900/20 dark:to-rose-800/20',
+    icon: <Home className="h-14 w-14" />,
+    iconColor: 'text-rose-300',
+    darkIconColor: 'dark:text-rose-600',
+  },
+}
+
+const DEFAULT_PLACEHOLDER: CategoryPlaceholder = {
+  gradient: 'from-gray-50 to-gray-100',
+  darkGradient: 'dark:from-gray-900/20 dark:to-gray-800/20',
+  icon: <Package className="h-14 w-14" />,
+  iconColor: 'text-gray-300',
+  darkIconColor: 'dark:text-gray-600',
+}
 
 // ── Demo Data ──────────────────────────────────────────────
 
@@ -307,6 +384,48 @@ const DEMO_LISTINGS: ListingItem[] = [
     createdAt: new Date(Date.now() - 3 * 86400000).toISOString(),
     updatedAt: new Date(Date.now() - 2 * 86400000).toISOString(),
   },
+  {
+    id: 'demo-011',
+    title: 'Montre connectee Samsung Galaxy Watch 5',
+    description: 'Montre connectee en parfait etat, portee 2 mois. Avec boite et chargeur. Toutes les tailles de bracelet incluses.',
+    price: 1800000,
+    currency: 'GNF',
+    category: 'electronics',
+    condition: 'occasion',
+    images: null,
+    location: 'Dixinn',
+    lat: 9.538,
+    lng: -13.695,
+    sellerId: 'demo-seller-11',
+    sellerName: 'Fatoumata Soumah',
+    sellerPhone: '224621110011',
+    sellerRating: 4.7,
+    status: 'active',
+    views: 45,
+    createdAt: new Date(Date.now() - 12 * 3600000).toISOString(),
+    updatedAt: new Date(Date.now() - 12 * 3600000).toISOString(),
+  },
+  {
+    id: 'demo-012',
+    title: 'Cuisiniere 4 feux a gaz - Neuf',
+    description: 'Cuisiniere 4 feux a gaz de marque Butagaz, couleur inox. Livree avec tuyau et regulateur. Garantie 2 ans.',
+    price: 1200000,
+    currency: 'GNF',
+    category: 'maison',
+    condition: 'neuf',
+    images: null,
+    location: 'Matam',
+    lat: 9.556,
+    lng: -13.670,
+    sellerId: 'demo-seller-12',
+    sellerName: 'Electromenager Plus GN',
+    sellerPhone: '224622770012',
+    sellerRating: 4.5,
+    status: 'active',
+    views: 31,
+    createdAt: new Date(Date.now() - 6 * 3600000).toISOString(),
+    updatedAt: new Date(Date.now() - 6 * 3600000).toISOString(),
+  },
 ]
 
 // ── Helpers ────────────────────────────────────────────────
@@ -338,6 +457,52 @@ function getCategoryIcon(category: string): React.ReactNode {
   return cat?.icon || <Package className="h-8 w-8" />
 }
 
+function isListingNew(createdAt: string): boolean {
+  const now = new Date()
+  const created = new Date(createdAt)
+  return (now.getTime() - created.getTime()) < 24 * 3600000
+}
+
+function getSellerInitials(name: string): string {
+  return name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()
+}
+
+function getCategoryPlaceholderConfig(category: string): CategoryPlaceholder {
+  return CATEGORY_PLACEHOLDER[category] || DEFAULT_PLACEHOLDER
+}
+
+// ── Category Image Placeholder Component ───────────────────
+
+function CategoryImagePlaceholder({ category, className = '' }: { category: string; className?: string }) {
+  const config = getCategoryPlaceholderConfig(category)
+
+  return (
+    <div className={`relative bg-gradient-to-br ${config.gradient} ${config.darkGradient} flex items-center justify-center overflow-hidden ${className}`}>
+      {/* Subtle dot pattern overlay */}
+      <svg className="absolute inset-0 w-full h-full opacity-[0.06] pointer-events-none" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <pattern id={`dots-${category}`} x="0" y="0" width="16" height="16" patternUnits="userSpaceOnUse">
+            <circle cx="2" cy="2" r="1.2" fill="currentColor" />
+          </pattern>
+        </defs>
+        <rect width="100%" height="100%" fill={`url(#dots-${category})`} className="text-gray-500" />
+      </svg>
+      {/* Subtle diagonal lines overlay */}
+      <svg className="absolute inset-0 w-full h-full opacity-[0.03] pointer-events-none" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <pattern id={`lines-${category}`} x="0" y="0" width="20" height="20" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <line x1="0" y1="0" x2="0" y2="20" stroke="currentColor" strokeWidth="1" />
+          </pattern>
+        </defs>
+        <rect width="100%" height="100%" fill={`url(#lines-${category})`} className="text-gray-400" />
+      </svg>
+      <div className={`${config.iconColor} ${config.darkIconColor} opacity-60 group-hover:scale-110 group-hover:opacity-80 transition-all duration-300 relative z-10`}>
+        {config.icon}
+      </div>
+    </div>
+  )
+}
+
 // ── Main Component ─────────────────────────────────────────
 
 export default function MarketplaceView() {
@@ -352,11 +517,16 @@ export default function MarketplaceView() {
 
   // Filters
   const [searchQuery, setSearchQuery] = useState('')
+  const [searchInput, setSearchInput] = useState('')
+  const [isSearching, setIsSearching] = useState(false)
   const [selectedCategory, setSelectedCategory] = useState('all')
   const [selectedLocation, setSelectedLocation] = useState('all')
   const [selectedCondition, setSelectedCondition] = useState('all')
   const [selectedSort, setSelectedSort] = useState('recent')
   const [showFilters, setShowFilters] = useState(false)
+
+  // Debounce ref
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // Selected listing
   const [selectedListing, setSelectedListing] = useState<ListingItem | null>(null)
@@ -374,6 +544,32 @@ export default function MarketplaceView() {
   useEffect(() => {
     fetchListings()
   }, [])
+
+  // Debounced search effect
+  useEffect(() => {
+    if (debounceRef.current) {
+      clearTimeout(debounceRef.current)
+    }
+    if (searchInput === searchQuery) {
+      setIsSearching(false)
+      return
+    }
+    if (searchInput.trim() === '') {
+      setSearchQuery('')
+      setIsSearching(false)
+      return
+    }
+    setIsSearching(true)
+    debounceRef.current = setTimeout(() => {
+      setSearchQuery(searchInput)
+      setIsSearching(false)
+    }, 300)
+    return () => {
+      if (debounceRef.current) {
+        clearTimeout(debounceRef.current)
+      }
+    }
+  }, [searchInput])
 
   async function fetchListings() {
     setIsLoading(true)
@@ -446,6 +642,11 @@ export default function MarketplaceView() {
 
     return result
   }, [listings, selectedCategory, selectedLocation, selectedCondition, searchQuery, selectedSort])
+
+  // Listing stats
+  const newListingsCount = useMemo(() => {
+    return listings.filter(l => isListingNew(l.createdAt)).length
+  }, [listings])
 
   function toggleFavorite(id: string) {
     setFavorites(prev => {
@@ -562,7 +763,19 @@ export default function MarketplaceView() {
               <ShoppingBag className="h-5 w-5 text-emerald-600" />
               Marketplace
             </h1>
-            <p className="text-xs text-muted-foreground">Achetez et vendez a Conakry</p>
+            <p className="text-xs text-muted-foreground flex items-center gap-1.5">
+              {!isLoading && (
+                <>
+                  {filteredListings.length} annonce{filteredListings.length > 1 ? 's' : ''}
+                  {newListingsCount > 0 && (
+                    <Badge variant="secondary" className="h-4 px-1.5 text-[9px] font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400 border-0">
+                      {newListingsCount} nouvelle{newListingsCount > 1 ? 's' : ''}
+                    </Badge>
+                  )}
+                </>
+              )}
+              {isLoading && <Skeleton className="h-3 w-24" />}
+            </p>
           </div>
           <Button
             variant="ghost"
@@ -570,8 +783,14 @@ export default function MarketplaceView() {
             className="rounded-full"
             onClick={handleRefresh}
             disabled={isRefreshing}
+            title="Actualiser les annonces"
           >
-            <RefreshCw className={`h-4 w-4 ${isRefreshing ? 'animate-spin' : ''}`} />
+            <motion.div
+              animate={isRefreshing ? { rotate: 360 } : { rotate: 0 }}
+              transition={isRefreshing ? { duration: 1, repeat: Infinity, ease: 'linear' } : { duration: 0 }}
+            >
+              <RefreshCw className="h-4 w-4" />
+            </motion.div>
           </Button>
         </div>
       </header>
@@ -580,20 +799,31 @@ export default function MarketplaceView() {
         {/* ── Search Bar ── */}
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
           <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            {isSearching ? (
+              <Loader2 className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-emerald-500 animate-spin" />
+            ) : (
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            )}
             <Input
               placeholder="Rechercher une annonce..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-9 pr-10 rounded-xl h-11 bg-muted/50 border-border/50"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              className={`pl-9 pr-10 rounded-xl h-11 bg-muted/50 border-border/50 transition-colors ${
+                isSearching ? 'border-emerald-300 dark:border-emerald-700' : ''
+              }`}
             />
-            {searchQuery && (
+            {searchInput && !isSearching && (
               <button
-                onClick={() => setSearchQuery('')}
+                onClick={() => { setSearchInput(''); setSearchQuery('') }}
                 className="absolute right-3 top-1/2 -translate-y-1/2"
               >
                 <X className="h-4 w-4 text-muted-foreground hover:text-foreground" />
               </button>
+            )}
+            {isSearching && (
+              <div className="absolute right-3 top-1/2 -translate-y-1/2">
+                <span className="text-[10px] text-emerald-500 font-medium">Recherche...</span>
+              </div>
             )}
           </div>
         </motion.div>
@@ -749,8 +979,32 @@ export default function MarketplaceView() {
           </motion.div>
         )}
 
+        {/* ── Search Debouncing Skeleton ── */}
+        {isSearching && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"
+          >
+            {[0, 1, 2].map(i => (
+              <Card key={i} className="overflow-hidden">
+                <Skeleton className="h-40 w-full" />
+                <div className="p-3 space-y-2">
+                  <Skeleton className="h-4 w-3/4" />
+                  <Skeleton className="h-5 w-1/2" />
+                  <div className="flex justify-between">
+                    <Skeleton className="h-3 w-20" />
+                    <Skeleton className="h-3 w-12" />
+                  </div>
+                </div>
+              </Card>
+            ))}
+          </motion.div>
+        )}
+
         {/* ── Listings Grid ── */}
-        {isLoading ? (
+        {!isSearching && (isLoading ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {[0, 1, 2, 3, 4, 5].map(i => (
               <Card key={i} className="overflow-hidden">
@@ -766,7 +1020,7 @@ export default function MarketplaceView() {
               </Card>
             ))}
           </div>
-        ) : filteredListings.length === 0 ? (
+        ) : !isSearching && filteredListings.length === 0 ? (
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
@@ -786,6 +1040,7 @@ export default function MarketplaceView() {
               size="sm"
               className="mt-4 rounded-xl"
               onClick={() => {
+                setSearchInput('')
                 setSearchQuery('')
                 setSelectedCategory('all')
                 setSelectedLocation('all')
@@ -795,7 +1050,7 @@ export default function MarketplaceView() {
               Effacer les filtres
             </Button>
           </motion.div>
-        ) : (
+        ) : !isSearching && (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {filteredListings.map((listing, i) => (
               <motion.div
@@ -809,13 +1064,29 @@ export default function MarketplaceView() {
                   onClick={() => setSelectedListing(listing)}
                 >
                   {/* Image Placeholder */}
-                  <div className="relative h-40 bg-gradient-to-br from-emerald-50 to-emerald-100 dark:from-emerald-900/20 dark:to-emerald-800/20 flex items-center justify-center overflow-hidden">
-                    <div className="text-emerald-400 dark:text-emerald-600 opacity-60 group-hover:scale-110 transition-transform duration-300">
-                      {getCategoryIcon(listing.category)}
-                    </div>
+                  <div className="relative h-44">
+                    <CategoryImagePlaceholder
+                      category={listing.category}
+                      className="absolute inset-0 h-full w-full"
+                    />
+
+                    {/* NEW badge */}
+                    {isListingNew(listing.createdAt) && (
+                      <motion.div
+                        initial={{ scale: 0 }}
+                        animate={{ scale: 1 }}
+                        transition={{ type: 'spring', stiffness: 400, damping: 15 }}
+                        className="absolute top-2 left-2 z-10"
+                      >
+                        <Badge className="text-[9px] px-1.5 py-0 border-0 bg-emerald-500 text-white font-bold shadow-sm">
+                          NOUVEAU
+                        </Badge>
+                      </motion.div>
+                    )}
+
                     {/* Condition badge */}
                     {listing.condition && (
-                      <Badge className={`absolute top-2 left-2 text-[10px] px-1.5 py-0 border-0 ${
+                      <Badge className={`absolute ${isListingNew(listing.createdAt) ? 'top-9' : 'top-2'} left-2 text-[10px] px-1.5 py-0 border-0 z-10 ${
                         listing.condition === 'neuf'
                           ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300'
                           : listing.condition === 'occasion'
@@ -825,21 +1096,35 @@ export default function MarketplaceView() {
                         {listing.condition}
                       </Badge>
                     )}
+
                     {/* Favorite */}
                     <button
                       onClick={(e) => { e.stopPropagation(); toggleFavorite(listing.id) }}
-                      className="absolute top-2 right-2 w-7 h-7 rounded-full bg-white/80 dark:bg-black/40 backdrop-blur flex items-center justify-center hover:bg-white dark:hover:bg-black/60 transition-colors"
+                      className="absolute top-2 right-2 w-7 h-7 rounded-full bg-white/80 dark:bg-black/40 backdrop-blur flex items-center justify-center hover:bg-white dark:hover:bg-black/60 transition-colors z-10"
                     >
                       <Heart className={`h-3.5 w-3.5 ${favorites.has(listing.id) ? 'fill-red-500 text-red-500' : 'text-gray-500'}`} />
                     </button>
+
+                    {/* Price badge overlay in bottom-right */}
+                    <div className="absolute bottom-2 right-2 z-10">
+                      <Badge className="text-[10px] font-bold px-2 py-1 border-0 bg-white/90 dark:bg-black/70 backdrop-blur text-emerald-700 dark:text-emerald-400 shadow-sm">
+                        {formatGNF(listing.price)}
+                      </Badge>
+                    </div>
+
+                    {/* Seller avatar on image */}
+                    <div className="absolute bottom-2 left-2 z-10">
+                      <div className="w-6 h-6 rounded-full bg-white/90 dark:bg-black/70 backdrop-blur flex items-center justify-center shadow-sm border border-white/50">
+                        <span className="text-[8px] font-bold text-emerald-700 dark:text-emerald-400">
+                          {getSellerInitials(listing.sellerName)}
+                        </span>
+                      </div>
+                    </div>
                   </div>
 
                   {/* Content */}
-                  <CardContent className="p-3 space-y-2">
+                  <CardContent className="p-3 space-y-1.5">
                     <h3 className="text-sm font-semibold line-clamp-2 leading-tight">{listing.title}</h3>
-                    <p className="text-lg font-bold text-emerald-700 dark:text-emerald-400">
-                      {formatGNF(listing.price)}
-                    </p>
                     <div className="flex items-center gap-2 text-xs text-muted-foreground">
                       <span className="flex items-center gap-0.5">
                         <MapPin className="h-3 w-3 text-emerald-500" />
@@ -849,28 +1134,35 @@ export default function MarketplaceView() {
                         <Eye className="h-3 w-3" />
                         {listing.views}
                       </span>
+                      <span className="flex items-center gap-0.5 ml-auto">
+                        <Clock className="h-3 w-3" />
+                        {formatRelativeTime(listing.createdAt)}
+                      </span>
                     </div>
                     <div className="flex items-center justify-between pt-1 border-t border-border/50">
                       <div className="flex items-center gap-1.5">
                         <div className="w-5 h-5 rounded-full bg-emerald-100 dark:bg-emerald-900/40 flex items-center justify-center">
                           <span className="text-[9px] font-bold text-emerald-700 dark:text-emerald-400">
-                            {listing.sellerName.split(' ').map(n => n[0]).join('').slice(0, 2)}
+                            {getSellerInitials(listing.sellerName)}
                           </span>
                         </div>
                         <span className="text-[10px] text-muted-foreground truncate max-w-[80px]">
                           {listing.sellerName.split(' ')[0]}
                         </span>
+                        {listing.sellerRating && (
+                          <span className="flex items-center gap-0.5 text-[10px] text-amber-500">
+                            <Star className="h-2.5 w-2.5 fill-amber-500" />
+                            {listing.sellerRating}
+                          </span>
+                        )}
                       </div>
-                      <span className="text-[10px] text-muted-foreground">
-                        {formatRelativeTime(listing.createdAt)}
-                      </span>
                     </div>
                   </CardContent>
                 </Card>
               </motion.div>
             ))}
           </div>
-        )}
+        ))}
       </main>
 
       {/* ── FAB: Create Listing ── */}
@@ -954,12 +1246,26 @@ function ListingDetailDialog({
     <Dialog open={!!listing} onOpenChange={() => onClose()}>
       <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto mova-scrollbar p-0">
         {/* Image Area */}
-        <div className="relative h-56 sm:h-64 bg-gradient-to-br from-emerald-50 to-emerald-100 dark:from-emerald-900/20 dark:to-emerald-800/20 flex items-center justify-center">
-          <div className="text-emerald-400 dark:text-emerald-600 opacity-60">
-            {getCategoryIcon(listing.category)}
-          </div>
+        <div className="relative h-56 sm:h-64">
+          <CategoryImagePlaceholder
+            category={listing.category}
+            className="absolute inset-0 h-full w-full"
+          />
+          {/* NEW badge */}
+          {isListingNew(listing.createdAt) && (
+            <motion.div
+              initial={{ scale: 0 }}
+              animate={{ scale: 1 }}
+              transition={{ type: 'spring', stiffness: 400, damping: 15 }}
+              className="absolute top-3 left-3 z-10"
+            >
+              <Badge className="text-[10px] px-2 py-0.5 border-0 bg-emerald-500 text-white font-bold shadow-sm">
+                NOUVEAU
+              </Badge>
+            </motion.div>
+          )}
           {listing.condition && (
-            <Badge className={`absolute top-3 left-3 text-xs px-2 py-0.5 border-0 ${
+            <Badge className={`absolute ${isListingNew(listing.createdAt) ? 'top-12' : 'top-3'} left-3 text-xs px-2 py-0.5 border-0 z-10 ${
               listing.condition === 'neuf'
                 ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300'
                 : listing.condition === 'occasion'
@@ -971,10 +1277,16 @@ function ListingDetailDialog({
           )}
           <button
             onClick={onToggleFavorite}
-            className="absolute top-3 right-3 w-9 h-9 rounded-full bg-white/80 dark:bg-black/40 backdrop-blur flex items-center justify-center hover:bg-white dark:hover:bg-black/60 transition-colors"
+            className="absolute top-3 right-3 w-9 h-9 rounded-full bg-white/80 dark:bg-black/40 backdrop-blur flex items-center justify-center hover:bg-white dark:hover:bg-black/60 transition-colors z-10"
           >
             <Heart className={`h-5 w-5 ${isFavorite ? 'fill-red-500 text-red-500' : 'text-gray-500'}`} />
           </button>
+          {/* Price badge */}
+          <div className="absolute bottom-3 right-3 z-10">
+            <Badge className="text-xs font-bold px-3 py-1.5 border-0 bg-white/90 dark:bg-black/70 backdrop-blur text-emerald-700 dark:text-emerald-400 shadow-md">
+              {formatGNF(listing.price)}
+            </Badge>
+          </div>
         </div>
 
         <div className="p-4 space-y-4">
@@ -1027,7 +1339,7 @@ function ListingDetailDialog({
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-full bg-emerald-100 dark:bg-emerald-900/40 flex items-center justify-center">
                 <span className="text-sm font-bold text-emerald-700 dark:text-emerald-400">
-                  {listing.sellerName.split(' ').map(n => n[0]).join('').slice(0, 2)}
+                  {getSellerInitials(listing.sellerName)}
                 </span>
               </div>
               <div className="flex-1">
@@ -1158,6 +1470,7 @@ function CreateListingDialog({
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [uploadedPhotos, setUploadedPhotos] = useState<string[]>([])
   const [showPhotoUpload, setShowPhotoUpload] = useState(false)
+  const [showSuccess, setShowSuccess] = useState(false)
 
   const STEPS = [
     { label: 'Catégorie', icon: <Package className="h-4 w-4" /> },
@@ -1165,6 +1478,17 @@ function CreateListingDialog({
     { label: 'Localisation', icon: <MapPin className="h-4 w-4" /> },
     { label: 'Prix', icon: <Star className="h-4 w-4" /> },
   ]
+
+  function resetForm() {
+    setStep(0)
+    setTitle('')
+    setDescription('')
+    setPrice('')
+    setCategory('')
+    setCondition('occasion')
+    setLocation('')
+    setUploadedPhotos([])
+  }
 
   function handleNext() {
     if (step === 0 && !category) {
@@ -1195,15 +1519,7 @@ function CreateListingDialog({
     setIsSubmitting(true)
     try {
       await onSubmit({ title, description, price, category, condition, location })
-      // Reset form on success
-      setStep(0)
-      setTitle('')
-      setDescription('')
-      setPrice('')
-      setCategory('')
-      setCondition('occasion')
-      setLocation('')
-      setUploadedPhotos([])
+      setShowSuccess(true)
     } catch {
       // Error already handled by parent
     } finally {
@@ -1211,226 +1527,321 @@ function CreateListingDialog({
     }
   }
 
+  // Auto-close success after 2.5s
+  useEffect(() => {
+    if (showSuccess) {
+      const timer = setTimeout(() => {
+        setShowSuccess(false)
+        resetForm()
+        onClose()
+      }, 2500)
+      return () => clearTimeout(timer)
+    }
+  }, [showSuccess])
+
+  // Reset form when dialog closes
+  useEffect(() => {
+    if (!open) {
+      resetForm()
+      setShowSuccess(false)
+    }
+  }, [open])
+
   return (
     <Dialog open={open} onOpenChange={() => { onClose(); setStep(0) }}>
       <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto mova-scrollbar">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Plus className="h-5 w-5 text-emerald-600" />
-            Publier une annonce
-          </DialogTitle>
-          <DialogDescription>
-            Vendez vos produits et services a Conakry en quelques étapes.
-          </DialogDescription>
-        </DialogHeader>
-
-        {/* Step indicator */}
-        <div className="flex items-center gap-1 mb-4">
-          {STEPS.map((s, i) => (
-            <div key={i} className="flex-1 flex flex-col items-center gap-1">
-              <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-all ${
-                i === step
-                  ? 'bg-emerald-600 text-white shadow-md'
-                  : i < step
-                    ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400'
-                    : 'bg-muted text-muted-foreground'
-              }`}>
-                {i < step ? <Check className="h-4 w-4" /> : <span>{i + 1}</span>}
-              </div>
-              <span className="text-[10px] text-muted-foreground hidden sm:block">{s.label}</span>
-            </div>
-          ))}
-        </div>
-
-        {/* Step Content */}
         <AnimatePresence mode="wait">
-          {step === 0 && (
-            <motion.div key="step-0" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="space-y-3">
-              <p className="text-sm font-medium mb-2">Choisissez une catégorie</p>
-              <div className="grid grid-cols-2 gap-2">
-                {CATEGORIES.filter(c => c.value !== 'all').map(cat => (
-                  <button
-                    key={cat.value}
-                    onClick={() => setCategory(cat.value)}
-                    className={`flex items-center gap-2 p-3 rounded-xl text-xs font-medium transition-all border ${
-                      category === cat.value
-                        ? 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-400 shadow-sm'
-                        : 'border-border hover:border-emerald-300 text-foreground bg-card'
-                    }`}
-                  >
-                    <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${cat.color}`}>
-                      {cat.icon}
+          {showSuccess ? (
+            /* ── Success Animation ── */
+            <motion.div
+              key="success"
+              initial={{ opacity: 0, scale: 0.8 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.8 }}
+              className="flex flex-col items-center justify-center py-12 text-center"
+            >
+              <motion.div
+                initial={{ scale: 0 }}
+                animate={{ scale: 1 }}
+                transition={{ type: 'spring', stiffness: 300, damping: 20, delay: 0.1 }}
+                className="w-20 h-20 rounded-full bg-emerald-100 dark:bg-emerald-900/40 flex items-center justify-center mb-6"
+              >
+                <motion.div
+                  initial={{ scale: 0, rotate: -180 }}
+                  animate={{ scale: 1, rotate: 0 }}
+                  transition={{ type: 'spring', stiffness: 300, damping: 15, delay: 0.3 }}
+                >
+                  <Check className="h-10 w-10 text-emerald-600 dark:text-emerald-400" />
+                </motion.div>
+              </motion.div>
+
+              <motion.h2
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.4 }}
+                className="text-xl font-bold text-emerald-700 dark:text-emerald-400 mb-2"
+              >
+                Annonce publiee !
+              </motion.h2>
+
+              <motion.p
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.5 }}
+                className="text-sm text-muted-foreground max-w-[240px]"
+              >
+                Votre annonce est maintenant visible par les acheteurs de Conakry.
+              </motion.p>
+
+              {/* Sparkle animations */}
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: [0, 1, 0] }}
+                transition={{ duration: 2, delay: 0.3, repeat: 2 }}
+                className="absolute top-8 left-12"
+              >
+                <Sparkles className="h-5 w-5 text-emerald-400" />
+              </motion.div>
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: [0, 1, 0] }}
+                transition={{ duration: 2, delay: 0.6, repeat: 2 }}
+                className="absolute top-12 right-16"
+              >
+                <Sparkles className="h-4 w-4 text-amber-400" />
+              </motion.div>
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: [0, 1, 0] }}
+                transition={{ duration: 2, delay: 0.9, repeat: 2 }}
+                className="absolute bottom-20 left-20"
+              >
+                <Sparkles className="h-3 w-3 text-emerald-300" />
+              </motion.div>
+            </motion.div>
+          ) : (
+            /* ── Normal Form ── */
+            <motion.div key="form" exit={{ opacity: 0, scale: 0.95 }}>
+              <DialogHeader>
+                <DialogTitle className="flex items-center gap-2">
+                  <Plus className="h-5 w-5 text-emerald-600" />
+                  Publier une annonce
+                </DialogTitle>
+                <DialogDescription>
+                  Vendez vos produits et services a Conakry en quelques étapes.
+                </DialogDescription>
+              </DialogHeader>
+
+              {/* Step indicator */}
+              <div className="flex items-center gap-1 mb-4 mt-4">
+                {STEPS.map((s, i) => (
+                  <div key={i} className="flex-1 flex flex-col items-center gap-1">
+                    <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-all ${
+                      i === step
+                        ? 'bg-emerald-600 text-white shadow-md'
+                        : i < step
+                          ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400'
+                          : 'bg-muted text-muted-foreground'
+                    }`}>
+                      {i < step ? <Check className="h-4 w-4" /> : <span>{i + 1}</span>}
                     </div>
-                    {cat.label}
-                  </button>
+                    <span className="text-[10px] text-muted-foreground hidden sm:block">{s.label}</span>
+                  </div>
                 ))}
               </div>
-            </motion.div>
-          )}
 
-          {step === 1 && (
-            <motion.div key="step-1" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="space-y-3">
-              <div className="space-y-1.5">
-                <Label className="text-xs font-medium">Titre *</Label>
-                <Input
-                  placeholder="Ex: Samsung Galaxy A54"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  className="rounded-lg"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label className="text-xs font-medium">Description</Label>
-                <Textarea
-                  placeholder="Décrivez votre article en détail..."
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  className="rounded-lg min-h-[100px] mova-scrollbar"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label className="text-xs font-medium">Condition</Label>
-                <div className="flex gap-2">
-                  {['neuf', 'occasion', 'reconditionné'].map(cond => (
-                    <button
-                      key={cond}
-                      onClick={() => setCondition(cond)}
-                      className={`flex-1 py-2 rounded-lg text-xs font-medium transition-all border capitalize ${
-                        condition === cond
-                          ? 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-400'
-                          : 'border-border hover:border-emerald-300 text-foreground bg-card'
-                      }`}
-                    >
-                      {cond}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowPhotoUpload(true)}
-                className="flex items-center gap-2 p-3 rounded-lg bg-muted/50 border border-dashed border-border hover:border-emerald-400 hover:bg-emerald-50/50 dark:hover:bg-emerald-900/10 transition-colors cursor-pointer"
-              >
-                <Camera className="h-4 w-4 text-muted-foreground" />
-                <span className="text-xs text-muted-foreground">
-                  {uploadedPhotos.length > 0 ? `${uploadedPhotos.length} photo${uploadedPhotos.length > 1 ? 's' : ''} ajoutee${uploadedPhotos.length > 1 ? 's' : ''}` : 'Ajouter des photos'}
-                </span>
-              </button>
-            </motion.div>
-          )}
-
-          {step === 2 && (
-            <motion.div key="step-2" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="space-y-3">
-              <div className="space-y-1.5">
-                <Label className="text-xs font-medium flex items-center gap-1">
-                  <MapPin className="h-3.5 w-3.5 text-emerald-600" />
-                  Commune *
-                </Label>
-                <Select value={location} onValueChange={setLocation}>
-                  <SelectTrigger className="rounded-lg">
-                    <SelectValue placeholder="Sélectionnez votre commune" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {CONAKRY_COMMUNES.map(c => (
-                      <SelectItem key={c} value={c}>{c}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800">
-                <div className="flex items-center gap-2 mb-1">
-                  <MapPin className="h-4 w-4 text-emerald-600" />
-                  <span className="text-sm font-semibold text-emerald-800 dark:text-emerald-300">13 communes de Conakry</span>
-                </div>
-                <p className="text-xs text-emerald-600 dark:text-emerald-400">
-                  Sélectionnez la commune ou se trouve votre article pour aider les acheteurs proches a vous trouver.
-                </p>
-              </div>
-            </motion.div>
-          )}
-
-          {step === 3 && (
-            <motion.div key="step-3" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="space-y-4">
-              <div className="space-y-1.5">
-                <Label className="text-xs font-medium">Prix (GNF) *</Label>
-                <Input
-                  type="number"
-                  placeholder="Ex: 500000"
-                  value={price}
-                  onChange={(e) => setPrice(e.target.value)}
-                  className="rounded-lg text-lg font-bold"
-                />
-                {price && Number(price) > 0 && (
-                  <p className="text-sm font-semibold text-emerald-600">{formatGNF(Number(price))}</p>
+              {/* Step Content */}
+              <AnimatePresence mode="wait">
+                {step === 0 && (
+                  <motion.div key="step-0" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="space-y-3">
+                    <p className="text-sm font-medium mb-2">Choisissez une catégorie</p>
+                    <div className="grid grid-cols-2 gap-2">
+                      {CATEGORIES.filter(c => c.value !== 'all').map(cat => (
+                        <button
+                          key={cat.value}
+                          onClick={() => setCategory(cat.value)}
+                          className={`flex items-center gap-2 p-3 rounded-xl text-xs font-medium transition-all border ${
+                            category === cat.value
+                              ? 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-400 shadow-sm'
+                              : 'border-border hover:border-emerald-300 text-foreground bg-card'
+                          }`}
+                        >
+                          <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${cat.color}`}>
+                            {cat.icon}
+                          </div>
+                          {cat.label}
+                        </button>
+                      ))}
+                    </div>
+                  </motion.div>
                 )}
-              </div>
 
-              <Separator />
+                {step === 1 && (
+                  <motion.div key="step-1" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="space-y-3">
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-medium">Titre *</Label>
+                      <Input
+                        placeholder="Ex: Samsung Galaxy A54"
+                        value={title}
+                        onChange={(e) => setTitle(e.target.value)}
+                        className="rounded-lg"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-medium">Description</Label>
+                      <Textarea
+                        placeholder="Décrivez votre article en détail..."
+                        value={description}
+                        onChange={(e) => setDescription(e.target.value)}
+                        className="rounded-lg min-h-[100px] mova-scrollbar"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-medium">Condition</Label>
+                      <div className="flex gap-2">
+                        {['neuf', 'occasion', 'reconditionné'].map(cond => (
+                          <button
+                            key={cond}
+                            onClick={() => setCondition(cond)}
+                            className={`flex-1 py-2 rounded-lg text-xs font-medium transition-all border capitalize ${
+                              condition === cond
+                                ? 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-400'
+                                : 'border-border hover:border-emerald-300 text-foreground bg-card'
+                            }`}
+                          >
+                            {cond}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowPhotoUpload(true)}
+                      className="flex items-center gap-2 p-3 rounded-lg bg-muted/50 border border-dashed border-border hover:border-emerald-400 hover:bg-emerald-50/50 dark:hover:bg-emerald-900/10 transition-colors cursor-pointer"
+                    >
+                      <Camera className="h-4 w-4 text-muted-foreground" />
+                      <span className="text-xs text-muted-foreground">
+                        {uploadedPhotos.length > 0 ? `${uploadedPhotos.length} photo${uploadedPhotos.length > 1 ? 's' : ''} ajoutee${uploadedPhotos.length > 1 ? 's' : ''}` : 'Ajouter des photos'}
+                      </span>
+                    </button>
+                  </motion.div>
+                )}
 
-              {/* Summary */}
-              <div className="space-y-2 p-3 rounded-xl bg-muted/50 border">
-                <p className="text-xs font-semibold text-muted-foreground uppercase">Résumé de l'annonce</p>
-                <div className="space-y-1.5">
-                  <div className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">Titre</span>
-                    <span className="font-medium text-right max-w-[200px] truncate">{title || '-'}</span>
-                  </div>
-                  <div className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">Catégorie</span>
-                    <span className="font-medium">{getCategoryInfo(category).label}</span>
-                  </div>
-                  <div className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">Condition</span>
-                    <span className="font-medium capitalize">{condition}</span>
-                  </div>
-                  <div className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">Localisation</span>
-                    <span className="font-medium">{location || '-'}</span>
-                  </div>
-                  <div className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">Prix</span>
-                    <span className="font-bold text-emerald-700 dark:text-emerald-400">
-                      {price && Number(price) > 0 ? formatGNF(Number(price)) : '-'}
-                    </span>
-                  </div>
-                </div>
+                {step === 2 && (
+                  <motion.div key="step-2" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="space-y-3">
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-medium flex items-center gap-1">
+                        <MapPin className="h-3.5 w-3.5 text-emerald-600" />
+                        Commune *
+                      </Label>
+                      <Select value={location} onValueChange={setLocation}>
+                        <SelectTrigger className="rounded-lg">
+                          <SelectValue placeholder="Sélectionnez votre commune" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {CONAKRY_COMMUNES.map(c => (
+                            <SelectItem key={c} value={c}>{c}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800">
+                      <div className="flex items-center gap-2 mb-1">
+                        <MapPin className="h-4 w-4 text-emerald-600" />
+                        <span className="text-sm font-semibold text-emerald-800 dark:text-emerald-300">13 communes de Conakry</span>
+                      </div>
+                      <p className="text-xs text-emerald-600 dark:text-emerald-400">
+                        Sélectionnez la commune ou se trouve votre article pour aider les acheteurs proches a vous trouver.
+                      </p>
+                    </div>
+                  </motion.div>
+                )}
+
+                {step === 3 && (
+                  <motion.div key="step-3" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="space-y-4">
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-medium">Prix (GNF) *</Label>
+                      <Input
+                        type="number"
+                        placeholder="Ex: 500000"
+                        value={price}
+                        onChange={(e) => setPrice(e.target.value)}
+                        className="rounded-lg text-lg font-bold"
+                      />
+                      {price && Number(price) > 0 && (
+                        <p className="text-sm font-semibold text-emerald-600">{formatGNF(Number(price))}</p>
+                      )}
+                    </div>
+
+                    <Separator />
+
+                    {/* Summary */}
+                    <div className="space-y-2 p-3 rounded-xl bg-muted/50 border">
+                      <p className="text-xs font-semibold text-muted-foreground uppercase">Résumé de l'annonce</p>
+                      <div className="space-y-1.5">
+                        <div className="flex justify-between text-sm">
+                          <span className="text-muted-foreground">Titre</span>
+                          <span className="font-medium text-right max-w-[200px] truncate">{title || '-'}</span>
+                        </div>
+                        <div className="flex justify-between text-sm">
+                          <span className="text-muted-foreground">Catégorie</span>
+                          <span className="font-medium">{getCategoryInfo(category).label}</span>
+                        </div>
+                        <div className="flex justify-between text-sm">
+                          <span className="text-muted-foreground">Condition</span>
+                          <span className="font-medium capitalize">{condition}</span>
+                        </div>
+                        <div className="flex justify-between text-sm">
+                          <span className="text-muted-foreground">Localisation</span>
+                          <span className="font-medium">{location || '-'}</span>
+                        </div>
+                        <div className="flex justify-between text-sm">
+                          <span className="text-muted-foreground">Prix</span>
+                          <span className="font-bold text-emerald-700 dark:text-emerald-400">
+                            {price && Number(price) > 0 ? formatGNF(Number(price)) : '-'}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              {/* Navigation */}
+              <div className="flex gap-2 pt-2">
+                {step > 0 && (
+                  <Button variant="outline" className="flex-1 rounded-xl" onClick={handlePrev}>
+                    Retour
+                  </Button>
+                )}
+                {step < STEPS.length - 1 ? (
+                  <Button className="flex-1 mova-gradient text-white hover:opacity-90 rounded-xl" onClick={handleNext}>
+                    Suivant
+                    <ChevronRight className="h-4 w-4 ml-1" />
+                  </Button>
+                ) : (
+                  <Button
+                    className="flex-1 mova-gradient text-white hover:opacity-90 rounded-xl font-semibold"
+                    onClick={handlePublish}
+                    disabled={isSubmitting}
+                  >
+                    {isSubmitting ? (
+                      <>
+                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                        Publication...
+                      </>
+                    ) : (
+                      <>
+                        <Check className="h-4 w-4 mr-2" />
+                        Publier l'annonce
+                      </>
+                    )}
+                  </Button>
+                )}
               </div>
             </motion.div>
           )}
         </AnimatePresence>
-
-        {/* Navigation */}
-        <div className="flex gap-2 pt-2">
-          {step > 0 && (
-            <Button variant="outline" className="flex-1 rounded-xl" onClick={handlePrev}>
-              Retour
-            </Button>
-          )}
-          {step < STEPS.length - 1 ? (
-            <Button className="flex-1 mova-gradient text-white hover:opacity-90 rounded-xl" onClick={handleNext}>
-              Suivant
-              <ChevronRight className="h-4 w-4 ml-1" />
-            </Button>
-          ) : (
-            <Button
-              className="flex-1 mova-gradient text-white hover:opacity-90 rounded-xl font-semibold"
-              onClick={handlePublish}
-              disabled={isSubmitting}
-            >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                  Publication...
-                </>
-              ) : (
-                <>
-                  <Check className="h-4 w-4 mr-2" />
-                  Publier l'annonce
-                </>
-              )}
-            </Button>
-          )}
-        </div>
       </DialogContent>
 
       {/* Photo Upload Dialog */}
@@ -1483,6 +1894,3 @@ function CreateListingDialog({
     </Dialog>
   )
 }
-
-// ── Clock icon (lucide) ──
-// Clock is imported from lucide-react above

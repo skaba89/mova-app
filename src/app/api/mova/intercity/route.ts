@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { db } from '@/lib/db';
 
 export const runtime = 'nodejs';
 
@@ -17,30 +16,50 @@ const INTERCITY_PER_KM: Record<string, number> = {
 };
 
 // Popular intercity routes with distances (km)
-const POPULAR_ROUTES: Record<string, number> = {
-  'Conakry-Kindia': 150,
-  'Conakry-Labé': 350,
-  'Conakry-Kankan': 600,
-  'Conakry-Nzérékoré': 900,
-  'Conakry-Boké': 200,
-  'Conakry-Mamou': 250,
-  'Conakry-Faranah': 450,
-  'Conakry-Siguiri': 700,
-  'Conakry-Dubreka': 70,
-  'Conakry-Coyah': 50,
-  'Conakry-Fria': 160,
-  'Conakry-Béyla': 850,
-  'Conakry-Kissidougou': 700,
-  'Conakry-Macenta': 800,
-  'Conakry-Lola': 950,
-  'Conakry-Forécariah': 100,
-};
+const POPULAR_ROUTES = [
+  { id: 'r1', departure: 'Conakry', arrival: 'Kindia', distance: 150, estimatedDuration: 150, frequency: 'quotidien', departures: ['06:00', '08:00', '10:00', '14:00', '16:00'] },
+  { id: 'r2', departure: 'Conakry', arrival: 'Labe', distance: 350, estimatedDuration: 350, frequency: 'quotidien', departures: ['06:00', '07:30', '19:00'] },
+  { id: 'r3', departure: 'Conakry', arrival: 'Kankan', distance: 600, estimatedDuration: 600, frequency: 'journalier', departures: ['05:30', '07:00', '18:00'] },
+  { id: 'r4', departure: 'Conakry', arrival: 'Nzerekore', distance: 900, estimatedDuration: 900, frequency: 'journalier', departures: ['05:00', '17:00'] },
+  { id: 'r5', departure: 'Conakry', arrival: 'Boke', distance: 200, estimatedDuration: 200, frequency: 'quotidien', departures: ['06:00', '08:00', '10:00', '14:00'] },
+  { id: 'r6', departure: 'Conakry', arrival: 'Mamou', distance: 250, estimatedDuration: 250, frequency: 'quotidien', departures: ['06:30', '08:00', '15:00'] },
+  { id: 'r7', departure: 'Conakry', arrival: 'Faranah', distance: 450, estimatedDuration: 450, frequency: 'journalier', departures: ['06:00', '07:30', '18:00'] },
+  { id: 'r8', departure: 'Conakry', arrival: 'Siguiri', distance: 700, estimatedDuration: 700, frequency: 'hebdomadaire', departures: ['05:00', '17:00'] },
+  { id: 'r9', departure: 'Conakry', arrival: 'Dubreka', distance: 70, estimatedDuration: 70, frequency: 'quotidien', departures: ['06:00', '07:00', '08:00', '09:00', '10:00', '12:00', '14:00', '16:00'] },
+  { id: 'r10', departure: 'Conakry', arrival: 'Coyah', distance: 50, estimatedDuration: 50, frequency: 'quotidien', departures: ['06:00', '07:00', '08:00', '09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00'] },
+  { id: 'r11', departure: 'Conakry', arrival: 'Fria', distance: 160, estimatedDuration: 160, frequency: 'quotidien', departures: ['07:00', '09:00', '14:00'] },
+  { id: 'r12', departure: 'Conakry', arrival: 'Forecariah', distance: 100, estimatedDuration: 100, frequency: 'quotidien', departures: ['06:30', '08:00', '10:00', '14:00', '16:00'] },
+  { id: 'r13', departure: 'Conakry', arrival: 'Kissidougou', distance: 700, estimatedDuration: 700, frequency: 'hebdomadaire', departures: ['06:00', '18:00'] },
+  { id: 'r14', departure: 'Conakry', arrival: 'Macenta', distance: 800, estimatedDuration: 800, frequency: 'hebdomadaire', departures: ['05:30', '17:30'] },
+  { id: 'r15', departure: 'Conakry', arrival: 'Lola', distance: 950, estimatedDuration: 950, frequency: 'hebdomadaire', departures: ['05:00'] },
+  { id: 'r16', departure: 'Conakry', arrival: 'Beyla', distance: 850, estimatedDuration: 850, frequency: 'hebdomadaire', departures: ['05:00', '17:00'] },
+];
 
-function getRouteDistance(departure: string, arrival: string): number {
-  const key1 = `${departure}-${arrival}`;
-  const key2 = `${arrival}-${departure}`;
-  return POPULAR_ROUTES[key1] || POPULAR_ROUTES[key2] || 300;
-}
+const AVAILABLE_VEHICLES = [
+  { type: 'bus_shared', label: 'Bus partage', icon: 'bus', capacity: 50, comfort: 'standard' },
+  { type: 'car_shared', label: 'Voiture partagee', icon: 'car', capacity: 4, comfort: 'confortable' },
+  { type: 'car_private', label: 'Voiture privee', icon: 'car', capacity: 4, comfort: 'premium' },
+];
+
+const DEMO_CITIES = [
+  { name: 'Conakry', region: 'Conakry' },
+  { name: 'Kindia', region: 'Kindia' },
+  { name: 'Labe', region: 'Labe' },
+  { name: 'Kankan', region: 'Kankan' },
+  { name: 'Nzerekore', region: 'Nzerekore' },
+  { name: 'Boke', region: 'Boke' },
+  { name: 'Mamou', region: 'Mamou' },
+  { name: 'Faranah', region: 'Faranah' },
+  { name: 'Siguiri', region: 'Siguiri' },
+  { name: 'Dubreka', region: 'Kindia' },
+  { name: 'Coyah', region: 'Kindia' },
+  { name: 'Fria', region: 'Boke' },
+  { name: 'Forecariah', region: 'Kindia' },
+  { name: 'Kissidougou', region: 'Nzerekore' },
+  { name: 'Macenta', region: 'Nzerekore' },
+  { name: 'Lola', region: 'Nzerekore' },
+  { name: 'Beyla', region: 'Nzerekore' },
+];
 
 function calculateFare(distance: number, vehicleType: string): number {
   const base = INTERCITY_BASE_FARE[vehicleType] || INTERCITY_BASE_FARE.bus_shared;
@@ -50,71 +69,56 @@ function calculateFare(distance: number, vehicleType: string): number {
 
 export async function GET(request: NextRequest) {
   try {
-    const userId = request.headers.get('x-user-id');
-
-    if (!userId) {
-      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 401 });
-    }
-
     const { searchParams } = request.nextUrl;
     const departureCity = searchParams.get('departureCity');
     const arrivalCity = searchParams.get('arrivalCity');
-    const status = searchParams.get('status');
-    const vehicleType = searchParams.get('vehicleType');
-    const limit = parseInt(searchParams.get('limit') || '20', 10);
-    const offset = parseInt(searchParams.get('offset') || '0', 10);
 
-    // If no specific filters, return available routes info
-    if (!departureCity && !arrivalCity && !status) {
-      const cities = [
-        'Conakry', 'Kindia', 'Labé', 'Kankan', 'Nzérékoré',
-        'Boké', 'Mamou', 'Faranah', 'Siguiri', 'Dubreka',
-        'Coyah', 'Fria', 'Forécariah', 'Kissidougou', 'Macenta', 'Lola', 'Béyla'
-      ];
-      const routes = Object.entries(POPULAR_ROUTES).map(([key, distance]) => {
-        const [dep, arr] = key.split('-');
-        return {
-          route: key,
-          departure: dep,
-          arrival: arr,
-          distance,
-          fares: {
-            bus_shared: calculateFare(distance, 'bus_shared'),
-            car_shared: calculateFare(distance, 'car_shared'),
-            car_private: calculateFare(distance, 'car_private'),
-          },
-        };
-      });
-      return NextResponse.json({ routes, cities });
+    // Return available routes with fares
+    let routes = POPULAR_ROUTES.map((route) => ({
+      id: route.id,
+      route: `${route.departure}-${route.arrival}`,
+      departureCity: route.departure,
+      arrivalCity: route.arrival,
+      distance: route.distance,
+      estimatedDuration: route.estimatedDuration,
+      frequency: route.frequency,
+      departures: route.departures,
+      fares: {
+        bus_shared: calculateFare(route.distance, 'bus_shared'),
+        car_shared: calculateFare(route.distance, 'car_shared'),
+        car_private: calculateFare(route.distance, 'car_private'),
+      },
+    }));
+
+    // Filter by departure city if provided
+    if (departureCity) {
+      routes = routes.filter(
+        (r) =>
+          r.departureCity.toLowerCase() === departureCity.toLowerCase()
+      );
     }
 
-    // Filtered rides listing — only user's own rides
-    const where: Record<string, unknown> = { passengerId: userId };
-    if (status) where.status = status;
-    if (departureCity) where.departureCity = departureCity;
-    if (arrivalCity) where.arrivalCity = arrivalCity;
-    if (vehicleType) where.vehicleType = vehicleType;
+    // Filter by arrival city if provided
+    if (arrivalCity) {
+      routes = routes.filter(
+        (r) =>
+          r.arrivalCity.toLowerCase() === arrivalCity.toLowerCase()
+      );
+    }
 
-    const [rides, total] = await Promise.all([
-      db.intercityRide.findMany({
-        where,
-        include: {
-          passenger: {
-            select: { id: true, name: true, phone: true, avatar: true },
-          },
-        },
-        orderBy: { scheduledDate: 'asc' },
-        take: Math.min(limit, 100),
-        skip: offset,
-      }),
-      db.intercityRide.count({ where }),
-    ]);
-
-    return NextResponse.json({ rides, total });
+    return NextResponse.json({
+      success: true,
+      data: {
+        routes,
+        vehicles: AVAILABLE_VEHICLES,
+        cities: DEMO_CITIES,
+        totalRoutes: routes.length,
+      },
+    });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Erreur serveur';
     return NextResponse.json(
-      { error: `Erreur lors de la récupération des trajets: ${message}` },
+      { success: false, error: `Erreur lors de la recuperation des trajets: ${message}` },
       { status: 500 }
     );
   }
@@ -122,31 +126,30 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const userId = request.headers.get('x-user-id');
-
-    if (!userId) {
-      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 401 });
-    }
-
     const body = await request.json();
     const {
       departureCity,
       arrivalCity,
-      pickupAddress,
-      dropoffAddress,
-      pickupLat,
-      pickupLng,
-      dropoffLat,
-      dropoffLng,
       scheduledDate,
       vehicleType,
       seats,
+      passengerName,
+      passengerPhone,
       estimatedFare,
+      paymentMethod,
     } = body;
 
+    // Validate required fields
     if (!departureCity || !arrivalCity || !scheduledDate) {
       return NextResponse.json(
-        { error: 'Champs requis manquants: departureCity, arrivalCity, scheduledDate' },
+        { success: false, error: 'Champs requis manquants: departureCity, arrivalCity, scheduledDate' },
+        { status: 400 }
+      );
+    }
+
+    if (!passengerName || !passengerPhone) {
+      return NextResponse.json(
+        { success: false, error: 'Champs requis manquants: passengerName, passengerPhone' },
         { status: 400 }
       );
     }
@@ -156,55 +159,85 @@ export async function POST(request: NextRequest) {
     const vType = vehicleType || 'bus_shared';
     if (!validTypes.includes(vType)) {
       return NextResponse.json(
-        { error: 'Type de véhicule invalide. Choisissez: bus_shared, car_shared, car_private' },
+        { success: false, error: 'Type de vehicule invalide. Choisissez: bus_shared, car_shared, car_private' },
         { status: 400 }
       );
     }
 
-    // Calculate fare if not provided
-    const distance = getRouteDistance(departureCity, arrivalCity);
+    // Validate payment method
+    const validPaymentMethods = ['cash', 'mobile_money', 'wallet', 'card'];
+    const pMethod = paymentMethod || 'cash';
+    if (pMethod && !validPaymentMethods.includes(pMethod)) {
+      return NextResponse.json(
+        { success: false, error: 'Methode de paiement invalide. Choisissez: cash, mobile_money, wallet, card' },
+        { status: 400 }
+      );
+    }
+
+    // Find the route to get distance
+    const route = POPULAR_ROUTES.find(
+      (r) =>
+        (r.departure.toLowerCase() === departureCity.toLowerCase() &&
+          r.arrival.toLowerCase() === arrivalCity.toLowerCase()) ||
+        (r.arrival.toLowerCase() === departureCity.toLowerCase() &&
+          r.departure.toLowerCase() === arrivalCity.toLowerCase())
+    );
+    const distance = route?.distance || 300;
+    const duration = route?.estimatedDuration || Math.round(distance * 1); // ~60 km/h average
     const fare = estimatedFare || calculateFare(distance, vType);
 
     // Validate scheduled date is in the future
     const scheduled = new Date(scheduledDate);
+    if (isNaN(scheduled.getTime())) {
+      return NextResponse.json(
+        { success: false, error: 'Date invalide. Format attendu: YYYY-MM-DDTHH:mm:ss.sssZ' },
+        { status: 400 }
+      );
+    }
     if (scheduled <= new Date()) {
       return NextResponse.json(
-        { error: 'La date prévue doit être dans le futur' },
+        { success: false, error: 'La date prevue doit etre dans le futur' },
         { status: 400 }
       );
     }
 
-    // Use userId from headers as passengerId
-    const ride = await db.intercityRide.create({
-      data: {
-        passengerId: userId,
-        departureCity,
-        arrivalCity,
-        pickupAddress: pickupAddress || departureCity,
-        pickupLat: parseFloat(pickupLat) || 9.5090,
-        pickupLng: parseFloat(pickupLng) || -13.7120,
-        dropoffAddress: dropoffAddress || arrivalCity,
-        dropoffLat: parseFloat(dropoffLat) || 9.5090,
-        dropoffLng: parseFloat(dropoffLng) || -13.7120,
-        vehicleType: vType,
-        seats: parseInt(seats, 10) || 1,
-        scheduledDate: scheduled,
-        estimatedFare: fare,
-        distance,
-        duration: Math.round(distance / 60 * 60), // rough estimate: 60 km/h
-      },
-      include: {
-        passenger: {
-          select: { id: true, name: true, phone: true, avatar: true },
-        },
-      },
-    });
+    // Validate seats
+    const numSeats = parseInt(seats, 10) || 1;
+    if (numSeats < 1 || numSeats > 10) {
+      return NextResponse.json(
+        { success: false, error: 'Le nombre de places doit etre entre 1 et 10' },
+        { status: 400 }
+      );
+    }
 
-    return NextResponse.json({ ride, success: true }, { status: 201 });
+    // Generate a demo booking
+    const booking = {
+      id: `ic-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+      departureCity,
+      arrivalCity,
+      distance,
+      estimatedDuration: duration,
+      scheduledDate: scheduled.toISOString(),
+      vehicleType: vType,
+      seats: numSeats,
+      passengerName,
+      passengerPhone,
+      estimatedFare: fare,
+      totalFare: fare * numSeats,
+      paymentMethod: pMethod,
+      status: 'confirmed',
+      createdAt: new Date().toISOString(),
+      bookingRef: `MOVA-IC-${Math.random().toString(36).substring(2, 8).toUpperCase()}`,
+    };
+
+    return NextResponse.json({
+      success: true,
+      data: booking,
+    }, { status: 201 });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Erreur serveur';
     return NextResponse.json(
-      { error: `Erreur lors de la réservation du trajet: ${message}` },
+      { success: false, error: `Erreur lors de la reservation du trajet: ${message}` },
       { status: 500 }
     );
   }

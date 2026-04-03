@@ -1,9 +1,10 @@
 "use client"
 
-import { useEffect, useState, useMemo, useCallback, useRef } from "react"
+import { useEffect, useState, useRef } from "react"
 import { useTheme } from "next-themes"
 import { useAppStore, type Ride, type Zone } from "@/lib/mova/store"
 import { useAnalytics, useRides, useDrivers, useZones, useIncidents, useDeliveries, useReportIncident, useBookings, useUpdateDriver, useUpdateIncident, useUpdateZone } from "@/lib/mova/api-hooks"
+import { useQueryClient } from "@tanstack/react-query"
 import type { RideData, DriverData, IncidentData, IncidentType, IncidentSeverity } from "@/lib/mova/api-types"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
@@ -387,6 +388,28 @@ function IncidentStatusBadge({ status }: { status: string }) {
   )
 }
 
+function ErrorBanner({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <Card className="border-red-200 bg-red-50 dark:bg-red-950/20 dark:border-red-900/30">
+      <CardContent className="p-4 flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-red-100 dark:bg-red-900/40">
+            <AlertCircle className="h-5 w-5 text-red-600" />
+          </div>
+          <div>
+            <p className="text-sm font-medium text-red-800 dark:text-red-300">Erreur de chargement</p>
+            <p className="text-xs text-red-600/80 dark:text-red-400/80 mt-0.5">{message}</p>
+          </div>
+        </div>
+        <Button variant="outline" size="sm" className="border-red-300 text-red-700 hover:bg-red-100 dark:border-red-800 dark:text-red-400 dark:hover:bg-red-900/30" onClick={onRetry}>
+          <RefreshCcw className="h-4 w-4 mr-1" />
+          Reessayer
+        </Button>
+      </CardContent>
+    </Card>
+  )
+}
+
 function KPICard({
   title,
   value,
@@ -517,16 +540,13 @@ function SidebarContent({
 // ──────────────────────────────────────────────
 
 function DashboardSection() {
-  const { data: analytics, isLoading: analyticsLoading, error: analyticsError } = useAnalytics()
+  const queryClient = useQueryClient()
+  const { data: analytics, isLoading: analyticsLoading, error: analyticsError, refetch: refetchAnalytics } = useAnalytics()
   const { data: zonesData } = useZones()
-
-  useEffect(() => {
-    if (analyticsError) {
-      toast.error("Erreur de chargement des analytics")
-    }
-  }, [analyticsError])
+  const { data: onlineDriversData } = useDrivers({ online: true })
 
   const stats = analytics?.stats
+  const onlineDrivers = onlineDriversData ?? []
   const recentRides = analytics?.recentRides ?? []
   const revenueByDay = analytics?.revenueByDay ?? []
   const ridesByStatus = analytics?.ridesByStatus ?? []
@@ -534,34 +554,37 @@ function DashboardSection() {
   const zones = zonesData ?? []
 
   // Map analytics ridesByStatus to chart format
-  const statusChartData = useMemo(() => {
-    if (ridesByStatus.length === 0) return ridesByStatusChartData
-    const colorMap: Record<string, string> = {
-      completed: "#10b981", cancelled: "#ef4444", in_progress: "#f59e0b",
-      pending: "#9ca3af", confirmed: "#f59e0b",
-    }
-    const labelMap: Record<string, string> = {
-      completed: "Terminees", cancelled: "Annulees", in_progress: "En cours",
-      pending: "En attente", confirmed: "Confirmees",
-    }
-    return ridesByStatus.map((r) => ({
-      name: labelMap[r.status] ?? r.status,
-      value: r.count,
-      color: colorMap[r.status] ?? "#9ca3af",
-    }))
-  }, [ridesByStatus])
+  const statusChartData = ridesByStatus.length === 0
+    ? ridesByStatusChartData
+    : ridesByStatus.map((r) => {
+        const colorMap: Record<string, string> = {
+          completed: "#10b981", cancelled: "#ef4444", in_progress: "#f59e0b",
+          pending: "#9ca3af", confirmed: "#f59e0b",
+        }
+        const labelMap: Record<string, string> = {
+          completed: "Terminees", cancelled: "Annulees", in_progress: "En cours",
+          pending: "En attente", confirmed: "Confirmees",
+        }
+        return {
+          name: labelMap[r.status] ?? r.status,
+          value: r.count,
+          color: colorMap[r.status] ?? "#9ca3af",
+        }
+      })
 
-  // Map revenueByDay to weekly revenue chart format
-  const weeklyRevenueData = useMemo(() => {
-    if (revenueByDay.length === 0) return revenueWeeklyData
-    return revenueByDay.map((r) => ({ day: r.day, amount: r.revenue }))
-  }, [revenueByDay])
+  // Map revenueByDay to weekly revenue chart format (RevenueChart expects { date, revenus, depenses })
+  const weeklyRevenueData = revenueByDay.length === 0
+    ? revenueWeeklyData
+    : revenueByDay.map((r) => ({ date: r.day, revenus: r.revenue, depenses: Math.round(r.revenue * 0.45) }))
 
   // Map analytics ridesByZone to chart format
-  const zoneChartData = useMemo(() => {
-    if (ridesByZone.length === 0) return ridesByZoneChartData
-    return ridesByZone.map((r) => ({ zone: r.zone, count: r.count }))
-  }, [ridesByZone])
+  const zoneChartData = ridesByZone.length === 0
+    ? ridesByZoneChartData
+    : ridesByZone.map((r) => ({ zone: r.zone, count: r.count }))
+
+  const handleRetry = () => {
+    refetchAnalytics()
+  }
 
   // Notifications API state
   const [notificationsActivity, setNotificationsActivity] = useState<typeof DEFAULT_ACTIVITY>([])
@@ -602,23 +625,21 @@ function DashboardSection() {
   }, [])
 
   // Build activity feed from recent rides (primary) or notifications API (secondary)
-  const activityFeed = useMemo(() => {
-    if (recentRides.length === 0) {
-      return notificationsActivity.length > 0 ? notificationsActivity : DEFAULT_ACTIVITY
-    }
-    return recentRides.slice(0, 10).map((ride) => {
-      const passengerName = ride.passenger?.name ?? "Passager"
-      const driverName = ride.driver?.name ?? "Chauffeur"
-      const isCompleted = ride.status === "completed"
-      const isCancelled = ride.status === "cancelled"
-      const isInProgress = ride.status === "in_progress"
-      const rideAmount = ride.actualFare ?? ride.estimatedFare
+  const activityFeed = recentRides.length === 0
+    ? (notificationsActivity.length > 0 ? notificationsActivity : DEFAULT_ACTIVITY)
+    : recentRides.slice(0, 10).map((ride) => {
+        const passengerName = ride.passenger?.name ?? "Passager"
+        const driverName = ride.driver?.name ?? "Chauffeur"
+        const isCompleted = ride.status === "completed"
+        const isCancelled = ride.status === "cancelled"
+        const isInProgress = ride.status === "in_progress"
+        const rideAmount = ride.actualFare ?? ride.estimatedFare
 
-      let description = ""
-      let icon = CheckCircle2
-      let color = "text-emerald-500"
+        let description = ""
+        let icon = CheckCircle2
+        let color = "text-emerald-500"
 
-      if (isCompleted) {
+        if (isCompleted) {
         description = `Course ${ride.id} terminee - ${ride.pickupZone} vers ${ride.dropoffZone} (${formatGNF(rideAmount)})`
         icon = CheckCircle2
         color = "text-emerald-500"
@@ -645,10 +666,17 @@ function DashboardSection() {
         color,
       }
     })
-  }, [recentRides, notificationsActivity])
 
-  // Admin map drivers — empty by default, populated from API
-  const adminMapDrivers = useMemo(() => [], [])
+  // Admin map drivers — populated from online drivers API
+  const adminMapDrivers = onlineDrivers
+    .filter((d) => d.currentLat != null && d.currentLng != null)
+    .map((d) => ({ lat: d.currentLat!, lng: d.currentLng!, id: d.id, name: d.name }))
+
+  if (analyticsError && !analyticsLoading) {
+    return (
+      <ErrorBanner message="Impossible de charger les donnees du tableau de bord" onRetry={handleRetry} />
+    )
+  }
 
   if (analyticsLoading) {
     return (
@@ -673,6 +701,9 @@ function DashboardSection() {
 
   return (
     <div className="space-y-6">
+      {analyticsError && !analyticsLoading && (
+        <ErrorBanner message="Certaines donnees n'ont pas pu etre chargees" onRetry={handleRetry} />
+      )}
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <KPICard
@@ -748,7 +779,12 @@ function DashboardSection() {
           </CardHeader>
           <CardContent className="p-4 pt-0">
             <div className="space-y-3 max-h-96 overflow-y-auto mova-scrollbar">
-              {activityFeed.map((event) => {
+              {activityFeed.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-8">
+                  <Clock className="h-8 w-8 text-muted-foreground/40 mb-2" />
+                  <p className="text-sm text-muted-foreground">Aucune activite recente</p>
+                </div>
+              ) : activityFeed.map((event) => {
                 const Icon = event.icon
                 const dotColor =
                   event.type === "ride_completed" || event.type === "incident_resolved"
@@ -863,38 +899,33 @@ function RidesSection() {
     },
   })
 
-  const { data: ridesResponse, isLoading: ridesLoading, error: ridesError } = useRides(
+  const { data: ridesResponse, isLoading: ridesLoading, error: ridesError, refetch: refetchRides } = useRides(
     { status: statusFilter !== "all" ? statusFilter : undefined, limit: 100 },
   )
 
-  useEffect(() => {
-    if (ridesError) {
-      toast.error("Erreur de chargement des courses")
-    }
-  }, [ridesError])
-
   const allRides = ridesResponse?.rides ?? []
 
-  const filteredRides = useMemo(() => {
-    if (!search && zoneFilter === "all") return allRides
-    return allRides.filter((ride) => {
-      if (search) {
-        const q = search.toLowerCase()
-        const passengerName = ride.passenger?.name ?? ""
-        const driverName = ride.driver?.name ?? ""
-        const match =
-          ride.id.toLowerCase().includes(q) ||
-          passengerName.toLowerCase().includes(q) ||
-          driverName.toLowerCase().includes(q)
-        if (!match) return false
-      }
-      if (zoneFilter !== "all" && ride.pickupZone !== zoneFilter && ride.dropoffZone !== zoneFilter) return false
-      return true
-    })
-  }, [allRides, search, zoneFilter])
+  const filteredRides = (!search && zoneFilter === "all") ? allRides
+    : allRides.filter((ride) => {
+        if (search) {
+          const q = search.toLowerCase()
+          const passengerName = ride.passenger?.name ?? ""
+          const driverName = ride.driver?.name ?? ""
+          const match =
+            ride.id.toLowerCase().includes(q) ||
+            passengerName.toLowerCase().includes(q) ||
+            driverName.toLowerCase().includes(q)
+          if (!match) return false
+        }
+        if (zoneFilter !== "all" && ride.pickupZone !== zoneFilter && ride.dropoffZone !== zoneFilter) return false
+        return true
+      })
 
   return (
     <div className="space-y-6">
+      {ridesError && !ridesLoading && (
+        <ErrorBanner message="Impossible de charger la liste des courses" onRetry={() => refetchRides()} />
+      )}
       {/* Filters */}
       <Card>
         <CardContent className="p-4">
@@ -1281,15 +1312,8 @@ function UsersSection() {
   const [roleFilter, setRoleFilter] = useState<string>("all")
   const [selectedPassenger, setSelectedPassenger] = useState<{ id: string; name: string; phone: string; email: string; totalRides: number; lastRide: string; zone: string; rating: number; joinDate: string } | null>(null)
 
-  const { data: analytics, isLoading: analyticsLoading, error: analyticsError } = useAnalytics()
-  const { data: ridesResponse, isLoading: ridesLoading, error: ridesError } = useRides({ limit: 100 })
-
-  useEffect(() => {
-    if (analyticsError) toast.error("Erreur de chargement des statistiques passagers")
-  }, [analyticsError])
-  useEffect(() => {
-    if (ridesError) toast.error("Erreur de chargement des courses")
-  }, [ridesError])
+  const { data: analytics, isLoading: analyticsLoading, error: analyticsError, refetch: refetchAnalytics } = useAnalytics()
+  const { data: ridesResponse, isLoading: ridesLoading, error: ridesError, refetch: refetchRides } = useRides({ limit: 100 })
 
   const totalPassengers = analytics?.stats?.totalPassengers ?? 0
   const allRides = ridesResponse?.rides ?? []
@@ -1380,6 +1404,15 @@ function UsersSection() {
           ))}
         </div>
       </div>
+    )
+  }
+
+  if ((analyticsError || ridesError) && !analyticsLoading && !ridesLoading) {
+    return (
+      <ErrorBanner
+        message="Impossible de charger les donnees des utilisateurs"
+        onRetry={() => { refetchAnalytics(); refetchRides() }}
+      />
     )
   }
 
@@ -1629,14 +1662,8 @@ function DriversSection() {
   const [approvalFilter, setApprovalFilter] = useState<string>("all")
   const [selectedDriver, setSelectedDriver] = useState<DriverData | null>(null)
 
-  const { data: driversData, isLoading: driversLoading, error: driversError } = useDrivers()
+  const { data: driversData, isLoading: driversLoading, error: driversError, refetch: refetchDrivers } = useDrivers()
   const { data: ridesResponse } = useRides({ limit: 100 })
-
-  useEffect(() => {
-    if (driversError) {
-      toast.error("Erreur de chargement des chauffeurs")
-    }
-  }, [driversError])
 
   const allDrivers = driversData ?? []
   const allRides = ridesResponse?.rides ?? []
@@ -1692,6 +1719,28 @@ function DriversSection() {
   const avgRating = allDrivers.filter((d) => (d.rating ?? 0) > 0).length > 0
     ? (allDrivers.filter((d) => (d.rating ?? 0) > 0).reduce((s, d) => s + (d.rating ?? 0), 0) / allDrivers.filter((d) => (d.rating ?? 0) > 0).length).toFixed(1)
     : "0"
+
+  if (driversLoading) {
+    return (
+      <div className="space-y-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {[...Array(3)].map((_, i) => (
+            <Card key={i}><CardContent className="p-4 space-y-3">
+              <Skeleton className="h-10 w-10 rounded-full" />
+              <Skeleton className="h-4 w-32" />
+              <Skeleton className="h-16 w-full rounded-lg" />
+            </CardContent></Card>
+          ))}
+        </div>
+      </div>
+    )
+  }
+
+  if (driversError && !driversLoading) {
+    return (
+      <ErrorBanner message="Impossible de charger la liste des chauffeurs" onRetry={() => refetchDrivers()} />
+    )
+  }
 
   return (
     <div className="space-y-6">
@@ -2035,32 +2084,31 @@ function DriversSection() {
 function RevenueSection() {
   const [dateRange, setDateRange] = useState<string>("month")
 
-  const { data: analytics, isLoading: analyticsLoading, error: analyticsError } = useAnalytics()
+  const { data: analytics, isLoading: analyticsLoading, error: analyticsError, refetch: refetchAnalytics } = useAnalytics()
   const { data: driversData, isLoading: driversLoading } = useDrivers()
-
-  useEffect(() => {
-    if (analyticsError) toast.error("Erreur de chargement des revenus")
-  }, [analyticsError])
+  const { data: ridesDataForPayments } = useRides({ limit: 200 })
 
   const totalRevenue = analytics?.stats?.totalRevenue ?? 0
   const totalRides = analytics?.stats?.totalRides ?? 0
   const revenueByDay = analytics?.revenueByDay ?? []
   const drivers = driversData ?? []
+  const allRidesForPayments = ridesDataForPayments?.rides ?? []
 
   // Derive monthly revenue from daily data
-  const monthlyRevenueData = useMemo(() => {
-    if (revenueByDay.length === 0) return monthlyRevenueChartData
-    const monthMap = new Map<string, number>()
-    for (const d of revenueByDay) {
-      const date = new Date(d.day)
-      const key = date.toLocaleDateString("fr-FR", { month: "short" })
-      monthMap.set(key, (monthMap.get(key) ?? 0) + d.revenue)
-    }
-    return Array.from(monthMap.entries()).map(([month, amount]) => ({ month, amount }))
-  }, [revenueByDay])
+  const monthlyRevenueData = revenueByDay.length === 0
+    ? monthlyRevenueChartData
+    : (() => {
+        const monthMap = new Map<string, number>()
+        for (const d of revenueByDay) {
+          const date = new Date(d.day)
+          const key = date.toLocaleDateString("fr-FR", { month: "short" })
+          monthMap.set(key, (monthMap.get(key) ?? 0) + d.revenue)
+        }
+        return Array.from(monthMap.entries()).map(([month, amount]) => ({ month, amount }))
+      })()
 
   // Derive top drivers from driver list
-  const topDriversData = useMemo(() => {
+  const topDriversData = (() => {
     const sorted = [...drivers]
       .filter((d) => (d.completedRides ?? 0) > 0)
       .sort((a, b) => (b.completedRides ?? 0) - (a.completedRides ?? 0))
@@ -2068,10 +2116,34 @@ function RevenueSection() {
     if (sorted.length === 0) return topDriversChartData
     return sorted.map((d) => ({
       name: d.name,
-      earnings: (d.completedRides ?? 0) * 15000, // estimated average fare
+      earnings: (d.completedRides ?? 0) * 15000,
       rides: d.completedRides ?? 0,
     }))
-  }, [drivers])
+  })()
+
+  // Derive payment methods breakdown from rides payments
+  const derivedPaymentMethods = (() => {
+    const methodCounts: Record<string, number> = {}
+    for (const ride of allRidesForPayments) {
+      if (ride.payments && ride.payments.length > 0) {
+        for (const payment of ride.payments) {
+          const method = payment.method || "cash"
+          methodCounts[method] = (methodCounts[method] ?? 0) + 1
+        }
+      } else {
+        methodCounts["cash"] = (methodCounts["cash"] ?? 0) + 1
+      }
+    }
+    if (Object.keys(methodCounts).length === 0) return paymentMethodsChartData
+    const total = Object.values(methodCounts).reduce((s, v) => s + v, 0)
+    const colorMap: Record<string, string> = { cash: "#f59e0b", wallet: "#10b981", mobile_money: "#f97316", card: "#14b8a6" }
+    const labelMap: Record<string, string> = { cash: "Cash", wallet: "Wallet", mobile_money: "Mobile Money", card: "Carte" }
+    return Object.entries(methodCounts).map(([method, count]) => ({
+      name: labelMap[method] ?? method,
+      value: Math.round((count / total) * 100),
+      color: colorMap[method] ?? "#9ca3af",
+    }))
+  })()
 
   // Compute range values from real data
   const dayRevenue = revenueByDay.length > 0 ? revenueByDay[revenueByDay.length - 1].revenue : totalRevenue
@@ -2098,6 +2170,12 @@ function RevenueSection() {
         </div>
         <Card><CardContent className="p-6"><Skeleton className="h-[280px] w-full rounded-lg" /></CardContent></Card>
       </div>
+    )
+  }
+
+  if (analyticsError && !analyticsLoading) {
+    return (
+      <ErrorBanner message="Impossible de charger les donnees de revenus" onRetry={() => refetchAnalytics()} />
     )
   }
 
@@ -2175,7 +2253,7 @@ function RevenueSection() {
             <CardDescription>Basée sur les revenus du mois</CardDescription>
           </CardHeader>
           <CardContent className="p-4 pt-0">
-            <PaymentMethodsChart data={paymentMethodsChartData} />
+            <PaymentMethodsChart data={derivedPaymentMethods} />
           </CardContent>
         </Card>
 
@@ -2205,11 +2283,7 @@ function IncidentsSection() {
   const [resolutionDialog, setResolutionDialog] = useState<{ incidentId: string; action: "resolve" | "close" } | null>(null)
   const [resolutionText, setResolutionText] = useState("")
 
-  const { data: incidentsResponse, isLoading: incidentsLoading, error: incidentsError } = useIncidents({ limit: 100 })
-
-  useEffect(() => {
-    if (incidentsError) toast.error("Erreur de chargement des signalements")
-  }, [incidentsError])
+  const { data: incidentsResponse, isLoading: incidentsLoading, error: incidentsError, refetch: refetchIncidents } = useIncidents({ limit: 100 })
 
   const allIncidents = incidentsResponse?.data ?? []
 
@@ -2242,7 +2316,7 @@ function IncidentsSection() {
   const criticalCount = allIncidents.filter((i) => i.severity === "critical" && i.status !== "resolved" && i.status !== "closed").length
 
   // Derive severity chart data from real incidents
-  const severityChartData = useMemo(() => {
+  const severityChartData = (() => {
     const counts: Record<string, number> = {}
     for (const inc of allIncidents) {
       counts[inc.severity] = (counts[inc.severity] ?? 0) + 1
@@ -2255,7 +2329,7 @@ function IncidentsSection() {
       value,
       color: colorMap[severity] ?? "#9ca3af",
     }))
-  }, [allIncidents])
+  })()
 
   if (incidentsLoading) {
     return (
@@ -2267,6 +2341,12 @@ function IncidentsSection() {
         </div>
         <Card><CardContent className="p-6"><Skeleton className="h-[200px] w-full rounded-lg" /></CardContent></Card>
       </div>
+    )
+  }
+
+  if (incidentsError && !incidentsLoading) {
+    return (
+      <ErrorBanner message="Impossible de charger les signalements" onRetry={() => refetchIncidents()} />
     )
   }
 
@@ -2558,19 +2638,21 @@ function IncidentsSection() {
 // ──────────────────────────────────────────────
 
 function ZonesSection() {
-  const { data: zonesData, isLoading: zonesLoading, error: zonesError } = useZones()
-
-  useEffect(() => {
-    if (zonesError) {
-      toast.error("Erreur de chargement des zones")
-    }
-  }, [zonesError])
+  const { data: zonesData, isLoading: zonesLoading, error: zonesError, refetch: refetchZones } = useZones()
+  const updateZoneMutation = useUpdateZone({
+    onSuccess: (_data, variables) => {
+      toast.success(variables.data.isActive ? "Zone activee" : "Zone desactivee")
+    },
+    onError: (err) => {
+      toast.error("Erreur: " + err.message)
+    },
+  })
 
   const zones = zonesData ?? []
 
-  return (
-    <div className="space-y-6">
-      {zonesLoading ? (
+  if (zonesLoading) {
+    return (
+      <div className="space-y-6">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {[...Array(5)].map((_, i) => (
             <Card key={i} className="hover:shadow-md transition-shadow">
@@ -2582,29 +2664,41 @@ function ZonesSection() {
             </Card>
           ))}
         </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {zones.map((z) => (
-            <Card key={z.id} className="hover:shadow-md transition-shadow">
-              <CardHeader className="pb-2">
-                <div className="flex items-center justify-between">
-                  <CardTitle className="text-sm font-semibold">{z.name}</CardTitle>
-                  <Badge className={cn("text-[10px]", z.isActive ? "bg-emerald-100 text-emerald-700" : "bg-gray-100 text-gray-600")}>
-                    {z.isActive ? "Active" : "Inactive"}
-                  </Badge>
-                </div>
-                <CardDescription className="text-xs">{z.description ?? "Zone de service"}</CardDescription>
-              </CardHeader>
-              <CardContent className="p-4 pt-0">
-                <div className="text-xs text-muted-foreground">
-                  <p>Rayon : {z.radius ?? "-"} km</p>
-                  <p>Coordonnees : {z.lat?.toFixed(4) ?? "-"}, {z.lng?.toFixed(4) ?? "-"}</p>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      )}
+      </div>
+    )
+  }
+
+  if (zonesError && !zonesLoading) {
+    return (
+      <ErrorBanner message="Impossible de charger les zones" onRetry={() => refetchZones()} />
+    )
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {zones.map((z) => (
+          <Card key={z.id} className="hover:shadow-md transition-shadow">
+            <CardHeader className="pb-2">
+              <div className="flex items-center justify-between">
+                <CardTitle className="text-sm font-semibold">{z.name}</CardTitle>
+                <Switch
+                  checked={z.isActive}
+                  onCheckedChange={() => updateZoneMutation.mutate({ id: z.id, data: { isActive: !z.isActive } })}
+                  disabled={updateZoneMutation.isPending}
+                />
+              </div>
+              <CardDescription className="text-xs">{z.description ?? "Zone de service"}</CardDescription>
+            </CardHeader>
+            <CardContent className="p-4 pt-0">
+              <div className="text-xs text-muted-foreground">
+                <p>Rayon : {z.radius ?? "-"} km</p>
+                <p>Coordonnees : {z.lat?.toFixed(4) ?? "-"}, {z.lng?.toFixed(4) ?? "-"}</p>
+              </div>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
     </div>
   )
 }
@@ -2614,11 +2708,7 @@ function ZonesSection() {
 // ──────────────────────────────────────────────
 
 function DeliveriesSection() {
-  const { data: deliveriesResponse, isLoading: deliveriesLoading, error: deliveriesError } = useDeliveries({ limit: 100 })
-
-  useEffect(() => {
-    if (deliveriesError) toast.error("Erreur de chargement des livraisons")
-  }, [deliveriesError])
+  const { data: deliveriesResponse, isLoading: deliveriesLoading, error: deliveriesError, refetch: refetchDeliveries } = useDeliveries({ limit: 100 })
 
   const deliveries = deliveriesResponse?.data ?? []
   const totalDeliveries = deliveriesResponse?.pagination?.total ?? deliveries.length
@@ -2634,6 +2724,12 @@ function DeliveriesSection() {
           ))}
         </div>
       </div>
+    )
+  }
+
+  if (deliveriesError && !deliveriesLoading) {
+    return (
+      <ErrorBanner message="Impossible de charger les livraisons" onRetry={() => refetchDeliveries()} />
     )
   }
 

@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useState, useEffect, useCallback, useRef } from "react"
+import React, { useState, useEffect, useCallback, useRef, useMemo } from "react"
 import { useTheme } from "next-themes"
 import { motion, AnimatePresence } from "framer-motion"
 import { toast } from "sonner"
@@ -116,6 +116,7 @@ import {
   Send,
   Tag,
   Bike,
+  Search,
 } from "lucide-react"
 
 import NotificationPanel from "@/components/mova/notification-panel"
@@ -297,23 +298,33 @@ function getInitials(name: string): string {
 
 // ─── Map Section (Real Leaflet Map) ──────────────────────────────────────────
 
-function MapSection({ pickup, dropoff, onMapSelect }: { pickup?: { lat: number; lng: number; name?: string } | null; dropoff?: { lat: number; lng: number; name?: string } | null; onMapSelect?: (address: string) => void }) {
-  const handleLocationSelect = (lat: number, lng: number, address: string) => {
-    if (onMapSelect) onMapSelect(address)
-  }
+interface MapSectionProps {
+  pickup?: { lat: number; lng: number; name?: string } | null
+  dropoff?: { lat: number; lng: number; name?: string } | null
+  drivers?: Array<{ lat: number; lng: number; id: string; name?: string }>
+  onLocationSelect?: (lat: number, lng: number, address: string) => void
+  onRouteInfo?: (info: { distance: number; duration: number }) => void
+  interactive?: boolean
+  showRoute?: boolean
+  showSearch?: boolean
+}
+
+function MapSection({ pickup, dropoff, drivers, onLocationSelect, onRouteInfo, interactive = true, showRoute = true, showSearch = true }: MapSectionProps) {
   return (
     <div className="relative h-full w-full">
       <DynamicMovaMap
         pickup={pickup}
         dropoff={dropoff}
+        drivers={drivers}
         showZones={true}
-        showRoute={!!(pickup && dropoff)}
-        interactive={true}
-        showSearch={true}
-        showLocate={true}
-        showLayerToggle={true}
+        showRoute={showRoute && !!(pickup && dropoff)}
+        interactive={interactive}
+        showSearch={showSearch && interactive}
+        showLocate={interactive}
+        showLayerToggle={interactive}
         showScale={true}
-        onLocationSelect={handleLocationSelect}
+        onLocationSelect={onLocationSelect}
+        onRouteInfo={onRouteInfo}
       />
     </div>
   )
@@ -358,6 +369,346 @@ function RatingStars({ rating, size = "sm" }: { rating: number; size?: "sm" | "m
   )
 }
 
+// ─── Address Search Input (Nominatim Geocoding) ────────────────────────────
+
+interface NominatimResult {
+  place_id: number
+  display_name: string
+  lat: string
+  lon: string
+  type: string
+}
+
+interface RecentAddress {
+  address: string
+  lat: number
+  lng: number
+  timestamp: number
+}
+
+function loadRecentAddresses(): RecentAddress[] {
+  if (typeof window === 'undefined') return []
+  try {
+    const stored = localStorage.getItem('mova_recent_addresses')
+    if (stored) return JSON.parse(stored) as RecentAddress[]
+  } catch { /* ignore */ }
+  return []
+}
+
+function saveRecentAddress(address: string, lat: number, lng: number) {
+  if (typeof window === 'undefined') return
+  try {
+    const all = loadRecentAddresses()
+    const filtered = all.filter((r) => r.address !== address)
+    const entry: RecentAddress = { address, lat, lng, timestamp: Date.now() }
+    filtered.unshift(entry)
+    localStorage.setItem('mova_recent_addresses', JSON.stringify(filtered.slice(0, 10)))
+  } catch { /* ignore */ }
+}
+
+interface AddressSearchInputProps {
+  value: string
+  onAddressSelect: (address: string, lat: number, lng: number) => void
+  onClear: () => void
+  placeholder: string
+  icon: React.ReactNode
+  label: string
+  favorites: FavoritePlace[]
+}
+
+function AddressSearchInput({
+  value,
+  onAddressSelect,
+  onClear,
+  placeholder,
+  icon,
+  label,
+  favorites,
+}: AddressSearchInputProps) {
+  const [query, setQuery] = useState(value)
+  const [isOpen, setIsOpen] = useState(false)
+  const [results, setResults] = useState<NominatimResult[]>([])
+  const [isLoading, setIsLoading] = useState(false)
+  const [recentAddresses, setRecentAddresses] = useState<RecentAddress[]>(() => loadRecentAddresses())
+  const debounceRef = useRef<ReturnType<typeof setTimeout>>(null)
+  const containerRef = useRef<HTMLDivElement>(null)
+
+  // Sync query with external value changes
+  useEffect(() => {
+    setQuery(value)
+  }, [value])
+
+  // Close dropdown on outside click
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setIsOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [])
+
+  // Debounced Nominatim search
+  const handleSearch = (searchQuery: string) => {
+    setQuery(searchQuery)
+    if (debounceRef.current) clearTimeout(debounceRef.current)
+
+    if (!searchQuery.trim() || searchQuery.trim().length < 2) {
+      setResults([])
+      setIsLoading(false)
+      return
+    }
+
+    setIsLoading(true)
+    debounceRef.current = setTimeout(async () => {
+      try {
+        const res = await fetch(
+          `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(searchQuery + ' Conakry Guinee')}&bounded=1&viewbox=-13.78,9.48,-13.45,9.68&limit=5&accept-language=fr`,
+          { headers: { 'User-Agent': 'MOVA-App/1.0' } }
+        )
+        const data = await res.json()
+        setResults(data as NominatimResult[])
+      } catch {
+        setResults([])
+      } finally {
+        setIsLoading(false)
+      }
+    }, 350)
+  }
+
+  // Filter CONAKRY_LOCATIONS by query
+  const filteredLocations = useMemo(() => {
+    if (!query.trim()) return []
+    const q = query.toLowerCase()
+    return locations.filter((l) => l.name.toLowerCase().includes(q)).slice(0, 5)
+  }, [query])
+
+  // Filter favorites by query
+  const filteredFavorites = useMemo(() => {
+    if (!query.trim()) return favorites.slice(0, 3)
+    const q = query.toLowerCase()
+    return favorites.filter((f) => f.address.toLowerCase().includes(q) || f.label.toLowerCase().includes(q)).slice(0, 3)
+  }, [query, favorites])
+
+  // Filter recent addresses by query
+  const filteredRecent = useMemo(() => {
+    if (!query.trim()) return recentAddresses.slice(0, 5)
+    const q = query.toLowerCase()
+    return recentAddresses.filter((r) => r.address.toLowerCase().includes(q)).slice(0, 5)
+  }, [query, recentAddresses])
+
+  // Group locations by zone for suggestions
+  const groupedLocations = useMemo(() => {
+    return locations.reduce<Record<string, Location[]>>((acc, loc) => {
+      if (!acc[loc.zone]) acc[loc.zone] = []
+      acc[loc.zone].push(loc)
+      return acc
+    }, {})
+  }, [])
+
+  const handleSelect = (address: string, lat: number, lng: number) => {
+    setQuery(address)
+    setIsOpen(false)
+    setResults([])
+    onAddressSelect(address, lat, lng)
+    saveRecentAddress(address, lat, lng)
+    setRecentAddresses(loadRecentAddresses())
+  }
+
+  const handleClear = () => {
+    setQuery('')
+    setIsOpen(false)
+    setResults([])
+    onClear()
+  }
+
+  const showDropdown = isOpen && (
+    query.trim().length === 0 ||
+    filteredLocations.length > 0 ||
+    filteredRecent.length > 0 ||
+    filteredFavorites.length > 0 ||
+    results.length > 0 ||
+    isLoading
+  )
+
+  return (
+    <div ref={containerRef} className="flex-1 relative">
+      <Label className="mb-1.5 text-xs font-medium">{label}</Label>
+      <div className="relative">
+        <div className="absolute left-2.5 top-1/2 -translate-y-1/2">
+          {icon}
+        </div>
+        <Input
+          value={query}
+          onChange={(e) => handleSearch(e.target.value)}
+          onFocus={() => setIsOpen(true)}
+          placeholder={placeholder}
+          className="pl-9 pr-8"
+        />
+        {query && (
+          <button
+            type="button"
+            onClick={handleClear}
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+          >
+            <X className="size-3.5" />
+          </button>
+        )}
+      </div>
+
+      {/* Dropdown Panel */}
+      <AnimatePresence>
+        {showDropdown && (
+          <motion.div
+            initial={{ opacity: 0, y: -5 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -5 }}
+            transition={{ duration: 0.15 }}
+            className="absolute z-50 mt-1 w-full rounded-lg border bg-popover shadow-lg max-h-72 overflow-y-auto mova-scrollbar"
+          >
+            {/* Loading indicator */}
+            {isLoading && (
+              <div className="flex items-center gap-2 px-3 py-2.5 text-xs text-muted-foreground">
+                <Loader2 className="size-3.5 animate-spin" />
+                <span>Recherche en cours...</span>
+              </div>
+            )}
+
+            {/* Favorites section */}
+            {filteredFavorites.length > 0 && !isLoading && (
+              <div className="border-b">
+                <div className="px-3 py-1.5 text-[10px] font-semibold text-amber-600 dark:text-amber-400 uppercase tracking-wider flex items-center gap-1">
+                  <Star className="size-3" />
+                  Favoris
+                </div>
+                {filteredFavorites.map((fav) => {
+                  const FavIcon = getFavoriteIcon(fav.icon)
+                  return (
+                    <button
+                      key={fav.id}
+                      type="button"
+                      onClick={() => handleSelect(fav.address, fav.lat, fav.lng)}
+                      className="w-full flex items-center gap-2 px-3 py-2 text-sm hover:bg-muted/80 text-left transition-colors"
+                    >
+                      <FavIcon className="size-3.5 text-amber-500 shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-xs font-medium truncate">{fav.label}</p>
+                        <p className="text-[10px] text-muted-foreground truncate">{fav.address}</p>
+                      </div>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+
+            {/* Recent addresses */}
+            {filteredRecent.length > 0 && !isLoading && (
+              <div className="border-b">
+                <div className="px-3 py-1.5 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1">
+                  <Clock className="size-3" />
+                  Recentes
+                </div>
+                {filteredRecent.map((recent, idx) => (
+                  <button
+                    key={`recent-${idx}`}
+                    type="button"
+                    onClick={() => handleSelect(recent.address, recent.lat, recent.lng)}
+                    className="w-full flex items-center gap-2 px-3 py-2 text-sm hover:bg-muted/80 text-left transition-colors"
+                  >
+                    <Clock className="size-3.5 text-muted-foreground shrink-0" />
+                    <span className="text-xs truncate">{recent.address}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* Suggestions populaires (CONAKRY_LOCATIONS grouped by zone) - shown when empty or searching */}
+            {((!query.trim() && !isLoading) || (query.trim() && filteredLocations.length > 0 && !isLoading)) && (
+              <div className="border-b">
+                <div className="px-3 py-1.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider flex items-center gap-1">
+                  <MapPin className="size-3" />
+                  Suggestions populaires
+                </div>
+                {!query.trim()
+                  ? Object.entries(groupedLocations).slice(0, 4).map(([zone, locs]) => (
+                      <div key={zone}>
+                        <div className="px-3 py-1 text-[10px] font-medium text-muted-foreground pl-6">{zone}</div>
+                        {locs.slice(0, 2).map((loc) => (
+                          <button
+                            key={loc.name}
+                            type="button"
+                            onClick={() => handleSelect(loc.name, loc.lat, loc.lng)}
+                            className="w-full flex items-center gap-2 px-3 py-2 text-sm hover:bg-muted/80 text-left transition-colors"
+                          >
+                            <MapPin className="size-3.5 text-emerald-500 shrink-0" />
+                            <span className="text-xs truncate">{loc.name}</span>
+                          </button>
+                        ))}
+                      </div>
+                    ))
+                  : filteredLocations.map((loc) => (
+                      <button
+                        key={loc.name}
+                        type="button"
+                        onClick={() => handleSelect(loc.name, loc.lat, loc.lng)}
+                        className="w-full flex items-center gap-2 px-3 py-2 text-sm hover:bg-muted/80 text-left transition-colors"
+                      >
+                        <MapPin className="size-3.5 text-emerald-500 shrink-0" />
+                        <div className="min-w-0">
+                          <span className="text-xs truncate">{loc.name}</span>
+                          <span className="text-[10px] text-muted-foreground ml-1">{loc.zone}</span>
+                        </div>
+                      </button>
+                    ))
+                }
+              </div>
+            )}
+
+            {/* Nominatim geocoding results */}
+            {results.length > 0 && !isLoading && (
+              <div>
+                <div className="px-3 py-1.5 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1">
+                  <Search className="size-3" />
+                  Resultats
+                </div>
+                {results.map((result) => {
+                  const shortName = result.display_name.split(',').slice(0, 2).join(',').trim()
+                  const details = result.display_name.split(',').slice(2, 4).join(',').trim()
+                  return (
+                    <button
+                      key={result.place_id}
+                      type="button"
+                      onClick={() => handleSelect(shortName, parseFloat(result.lat), parseFloat(result.lon))}
+                      className="w-full flex items-center gap-2 px-3 py-2 text-sm hover:bg-muted/80 text-left transition-colors"
+                    >
+                      <MapPin className="size-3.5 text-emerald-500 shrink-0" />
+                      <div className="min-w-0">
+                        <span className="text-xs truncate">{result.display_name.split(',')[0]}</span>
+                        {details && (
+                          <p className="text-[10px] text-muted-foreground truncate">{details}</p>
+                        )}
+                      </div>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+
+            {/* No results */}
+            {query.trim().length >= 2 && !isLoading && results.length === 0 && filteredLocations.length === 0 && (
+              <div className="px-3 py-4 text-center">
+                <Search className="size-5 text-muted-foreground mx-auto mb-1" />
+                <p className="text-xs text-muted-foreground">Aucun resultat</p>
+              </div>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  )
+}
+
 // ─── Booking Form Section ────────────────────────────────────────────────────
 
 function BookingForm({
@@ -365,11 +716,21 @@ function BookingForm({
   setPhase,
   estimatedFare,
   setFareResult,
+  osrmRouteInfo,
+  pickupCoords,
+  dropoffCoords,
+  setPickupCoords,
+  setDropoffCoords,
 }: {
   phase: BookingPhase
   setPhase: (p: BookingPhase) => void
   estimatedFare: FareResult | null
   setFareResult: (f: FareResult | null) => void
+  osrmRouteInfo?: { distance: number; duration: number } | null
+  pickupCoords?: { lat: number; lng: number } | null
+  dropoffCoords?: { lat: number; lng: number } | null
+  setPickupCoords: (coords: { lat: number; lng: number } | null) => void
+  setDropoffCoords: (coords: { lat: number; lng: number } | null) => void
 }) {
   const {
     pickupAddress,
@@ -435,6 +796,23 @@ function BookingForm({
     }
 
     setPhase("estimating")
+
+    // Use OSRM real data when available from the map
+    if (osrmRouteInfo && osrmRouteInfo.distance > 0) {
+      const distanceKm = Math.round((osrmRouteInfo.distance / 1000) * 10) / 10
+      const durationMin = Math.ceil(osrmRouteInfo.duration / 60)
+      const basePrice = selectedVehicleType === "premium" ? 8000 : selectedVehicleType === "van" ? 15000 : selectedVehicleType === "moto" ? 1500 : 3000
+      const kmPrice = selectedVehicleType === "premium" ? 1200 : selectedVehicleType === "van" ? 1800 : selectedVehicleType === "moto" ? 400 : 800
+      const fare = Math.round(basePrice + distanceKm * kmPrice)
+      const result: FareResult = { fare, distance: distanceKm, duration: durationMin, breakdown: null }
+      setFareResult(result)
+      setEstimatedFare(result.fare)
+      setPhase("estimated")
+      toast.success(`Tarif estimé: ${new Intl.NumberFormat('fr-GN').format(result.fare)} GNF`, {
+        description: `${distanceKm} km — ${durationMin} min (itinéraire réel)`
+      })
+      return
+    }
 
     try {
       const pricingData = await calculatePricing.mutateAsync({
@@ -536,10 +914,22 @@ function BookingForm({
   }, [phase, tracking])
 
   const handleConfirm = async () => {
-    if (!estimatedFare || !selectedPickup || !selectedDropoff) {
+    if (!estimatedFare) {
       toast.error("Veuillez vérifier les adresses de départ et d'arrivée")
       return
     }
+    if (!pickupAddress || !dropoffAddress) {
+      toast.error("Veuillez vérifier les adresses de départ et d'arrivée")
+      return
+    }
+
+    // Use coordinates from props (map selection) or from dropdown location lookup
+    const pLat = pickupCoords?.lat ?? selectedPickup?.lat ?? 9.509
+    const pLng = pickupCoords?.lng ?? selectedPickup?.lng ?? -13.712
+    const dLat = dropoffCoords?.lat ?? selectedDropoff?.lat ?? 9.509
+    const dLng = dropoffCoords?.lng ?? selectedDropoff?.lng ?? -13.712
+    const pZone = selectedPickup?.zone || "Conakry"
+    const dZone = selectedDropoff?.zone || "Conakry"
 
     setPhase("searching")
 
@@ -547,13 +937,13 @@ function BookingForm({
       const rideData = await createRide.mutateAsync({
         passengerId: user?.id || "demo",
         pickupAddress: pickupAddress,
-        pickupLat: selectedPickup.lat,
-        pickupLng: selectedPickup.lng,
-        pickupZone: selectedPickup.zone,
+        pickupLat: pLat,
+        pickupLng: pLng,
+        pickupZone: pZone,
         dropoffAddress: dropoffAddress,
-        dropoffLat: selectedDropoff.lat,
-        dropoffLng: selectedDropoff.lng,
-        dropoffZone: selectedDropoff.zone,
+        dropoffLat: dLat,
+        dropoffLng: dLng,
+        dropoffZone: dZone,
         estimatedFare: estimatedFare.fare,
         preferences: {
           silent: !!prefSilent,
@@ -613,12 +1003,12 @@ function BookingForm({
         tracking.joinAsPassenger({ passengerId: user?.id || "demo" })
         tracking.requestRide({
           passengerId: user?.id || "demo",
-          pickupLat: selectedPickup.lat,
-          pickupLng: selectedPickup.lng,
-          pickupZone: selectedPickup.zone,
-          dropoffLat: selectedDropoff.lat,
-          dropoffLng: selectedDropoff.lng,
-          dropoffZone: selectedDropoff.zone,
+          pickupLat: pLat,
+          pickupLng: pLng,
+          pickupZone: pZone,
+          dropoffLat: dLat,
+          dropoffLng: dLng,
+          dropoffZone: dZone,
         })
       } else {
         // No tracking connection — ride created but waiting for driver
@@ -635,6 +1025,8 @@ function BookingForm({
   const handleSwap = () => {
     setPickupAddress(dropoffAddress)
     setDropoffAddress(pickupAddress)
+    setPickupCoords(dropoffCoords)
+    setDropoffCoords(pickupCoords)
     setPhase("form")
     setFareResult(null)
     setEstimatedFare(null)
@@ -643,6 +1035,8 @@ function BookingForm({
   const handleReset = () => {
     setPickupAddress("")
     setDropoffAddress("")
+    setPickupCoords(null)
+    setDropoffCoords(null)
     setSelectedVehicleType("standard")
     setEstimatedFare(null)
     setFareResult(null)
@@ -667,38 +1061,27 @@ function BookingForm({
             <p className="text-xs text-muted-foreground">Où souhaitez-vous aller ?</p>
           </div>
 
-          {/* Address Inputs */}
+          {/* Address Inputs - Search with Nominatim geocoding */}
           <div className="space-y-3">
             <div className="flex gap-2">
-              <div className="flex-1">
-                <Label className="mb-1.5 text-xs font-medium">Départ</Label>
-                <Select value={pickupAddress} onValueChange={(v) => { setPickupAddress(v); setPhase("form"); setFareResult(null); setEstimatedFare(null); }}>
-                  <SelectTrigger className="w-full">
-                    <MapPin className="size-4 text-emerald-500 mr-1 shrink-0" />
-                    <SelectValue placeholder="Choisir un point de départ" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {Object.entries(
-                      locations.reduce<Record<string, Location[]>>((acc, loc) => {
-                        if (!acc[loc.zone]) acc[loc.zone] = []
-                        acc[loc.zone].push(loc)
-                        return acc
-                      }, {})
-                    ).map(([zone, locs]) => (
-                      <SelectGroup key={zone}>
-                        <SelectLabel className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-                          {zone}
-                        </SelectLabel>
-                        {locs.map((loc) => (
-                          <SelectItem key={loc.name} value={loc.name}>
-                            {loc.name}
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+              <AddressSearchInput
+                value={pickupAddress}
+                onAddressSelect={(address, lat, lng) => {
+                  setPickupAddress(address)
+                  setPickupCoords({ lat, lng })
+                  setPhase("form")
+                  setFareResult(null)
+                  setEstimatedFare(null)
+                }}
+                onClear={() => {
+                  setPickupAddress("")
+                  setPickupCoords(null)
+                }}
+                placeholder="Choisir un point de depart"
+                icon={<MapPin className="size-4 text-emerald-500" />}
+                label="Depart"
+                favorites={favoritePlaces}
+              />
 
               <Button
                 variant="outline"
@@ -710,35 +1093,24 @@ function BookingForm({
                 <ArrowUpDown className="size-4" />
               </Button>
 
-              <div className="flex-1">
-                <Label className="mb-1.5 text-xs font-medium">Arrivée</Label>
-                <Select value={dropoffAddress} onValueChange={(v) => { setDropoffAddress(v); setPhase("form"); setFareResult(null); setEstimatedFare(null); }}>
-                  <SelectTrigger className="w-full">
-                    <Navigation className="size-4 text-amber-500 mr-1 shrink-0" />
-                    <SelectValue placeholder="Choisir une destination" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {Object.entries(
-                      locations.reduce<Record<string, Location[]>>((acc, loc) => {
-                        if (!acc[loc.zone]) acc[loc.zone] = []
-                        acc[loc.zone].push(loc)
-                        return acc
-                      }, {})
-                    ).map(([zone, locs]) => (
-                      <SelectGroup key={zone}>
-                        <SelectLabel className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-                          {zone}
-                        </SelectLabel>
-                        {locs.map((loc) => (
-                          <SelectItem key={loc.name} value={loc.name}>
-                            {loc.name}
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+              <AddressSearchInput
+                value={dropoffAddress}
+                onAddressSelect={(address, lat, lng) => {
+                  setDropoffAddress(address)
+                  setDropoffCoords({ lat, lng })
+                  setPhase("form")
+                  setFareResult(null)
+                  setEstimatedFare(null)
+                }}
+                onClear={() => {
+                  setDropoffAddress("")
+                  setDropoffCoords(null)
+                }}
+                placeholder="Choisir une destination"
+                icon={<Navigation className="size-4 text-amber-500" />}
+                label="Arrivee"
+                favorites={favoritePlaces}
+              />
             </div>
 
             {/* Route indicator */}
@@ -749,12 +1121,12 @@ function BookingForm({
                 className="flex items-center gap-2 text-xs text-muted-foreground bg-muted/50 rounded-lg px-3 py-2"
               >
                 <Route className="size-3.5 text-emerald-500" />
-                <span>{pickupAddress}</span>
-                <MoveRight className="size-3" />
-                <span>{dropoffAddress}</span>
+                <span className="truncate">{pickupAddress}</span>
+                <MoveRight className="size-3 shrink-0" />
+                <span className="truncate">{dropoffAddress}</span>
                 {selectedPickup && selectedDropoff && (
-                  <Badge variant="secondary" className="ml-auto text-[10px] px-1.5 py-0">
-                    {selectedPickup.zone} → {selectedDropoff.zone}
+                  <Badge variant="secondary" className="ml-auto text-[10px] px-1.5 py-0 shrink-0">
+                    {selectedPickup.zone} - {selectedDropoff.zone}
                   </Badge>
                 )}
               </motion.div>
@@ -799,16 +1171,18 @@ function BookingForm({
                       const loc = locations.find((l) => l.name.includes(fav.label.split(' ')[0]))
                       if (loc) {
                         setPickupAddress(loc.name)
+                        setPickupCoords({ lat: loc.lat, lng: loc.lng })
                         setPhase("form")
                         setFareResult(null)
                         setEstimatedFare(null)
                       } else if (fav.lat && fav.lng) {
                         setPickupAddress(fav.address)
+                        setPickupCoords({ lat: fav.lat, lng: fav.lng })
                         setPhase("form")
                         setFareResult(null)
                         setEstimatedFare(null)
                       } else {
-                        toast.success(`${fav.label} sélectionné : ${fav.address}`)
+                        toast.success(`${fav.label} selectionne : ${fav.address}`)
                       }
                     }}
                   >
@@ -3368,10 +3742,8 @@ function MobileBookingSheet({
 // ─── Main PassengerView Component ────────────────────────────────────────────
 
 export default function PassengerView() {
-  const { pickupAddress, dropoffAddress } = useAppStore()
+  const { pickupAddress, dropoffAddress, setPickupAddress, setDropoffAddress, setEstimatedFare } = useAppStore()
   const { unreadCount } = useNotifications()
-  const mapPickup = pickupAddress ? locations.find((l) => l.name === pickupAddress) ?? null : null
-  const mapDropoff = dropoffAddress ? locations.find((l) => l.name === dropoffAddress) ?? null : null
 
   // Consume pendingViewTab from store (e.g. 'scheduled' from hub)
   const [activeTab, setActiveTab] = useState(() => {
@@ -3389,6 +3761,74 @@ export default function PassengerView() {
   // Notification panel
   const [showNotifications, setShowNotifications] = useState(false)
   const [showAssistant, setShowAssistant] = useState(false)
+
+  // Coordinate state for map-based address selection (independent of dropdown)
+  const [pickupCoords, setPickupCoords] = useState<{ lat: number; lng: number } | null>(null)
+  const [dropoffCoords, setDropoffCoords] = useState<{ lat: number; lng: number } | null>(null)
+  const [osrmRouteInfo, setOsrmRouteInfo] = useState<{ distance: number; duration: number } | null>(null)
+
+  // Sync coordinates from dropdown selection
+  useEffect(() => {
+    if (pickupAddress) {
+      const loc = locations.find((l) => l.name === pickupAddress)
+      if (loc) setPickupCoords({ lat: loc.lat, lng: loc.lng })
+    } else {
+      setPickupCoords(null)
+    }
+  }, [pickupAddress])
+
+  useEffect(() => {
+    if (dropoffAddress) {
+      const loc = locations.find((l) => l.name === dropoffAddress)
+      if (loc) setDropoffCoords({ lat: loc.lat, lng: loc.lng })
+    } else {
+      setDropoffCoords(null)
+    }
+  }, [dropoffAddress])
+
+  // Clear OSRM route info when coordinates change
+  useEffect(() => {
+    setOsrmRouteInfo(null)
+  }, [pickupCoords, dropoffCoords])
+
+  const mapPickup = pickupCoords
+    ? { lat: pickupCoords.lat, lng: pickupCoords.lng, name: pickupAddress || undefined }
+    : null
+  const mapDropoff = dropoffCoords
+    ? { lat: dropoffCoords.lat, lng: dropoffCoords.lng, name: dropoffAddress || undefined }
+    : null
+
+  // Handle map click/search -> intelligently set pickup or dropoff
+  const handleMapLocationSelect = (lat: number, lng: number, address: string) => {
+    const shortAddress = address.split(',').slice(0, 2).join(',').trim()
+    if (!pickupAddress || !pickupCoords) {
+      setPickupAddress(shortAddress)
+      setPickupCoords({ lat, lng })
+      setFareResult(null)
+      setEstimatedFare(null)
+      if (bookingPhase !== "form") setBookingPhase("form")
+      toast.success(`Depart: ${shortAddress.split(',')[0]}`)
+    } else if (!dropoffAddress || !dropoffCoords) {
+      setDropoffAddress(shortAddress)
+      setDropoffCoords({ lat, lng })
+      setFareResult(null)
+      setEstimatedFare(null)
+      if (bookingPhase !== "form") setBookingPhase("form")
+      toast.success(`Destination: ${shortAddress.split(',')[0]}`)
+    } else {
+      setDropoffAddress(shortAddress)
+      setDropoffCoords({ lat, lng })
+      setFareResult(null)
+      setEstimatedFare(null)
+      if (bookingPhase !== "form") setBookingPhase("form")
+      toast.success(`Nouvelle destination: ${shortAddress.split(',')[0]}`)
+    }
+  }
+
+  // Handle OSRM route info from map
+  const handleRouteInfo = (info: { distance: number; duration: number }) => {
+    setOsrmRouteInfo(info)
+  }
 
   // Detect mobile
   useEffect(() => {
@@ -3416,6 +3856,11 @@ export default function PassengerView() {
     setPhase: setBookingPhase,
     estimatedFare: fareResult,
     setFareResult,
+    osrmRouteInfo,
+    pickupCoords,
+    dropoffCoords,
+    setPickupCoords,
+    setDropoffCoords,
   }
 
   // Mobile Layout: Full map + bottom sheet
@@ -3427,7 +3872,15 @@ export default function PassengerView() {
 
         {/* Map takes full space */}
         <div className="flex-1 relative">
-          <MapSection pickup={mapPickup ? { lat: mapPickup.lat, lng: mapPickup.lng } : null} dropoff={mapDropoff ? { lat: mapDropoff.lat, lng: mapDropoff.lng } : null} />
+          <MapSection
+            pickup={mapPickup}
+            dropoff={mapDropoff}
+            onLocationSelect={handleMapLocationSelect}
+            onRouteInfo={handleRouteInfo}
+            interactive={activeTab === "booking" && (bookingPhase === "form" || bookingPhase === "estimated")}
+            showRoute={bookingPhase === "form" || bookingPhase === "estimated" || bookingPhase === "searching" || bookingPhase === "active"}
+            showSearch={activeTab === "booking" && bookingPhase === "form"}
+          />
 
           {/* Floating active ride info when active */}
           {bookingPhase === "active" && activeTab === "booking" && (
@@ -3548,7 +4001,15 @@ export default function PassengerView() {
       <div className="flex-1 flex overflow-hidden">
         {/* Left: Map */}
         <div className="w-[60%] relative">
-          <MapSection pickup={mapPickup ? { lat: mapPickup.lat, lng: mapPickup.lng } : null} dropoff={mapDropoff ? { lat: mapDropoff.lat, lng: mapDropoff.lng } : null} />
+          <MapSection
+            pickup={mapPickup}
+            dropoff={mapDropoff}
+            onLocationSelect={handleMapLocationSelect}
+            onRouteInfo={handleRouteInfo}
+            interactive={activeTab === "booking" && (bookingPhase === "form" || bookingPhase === "estimated")}
+            showRoute={bookingPhase === "form" || bookingPhase === "estimated" || bookingPhase === "searching" || bookingPhase === "active"}
+            showSearch={activeTab === "booking" && bookingPhase === "form"}
+          />
 
           {/* Floating ETA when active */}
           {bookingPhase === "active" && (

@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { toast } from 'sonner'
 import { useAppStore, type Ride } from '@/lib/mova/store'
 import { useNotifications } from '@/lib/mova/use-notifications'
+import { useTracking, type RideAvailableData, type NearbyDriver } from '@/hooks/use-tracking'
 import { useRides, useUpdateRide, useUpdateDriver, useDrivers } from '@/lib/mova/api-hooks'
 import DriverLeaderboard from '@/components/mova/driver-leaderboard'
 import NotificationPanel from '@/components/mova/notification-panel'
@@ -26,6 +27,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { Skeleton } from '@/components/ui/skeleton'
 import {
   Bell,
   Car,
@@ -58,6 +60,12 @@ import {
   Route,
   Moon,
   Sun,
+  AlertCircle,
+  RefreshCw,
+  Wifi,
+  WifiOff,
+  LocateFixed,
+  Users,
 } from 'lucide-react'
 
 // ── Constants & Demo Data ───────────────────────────────────────────
@@ -98,7 +106,14 @@ const DEMO_LOCATIONS = [
   { name: 'Sanoyah Km 36', zone: 'Sanoyah' },
 ]
 
-// Mock ride data removed — all data comes from API or is empty by default
+// Demo fallback rides — used when API returns empty or errors
+const DEMO_COMPLETED_RIDES = [
+  { id: 'demo-1', pickupAddress: 'Marche Madina', pickupZone: 'Matam', dropoffAddress: 'Aeroport Gbessia', dropoffZone: 'Gbessia', estimatedFare: 15000, actualFare: 15000, distance: 12, duration: 25, completedAt: new Date().toISOString(), passengerRating: 5, driverRating: 5 },
+  { id: 'demo-2', pickupAddress: 'Kaloum Centre', pickupZone: 'Kaloum', dropoffAddress: 'Simbaya 2', dropoffZone: 'Matoto', estimatedFare: 8000, actualFare: 8000, distance: 7, duration: 18, completedAt: new Date(Date.now() - 86400000).toISOString(), passengerRating: 4, driverRating: 5 },
+  { id: 'demo-3', pickupAddress: 'Cite des Enseignants', pickupZone: 'Ratoma', dropoffAddress: 'Palais du Peuple', dropoffZone: 'Dixinn', estimatedFare: 5000, actualFare: 5500, distance: 4, duration: 12, completedAt: new Date(Date.now() - 172800000).toISOString(), passengerRating: 5, driverRating: 4 },
+  { id: 'demo-4', pickupAddress: 'Koloma', pickupZone: 'Matoto', dropoffAddress: 'Hotel Riviera', dropoffZone: 'Kaloum', estimatedFare: 12000, actualFare: 12000, distance: 10, duration: 22, completedAt: new Date(Date.now() - 259200000).toISOString(), passengerRating: 4, driverRating: 5 },
+  { id: 'demo-5', pickupAddress: 'Taouyah', pickupZone: 'Ratoma', dropoffAddress: 'Dubreka Centre', dropoffZone: 'Dubreka', estimatedFare: 25000, actualFare: 25000, distance: 22, duration: 45, completedAt: new Date(Date.now() - 345600000).toISOString(), passengerRating: 5, driverRating: 5 },
+] as const
 
 // Heatmap zones removed — data comes from /api/mova/zones API
 
@@ -302,6 +317,16 @@ export default function DriverView() {
   const [showFullHistory, setShowFullHistory] = useState(false)
   const [historyFilter, setHistoryFilter] = useState('all')
 
+  // ── Tracking service integration ──
+  const tracking = useTracking()
+  const [nearbyDrivers, setNearbyDrivers] = useState<NearbyDriver[]>([])
+  const [nearbyDriversCount, setNearbyDriversCount] = useState(0)
+  const [isSharingLocation, setIsSharingLocation] = useState(false)
+  const [currentPosition, setCurrentPosition] = useState<{ lat: number; lng: number }>({ lat: 9.5092, lng: -13.7122 })
+  const locationIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const nearbyIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const geoWatchRef = useRef<number | null>(null)
+
   // ── Vehicle data ──
   const [vehicleData, setVehicleData] = useState({
     brand: 'Toyota',
@@ -315,6 +340,200 @@ export default function DriverView() {
   // ── Effects ──
 
   useEffect(() => { queueMicrotask(() => setMounted(true)) }, [])
+
+  // ── Geolocation watch for real coordinates ──
+  useEffect(() => {
+    if (!isDriverOnline) {
+      if (geoWatchRef.current !== null) {
+        navigator.geolocation.clearWatch(geoWatchRef.current)
+        geoWatchRef.current = null
+      }
+      return
+    }
+    if (!navigator.geolocation) return
+
+    geoWatchRef.current = navigator.geolocation.watchPosition(
+      (pos) => {
+        setCurrentPosition({ lat: pos.coords.latitude, lng: pos.coords.longitude })
+      },
+      () => {
+        // Silently fail - use default Conakry coordinates
+      },
+      { enableHighAccuracy: true, maximumAge: 10000, timeout: 15000 }
+    )
+
+    return () => {
+      if (geoWatchRef.current !== null) {
+        navigator.geolocation.clearWatch(geoWatchRef.current)
+        geoWatchRef.current = null
+      }
+    }
+  }, [isDriverOnline])
+
+  // ── Socket event listeners ──
+  useEffect(() => {
+    if (!isDriverOnline) {
+      tracking.off()
+      return
+    }
+
+    tracking.on({
+      onRideAvailable: (data: RideAvailableData) => {
+        // Convert tracking ride data to local Ride format
+        const newRide: Ride = {
+          id: data.rideId,
+          status: 'pending',
+          passengerId: data.passengerId,
+          pickupAddress: data.pickupZone,
+          pickupLat: data.pickupLat,
+          pickupLng: data.pickupLng,
+          pickupZone: data.pickupZone,
+          dropoffAddress: data.dropoffZone,
+          dropoffLat: data.dropoffLat,
+          dropoffLng: data.dropoffLng,
+          dropoffZone: data.dropoffZone,
+          estimatedFare: 0,
+          distance: 0,
+          duration: 0,
+          createdAt: new Date(data.requestedAt).toISOString(),
+        }
+        // Only add if not already in list
+        setAvailableRides((prev) => {
+          if (prev.some((r) => r.id === data.rideId)) return prev
+          const next = [newRide, ...prev]
+          // Keep max 10 rides
+          return next.slice(0, 10)
+        })
+        timerIdsRef.current.add(data.rideId)
+        queueMicrotask(() => setRideTimers((prev) => ({ ...prev, [data.rideId]: 0 })))
+        toast('Nouvelle demande de course', { description: `Course dans la zone ${data.pickupZone}` })
+      },
+
+      onRideStatusUpdate: (data) => {
+        if (data.status === 'started') {
+          queueMicrotask(() => setCurrentRideStep('ride'))
+          toast.success('Course demarree', { description: data.message ?? 'Le trajet a commence' })
+        } else if (data.status === 'completed') {
+          const fare = data.fare ?? 0
+          setAcceptedRide(null)
+          setShowCurrentRide(false)
+          setIsSharingLocation(false)
+          if (fare > 0) {
+            setDriverEarnings(driverEarnings + fare)
+            toast.success('Course terminee !', { description: `+${formatGNF(fare)}` })
+          } else {
+            toast.success('Course terminee', { description: data.message ?? 'Trajet termine avec succes' })
+          }
+        } else if (data.status === 'accepted') {
+          queueMicrotask(() => setCurrentRideStep('pickup'))
+          toast.success('Course acceptee', { description: data.message ?? 'En route vers le passager' })
+        }
+      },
+
+      onRideCancelled: (data) => {
+        if (acceptedRide && acceptedRide.id === data.rideId) {
+          setAcceptedRide(null)
+          setShowCurrentRide(false)
+          setIsSharingLocation(false)
+          setCurrentRideStep('pickup')
+          toast.info('Course annulee', { description: data.message ?? 'Le passager a annule la course' })
+        } else {
+          setAvailableRides((prev) => prev.filter((r) => r.id !== data.rideId))
+        }
+      },
+
+      onDriverNearby: (data) => {
+        setNearbyDrivers(data.drivers ?? [])
+        setNearbyDriversCount(data.count ?? 0)
+      },
+
+      onError: (data) => {
+        toast.error('Erreur de connexion', { description: data.message ?? 'Probleme de connexion au service de suivi' })
+      },
+
+      onDriverJoined: (data) => {
+        if (data.success) {
+          toast.success('Connecte au suivi', { description: `Zone: ${data.zone}` })
+        } else {
+          toast.error('Erreur de suivi', { description: data.message ?? 'Impossible de se connecter au service' })
+        }
+      },
+    })
+
+    return () => {
+      tracking.off()
+    }
+  }, [isDriverOnline])
+
+  // ── Location updates during active ride (every 5 seconds) ──
+  useEffect(() => {
+    if (!acceptedRide || !isDriverOnline || !tracking.isConnected) {
+      if (locationIntervalRef.current) {
+        clearInterval(locationIntervalRef.current)
+        locationIntervalRef.current = null
+        if (!acceptedRide) queueMicrotask(() => setIsSharingLocation(false))
+      }
+      return
+    }
+
+    queueMicrotask(() => setIsSharingLocation(true))
+    locationIntervalRef.current = setInterval(() => {
+      tracking.updateLocation({
+        driverId: currentDriverId,
+        lat: currentPosition.lat,
+        lng: currentPosition.lng,
+      })
+    }, 5000)
+
+    // Send initial location immediately
+    tracking.updateLocation({
+      driverId: currentDriverId,
+      lat: currentPosition.lat,
+      lng: currentPosition.lng,
+    })
+
+    return () => {
+      if (locationIntervalRef.current) {
+        clearInterval(locationIntervalRef.current)
+        locationIntervalRef.current = null
+      }
+    }
+  }, [acceptedRide, isDriverOnline, tracking.isConnected, currentDriverId, currentPosition])
+
+  // ── Nearby drivers polling (every 15 seconds when online) ──
+  useEffect(() => {
+    if (!isDriverOnline || !tracking.isConnected) {
+      if (nearbyIntervalRef.current) {
+        clearInterval(nearbyIntervalRef.current)
+        nearbyIntervalRef.current = null
+      }
+      return
+    }
+
+    // Initial fetch
+    tracking.getNearbyDrivers({ zone: prefZone, lat: currentPosition.lat, lng: currentPosition.lng })
+
+    nearbyIntervalRef.current = setInterval(() => {
+      tracking.getNearbyDrivers({ zone: prefZone, lat: currentPosition.lat, lng: currentPosition.lng })
+    }, 15000)
+
+    return () => {
+      if (nearbyIntervalRef.current) {
+        clearInterval(nearbyIntervalRef.current)
+        nearbyIntervalRef.current = null
+      }
+    }
+  }, [isDriverOnline, tracking.isConnected, prefZone, currentPosition])
+
+  // ── Cleanup on unmount ──
+  useEffect(() => {
+    return () => {
+      if (locationIntervalRef.current) clearInterval(locationIntervalRef.current)
+      if (nearbyIntervalRef.current) clearInterval(nearbyIntervalRef.current)
+      if (geoWatchRef.current !== null) navigator.geolocation.clearWatch(geoWatchRef.current)
+      tracking.off()
+    }
+  }, [])
 
   // Timer for online duration
   useEffect(() => {
@@ -349,12 +568,22 @@ export default function DriverView() {
   }, [availableRides])
 
   // Fetch real pending/accepted rides from API when online
-  const { data: pendingResponse } = useRides({ status: 'pending', limit: 20 })
+  const { data: pendingResponse, isLoading: isLoadingPending, isError: isPendingError, refetch: refetchPending } = useRides({ status: 'pending', limit: 20 })
   const { data: acceptedResponse } = useRides({ status: 'accepted', limit: 20 })
 
   // Fetch completed rides for earnings/statistics calculation
-  const { data: completedResponse } = useRides({ status: 'completed', driverId: currentDriverId, limit: 100 })
-  const completedRides = completedResponse?.rides ?? []
+  const { data: completedResponse, isLoading: isLoadingCompleted, isError: isCompletedError, error: completedError, refetch: refetchCompleted } = useRides({ status: 'completed', driverId: currentDriverId, limit: 50 })
+
+  // Use API data when available, fallback to demo data on error
+  const completedRides = completedResponse?.rides?.length
+    ? completedResponse.rides
+    : isCompletedError
+      ? [...DEMO_COMPLETED_RIDES]
+      : []
+
+  // Loading/error flags for UI
+  const isLoadingRides = isLoadingCompleted
+  const ridesError = isCompletedError ? (completedError as Error | null) : null
 
   // ── Derived earnings data from completed rides ──
   const { computedEarnings, computedWeeklyEarnings, computedPaymentBreakdown, completedRidesCount } = useMemo(() => {
@@ -508,8 +737,28 @@ export default function DriverView() {
 
     if (next) {
       toast.success('Vous êtes en ligne', { description: 'Vous recevrez les demandes de course.' })
+      // Emit joinAsDriver via tracking service
+      if (tracking.isConnected) {
+        tracking.joinAsDriver({
+          driverId: currentDriverId,
+          zone: prefZone,
+          lat: currentPosition.lat,
+          lng: currentPosition.lng,
+          name: user?.name,
+          vehicleType: vehicleData.type,
+          vehiclePlate: vehicleData.plate,
+          rating: apiDriverRating,
+        })
+      }
     } else {
       toast.info('Vous êtes hors ligne', { description: 'Vous ne recevrez plus de demandes.' })
+      // Emit goOffline via tracking service
+      if (tracking.isConnected) {
+        tracking.goOffline({ driverId: currentDriverId })
+      }
+      setNearbyDrivers([])
+      setNearbyDriversCount(0)
+      setIsSharingLocation(false)
     }
 
     // Persist to API, revert on error
@@ -523,9 +772,13 @@ export default function DriverView() {
         },
       },
     )
-  }, [isDriverOnline, setIsDriverOnline, updateDriver, currentDriverId])
+  }, [isDriverOnline, setIsDriverOnline, updateDriver, currentDriverId, tracking, prefZone, currentPosition, user?.name, vehicleData.type, vehicleData.plate, apiDriverRating])
 
   const handleAcceptRide = useCallback((ride: Ride) => {
+    // Emit acceptRide via tracking service first
+    if (tracking.isConnected) {
+      tracking.acceptRide({ rideId: ride.id, driverId: currentDriverId })
+    }
     updateRide.mutate(
       { id: ride.id, data: { status: 'accepted', driverId: currentDriverId } },
       {
@@ -541,7 +794,7 @@ export default function DriverView() {
         },
       },
     )
-  }, [updateRide, currentDriverId])
+  }, [updateRide, currentDriverId, tracking])
 
   const handleDeclineRide = useCallback((ride: Ride) => {
     updateRide.mutate(
@@ -563,6 +816,10 @@ export default function DriverView() {
     if (step === 'pickup') {
       toast('Vous approchez du point de départ')
     } else if (step === 'ride') {
+      // Emit startRide via tracking service
+      if (acceptedRide && tracking.isConnected) {
+        tracking.startRide({ rideId: acceptedRide.id })
+      }
       toast.success('Course démarrée !', { description: 'Conduisez en toute sécurité.' })
     } else {
       const activeRide = acceptedRide
@@ -571,6 +828,10 @@ export default function DriverView() {
         return
       }
       const fare = activeRide.estimatedFare
+      // Emit completeRide via tracking service
+      if (tracking.isConnected) {
+        tracking.completeRide({ rideId: activeRide.id, fare })
+      }
       updateRide.mutate(
         { id: activeRide.id, data: { status: 'completed', actualFare: fare } },
         {
@@ -578,6 +839,7 @@ export default function DriverView() {
             setAcceptedRide(null)
             setDriverEarnings(driverEarnings + fare)
             setShowCurrentRide(false)
+            setIsSharingLocation(false)
             toast.success('Course terminee !', { description: `+${formatGNF(fare)}` })
           },
           onError: (err) => {
@@ -586,7 +848,7 @@ export default function DriverView() {
         },
       )
     }
-  }, [setDriverEarnings, driverEarnings, updateRide, acceptedRide])
+  }, [setDriverEarnings, driverEarnings, updateRide, acceptedRide, tracking])
 
   const handlePayout = useCallback(() => {
     setPayoutAmount('')
@@ -615,9 +877,13 @@ export default function DriverView() {
 
   const handleLogout = useCallback(() => {
     setIsDriverOnline(false)
+    // Emit goOffline via tracking before logout
+    if (tracking.isConnected) {
+      tracking.goOffline({ driverId: currentDriverId })
+    }
     logout()
     toast.success('Déconnecté')
-  }, [logout, setIsDriverOnline])
+  }, [logout, setIsDriverOnline, tracking, currentDriverId])
 
   const handleSaveVehicle = useCallback(() => {
     updateDriver.mutate(
@@ -790,6 +1056,25 @@ export default function DriverView() {
   const totalPayments = computedPaymentBreakdown.reduce((sum, p) => sum + p.amount, 0)
   const validDocs = 0
 
+  // Transform completedRides into rideHistory format for RidesTab
+  const rideHistory = completedRides.slice(0, 10).map((r) => ({
+    id: r.id,
+    date: r.completedAt ? new Date(r.completedAt).toLocaleDateString('fr-FR') : '---',
+    from: r.pickupAddress,
+    fromZone: r.pickupZone,
+    to: r.dropoffAddress,
+    toZone: r.dropoffZone,
+    fare: r.actualFare ?? r.estimatedFare ?? 0,
+    ratingGiven: r.driverRating ?? 5,
+    ratingReceived: r.passengerRating ?? 5,
+  }))
+
+  // Retry handler for API errors
+  const handleRetryRides = () => {
+    refetchCompleted()
+    refetchPending()
+  }
+
   // ── Render ──
 
   return (
@@ -823,7 +1108,7 @@ export default function DriverView() {
 
           {/* Right: status + notifications + profile */}
           <div className="flex items-center gap-2">
-            {/* Online indicator dot */}
+            {/* Connection status indicator */}
             <div className="relative flex items-center gap-1.5 bg-muted/60 rounded-full px-2.5 py-1">
               <div className="relative">
                 <div className={`w-2 h-2 rounded-full transition-colors duration-500 ${isDriverOnline ? 'bg-emerald-500' : 'bg-red-500'}`} />
@@ -834,6 +1119,17 @@ export default function DriverView() {
               <span className={`text-[10px] font-medium ${isDriverOnline ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
                 {isDriverOnline ? 'En ligne' : 'Hors ligne'}
               </span>
+            </div>
+
+            {/* Tracking service connection badge */}
+            <div className={`flex items-center gap-1 rounded-full px-1.5 py-0.5 ${tracking.connectionStatus === 'connected' ? 'bg-emerald-50 dark:bg-emerald-900/20' : tracking.connectionStatus === 'connecting' ? 'bg-amber-50 dark:bg-amber-900/20' : 'bg-red-50 dark:bg-red-900/20'}`}>
+              {tracking.connectionStatus === 'connected' ? (
+                <Wifi className="w-3 h-3 text-emerald-500" />
+              ) : tracking.connectionStatus === 'connecting' ? (
+                <WifiOff className="w-3 h-3 text-amber-500" />
+              ) : (
+                <WifiOff className="w-3 h-3 text-red-400" />
+              )}
             </div>
 
             {/* Theme Toggle */}
@@ -881,6 +1177,12 @@ export default function DriverView() {
                 onShowLeaderboard={() => setShowLeaderboard(true)}
                 onClaimMission={handleClaimMission}
                 driverRating={apiDriverRating}
+                isLoading={isLoadingRides}
+                isError={!!isCompletedError}
+                error={ridesError}
+                onRetry={handleRetryRides}
+                nearbyDriversCount={nearbyDriversCount}
+                isTrackingConnected={tracking.connectionStatus === 'connected'}
               />
               <DriverLeaderboard open={showLeaderboard} onOpenChange={setShowLeaderboard} />
             </motion.div>
@@ -897,9 +1199,14 @@ export default function DriverView() {
                 onAccept={handleAcceptRide}
                 onDecline={handleDeclineRide}
                 onRideAction={handleRideAction}
-                rideHistory={[]}
+                rideHistory={rideHistory}
                 isDriverOnline={isDriverOnline}
                 onShowFullHistory={() => setShowFullHistory(true)}
+                isLoadingHistory={isLoadingRides}
+                isError={!!isCompletedError}
+                onRetry={handleRetryRides}
+                isSharingLocation={isSharingLocation}
+                isTrackingConnected={tracking.connectionStatus === 'connected'}
               />
             </motion.div>
           )}
@@ -1014,10 +1321,21 @@ export default function DriverView() {
               Historique complet des courses
             </DialogTitle>
             <DialogDescription>
-              {completedRides.length} courses terminees au total
+              {isLoadingRides ? 'Chargement...' : `${completedRides.length} courses terminees au total`}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 flex-1 overflow-hidden">
+            {/* Error banner */}
+            {isCompletedError && (
+              <div className="flex items-center gap-3 p-3 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800">
+                <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
+                <p className="text-[10px] text-red-600 dark:text-red-400 flex-1">Erreur de chargement - donnees de demonstration affichees</p>
+                <Button variant="ghost" size="sm" className="h-6 px-2 text-[10px] text-red-600 dark:text-red-400" onClick={handleRetryRides}>
+                  <RefreshCw className="w-3 h-3 mr-1" />
+                  Reessayer
+                </Button>
+              </div>
+            )}
             <div className="flex items-center gap-2">
               <Select value={historyFilter} onValueChange={setHistoryFilter}>
                 <SelectTrigger className="w-[180px] h-8 text-xs">
@@ -1032,7 +1350,21 @@ export default function DriverView() {
               </Select>
             </div>
             <div className="max-h-[50vh] overflow-y-auto mova-scrollbar rounded-lg border border-border/50">
-              <div className="divide-y divide-border">
+              {isLoadingRides ? (
+                <div className="divide-y divide-border p-4 space-y-4">
+                  {[0, 1, 2, 3, 4].map((i) => (
+                    <div key={i} className="flex items-center gap-3">
+                      <Skeleton className="w-9 h-9 rounded-full" />
+                      <div className="flex-1 space-y-1.5">
+                        <Skeleton className="h-3 w-full max-w-[200px]" />
+                        <Skeleton className="h-2.5 w-28" />
+                      </div>
+                      <Skeleton className="h-4 w-16" />
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="divide-y divide-border">
                 {(() => {
                   const now = new Date()
                   let cutoff: Date | null = null
@@ -1074,6 +1406,7 @@ export default function DriverView() {
                   ))
                 })()}
               </div>
+              )}
             </div>
           </div>
           <DialogFooter>
@@ -1136,7 +1469,7 @@ export default function DriverView() {
 // TAB 1: TABLEAU DE BORD
 // ═══════════════════════════════════════════════════════════════════════
 
-function DashboardTab({ isDriverOnline, onToggleOnline, onlineSeconds, heatmapZones, missions, weeklyEarnings, maxWeeklyEarnings, todayEarnings, todayRides, onShowLeaderboard, onClaimMission, driverRating }: {
+function DashboardTab({ isDriverOnline, onToggleOnline, onlineSeconds, heatmapZones, missions, weeklyEarnings, maxWeeklyEarnings, todayEarnings, todayRides, onShowLeaderboard, onClaimMission, driverRating, isLoading, isError, error, onRetry, nearbyDriversCount, isTrackingConnected }: {
   isDriverOnline: boolean
   onToggleOnline: () => void
   onlineSeconds: number
@@ -1149,6 +1482,12 @@ function DashboardTab({ isDriverOnline, onToggleOnline, onlineSeconds, heatmapZo
   onShowLeaderboard: () => void
   onClaimMission: (mission: Mission) => void
   driverRating: number
+  isLoading?: boolean
+  isError?: boolean
+  error?: Error | null
+  onRetry?: () => void
+  nearbyDriversCount: number
+  isTrackingConnected: boolean
 }) {
   const [showMissions, setShowMissions] = useState(true)
 
@@ -1187,22 +1526,87 @@ function DashboardTab({ isDriverOnline, onToggleOnline, onlineSeconds, heatmapZo
               <motion.div
                 initial={{ opacity: 0, height: 0 }}
                 animate={{ opacity: 1, height: 'auto' }}
-                className="mt-4 flex items-center gap-2 bg-white/10 rounded-lg px-4 py-2 w-fit"
+                className="mt-4 space-y-2"
               >
-                <Clock className="w-4 h-4 text-white/70" />
-                <span className="text-sm text-white/90">Connecte depuis {formatTimer(onlineSeconds)}</span>
+                <div className="flex items-center gap-2 bg-white/10 rounded-lg px-4 py-2 w-fit">
+                  <Clock className="w-4 h-4 text-white/70" />
+                  <span className="text-sm text-white/90">Connecte depuis {formatTimer(onlineSeconds)}</span>
+                </div>
+                {/* Location sharing + nearby drivers info when online */}
+                <div className="flex items-center gap-3 flex-wrap">
+                  {isTrackingConnected && (
+                    <div className="flex items-center gap-1.5 bg-white/10 rounded-lg px-3 py-1.5">
+                      <Wifi className="w-3.5 h-3.5 text-emerald-300" />
+                      <span className="text-[11px] text-white/80">Suivi actif</span>
+                    </div>
+                  )}
+                  {nearbyDriversCount > 0 && (
+                    <div className="flex items-center gap-1.5 bg-white/10 rounded-lg px-3 py-1.5">
+                      <Users className="w-3.5 h-3.5 text-white/70" />
+                      <span className="text-[11px] text-white/80">{nearbyDriversCount} chauffeur{nearbyDriversCount > 1 ? 's' : ''} a proximite</span>
+                    </div>
+                  )}
+                </div>
               </motion.div>
             )}
           </div>
         </Card>
       </motion.div>
 
+      {/* API Error Banner */}
+      {isError && (
+        <motion.div variants={staggerItem}>
+          <div className="flex items-center gap-3 p-3 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800">
+            <AlertCircle className="w-5 h-5 text-red-500 shrink-0" />
+            <div className="flex-1 min-w-0">
+              <p className="text-xs font-medium text-red-700 dark:text-red-400">
+                Impossible de charger les donnees
+              </p>
+              <p className="text-[10px] text-red-600/70 dark:text-red-400/70 truncate">
+                {error?.message ?? 'Erreur de connexion au serveur'}
+              </p>
+            </div>
+            {onRetry && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="shrink-0 h-7 px-2.5 text-[10px] border-red-200 dark:border-red-800 text-red-700 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/30"
+                onClick={onRetry}
+              >
+                <RefreshCw className="w-3 h-3 mr-1" />
+                Reessayer
+              </Button>
+            )}
+          </div>
+        </motion.div>
+      )}
+
       {/* Daily Stats Grid */}
       <motion.div variants={staggerItem} className="grid grid-cols-2 gap-3">
-        <StatCard icon={Navigation} label="Courses" value={todayRides > 0 ? todayRides : 5} color="emerald" trend={todayRides > 0 ? 'up' : undefined} />
-        <StatCard icon={DollarSign} label="Revenus" value={todayEarnings > 0 ? formatGNF(todayEarnings) : '125 000 GNF'} color="amber" trend={todayEarnings > 0 ? 'up' : undefined} />
-        <StatCard icon={Clock} label="Temps" value={formatTimer(onlineSeconds)} color="emerald" />
-        <StatCard icon={Star} label="Note" value={driverRating} color="amber" />
+        {isLoading ? (
+          <>
+            {[0, 1, 2, 3].map((i) => (
+              <Card key={i} className="border-0 shadow-sm overflow-hidden">
+                <CardContent className="p-4">
+                  <div className="flex items-center gap-3">
+                    <Skeleton className="w-11 h-11 rounded-xl" />
+                    <div className="flex-1 space-y-2">
+                      <Skeleton className="h-3 w-16" />
+                      <Skeleton className="h-6 w-24" />
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </>
+        ) : (
+          <>
+            <StatCard icon={Navigation} label="Courses" value={todayRides > 0 ? todayRides : 5} color="emerald" trend={todayRides > 0 ? 'up' : undefined} />
+            <StatCard icon={DollarSign} label="Revenus" value={todayEarnings > 0 ? formatGNF(todayEarnings) : '125 000 GNF'} color="amber" trend={todayEarnings > 0 ? 'up' : undefined} />
+            <StatCard icon={Clock} label="Temps" value={formatTimer(onlineSeconds)} color="emerald" />
+            <StatCard icon={Star} label="Note" value={driverRating} color="amber" />
+          </>
+        )}
       </motion.div>
 
       {/* Heatmap Zone Card */}
@@ -1401,7 +1805,7 @@ function DashboardTab({ isDriverOnline, onToggleOnline, onlineSeconds, heatmapZo
 // TAB 2: COURSES
 // ═══════════════════════════════════════════════════════════════════════
 
-function RidesTab({ availableRides, rideTimers, showCurrentRide, currentRide, currentRideStep, onAccept, onDecline, onRideAction, rideHistory, isDriverOnline, onShowFullHistory }: {
+function RidesTab({ availableRides, rideTimers, showCurrentRide, currentRide, currentRideStep, onAccept, onDecline, onRideAction, rideHistory, isDriverOnline, onShowFullHistory, isLoadingHistory, isError, onRetry, isSharingLocation, isTrackingConnected }: {
   availableRides: Ride[]
   rideTimers: Record<string, number>
   showCurrentRide: boolean
@@ -1413,6 +1817,11 @@ function RidesTab({ availableRides, rideTimers, showCurrentRide, currentRide, cu
   rideHistory: { id: string; date: string; from: string; fromZone: string; to: string; toZone: string; fare: number; ratingGiven: number; ratingReceived: number }[]
   isDriverOnline: boolean
   onShowFullHistory: () => void
+  isLoadingHistory?: boolean
+  isError?: boolean
+  onRetry?: () => void
+  isSharingLocation: boolean
+  isTrackingConnected: boolean
 }) {
   return (
     <motion.div variants={staggerContainer} initial="initial" animate="animate" className="space-y-4">
@@ -1426,9 +1835,17 @@ function RidesTab({ availableRides, rideTimers, showCurrentRide, currentRide, cu
                   <div className="w-2 h-2 rounded-full bg-emerald-500 mova-pulse-dot" />
                   <CardTitle className="text-sm font-semibold text-emerald-700 dark:text-emerald-400">Course en cours</CardTitle>
                 </div>
-                <Badge className="bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300 text-[10px] border-0">
-                  {currentRideStep === 'pickup' ? 'En route' : currentRideStep === 'ride' ? 'En course' : 'Terminee'}
-                </Badge>
+                <div className="flex items-center gap-2">
+                  {isSharingLocation && isTrackingConnected && (
+                    <Badge className="bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300 text-[10px] border-0 gap-1">
+                      <LocateFixed className="w-3 h-3" />
+                      Partage de position active
+                    </Badge>
+                  )}
+                  <Badge className="bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300 text-[10px] border-0">
+                    {currentRideStep === 'pickup' ? 'En route' : currentRideStep === 'ride' ? 'En course' : 'Terminee'}
+                  </Badge>
+                </div>
               </div>
             </CardHeader>
             <CardContent className="px-5 pb-4 space-y-3">
@@ -1635,34 +2052,72 @@ function RidesTab({ availableRides, rideTimers, showCurrentRide, currentRide, cu
             Voir tout <ChevronRight className="w-3 h-3 ml-0.5" />
           </Button>
         </div>
+
+        {/* Error banner for ride history */}
+        {isError && (
+          <div className="flex items-center gap-3 p-3 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 mb-2">
+            <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
+            <p className="text-[10px] text-red-600 dark:text-red-400 flex-1">Erreur de chargement - donnees de demonstration affichees</p>
+            {onRetry && (
+              <Button variant="ghost" size="sm" className="h-6 px-2 text-[10px] text-red-600 dark:text-red-400" onClick={onRetry}>
+                <RefreshCw className="w-3 h-3 mr-1" />
+                Reessayer
+              </Button>
+            )}
+          </div>
+        )}
+
         <Card className="border-0 shadow-sm">
           <CardContent className="p-0">
-            <div className="divide-y divide-border">
-              {rideHistory.map((ride) => (
-                <div key={ride.id} className="px-4 py-3 flex items-center gap-3 hover:bg-muted/30 transition-colors">
-                  <div className="w-9 h-9 rounded-full bg-emerald-50 dark:bg-emerald-900/20 flex items-center justify-center shrink-0">
-                    <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-medium truncate">{ride.from}</span>
-                      <ChevronRight className="w-3 h-3 text-muted-foreground shrink-0" />
-                      <span className="text-xs font-medium truncate">{ride.to}</span>
+            {isLoadingHistory ? (
+              <div className="divide-y divide-border p-4 space-y-4">
+                {[0, 1, 2].map((i) => (
+                  <div key={i} className="flex items-center gap-3">
+                    <Skeleton className="w-9 h-9 rounded-full" />
+                    <div className="flex-1 space-y-1.5">
+                      <Skeleton className="h-3 w-full max-w-[180px]" />
+                      <Skeleton className="h-2.5 w-24" />
                     </div>
-                    <div className="flex items-center gap-2 mt-0.5">
-                      <span className="text-[10px] text-muted-foreground">{ride.date}</span>
-                      <div className="flex items-center gap-0.5">
-                        <Star className="w-2.5 h-2.5 text-amber-500 fill-amber-500" />
-                        <span className="text-[10px] text-muted-foreground">Donne: {ride.ratingGiven} / Recu: {ride.ratingReceived}</span>
+                    <Skeleton className="h-4 w-14" />
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="divide-y divide-border">
+                {rideHistory.length === 0 ? (
+                  <div className="py-8 text-center">
+                    <Clock className="w-8 h-8 text-muted-foreground mx-auto mb-2" />
+                    <p className="text-sm text-muted-foreground">Aucune course terminee</p>
+                    <p className="text-xs text-muted-foreground/60 mt-1">Vos courses terminees apparaitront ici</p>
+                  </div>
+                ) : (
+                  rideHistory.map((ride) => (
+                    <div key={ride.id} className="px-4 py-3 flex items-center gap-3 hover:bg-muted/30 transition-colors">
+                      <div className="w-9 h-9 rounded-full bg-emerald-50 dark:bg-emerald-900/20 flex items-center justify-center shrink-0">
+                        <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                       </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-xs font-medium truncate">{ride.from}</span>
+                          <ChevronRight className="w-3 h-3 text-muted-foreground shrink-0" />
+                          <span className="text-xs font-medium truncate">{ride.to}</span>
+                        </div>
+                        <div className="flex items-center gap-2 mt-0.5">
+                          <span className="text-[10px] text-muted-foreground">{ride.date}</span>
+                          <div className="flex items-center gap-0.5">
+                            <Star className="w-2.5 h-2.5 text-amber-500 fill-amber-500" />
+                            <span className="text-[10px] text-muted-foreground">Donne: {ride.ratingGiven} / Recu: {ride.ratingReceived}</span>
+                          </div>
+                        </div>
+                      </div>
+                      <span className="text-sm font-bold text-amber-600 dark:text-amber-400 shrink-0">
+                        {formatShortGNF(ride.fare)}
+                      </span>
                     </div>
-                  </div>
-                  <span className="text-sm font-bold text-amber-600 dark:text-amber-400 shrink-0">
-                    {formatShortGNF(ride.fare)}
-                  </span>
-                </div>
-              ))}
-            </div>
+                  ))
+                )}
+              </div>
+            )}
           </CardContent>
         </Card>
       </motion.div>

@@ -1,85 +1,137 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { db } from '@/lib/db';
 
 export const runtime = 'nodejs';
 
-// School transport pricing
-const SCHOOL_PRICING: Record<string, { price: number; months: number }> = {
-  monthly: { price: 150000, months: 1 },
-  quarterly: { price: 400000, months: 3 },
-  yearly: { price: 1400000, months: 12 },
+// School transport pricing (GNF)
+const SCHOOL_PRICING: Record<string, { price: number; months: number; label: string }> = {
+  monthly: { price: 150000, months: 1, label: 'Mensuel' },
+  quarterly: { price: 400000, months: 3, label: 'Trimestriel' },
+  yearly: { price: 1400000, months: 12, label: 'Annuel' },
 };
+
+// Demo schools
+const DEMO_SCHOOLS = [
+  { id: 's1', name: 'Lycee Sainte-Marie', commune: 'Dixinn', levels: ['6eme', '5eme', '4eme', '3eme', '2nde', '1ere', 'Tle'], type: 'prive' },
+  { id: 's2', name: 'Lycee Kipé', commune: 'Ratoma', levels: ['6eme', '5eme', '4eme', '3eme', '2nde', '1ere', 'Tle'], type: 'public' },
+  { id: 's3', name: 'College Saint-Joseph', commune: 'Kaloum', levels: ['CP1', 'CP2', 'CE1', 'CE2', 'CM1', 'CM2', '6eme', '5eme'], type: 'prive' },
+  { id: 's4', name: 'Ecole Almamya', commune: 'Matam', levels: ['CP1', 'CP2', 'CE1', 'CE2', 'CM1', 'CM2'], type: 'prive' },
+  { id: 's5', name: 'Complexe Scolaire Nongo', commune: 'Ratoma', levels: ['CP1', 'CP2', 'CE1', 'CE2', 'CM1', 'CM2', '6eme', '5eme', '4eme', '3eme'], type: 'prive' },
+  { id: 's6', name: 'Lycee Donka', commune: 'Dixinn', levels: ['2nde', '1ere', 'Tle'], type: 'public' },
+  { id: 's7', name: 'Ecole Primaire Kassa', commune: 'Kaloum', levels: ['CP1', 'CP2', 'CE1', 'CE2', 'CM1', 'CM2'], type: 'public' },
+  { id: 's8', name: 'Groupe Scolaire Source d\'Or', commune: 'Matoto', levels: ['CP1', 'CP2', 'CE1', 'CE2', 'CM1', 'CM2', '6eme', '5eme', '4eme', '3eme'], type: 'prive' },
+];
+
+// Demo subscriptions
+const DEMO_SUBSCRIPTIONS = [
+  {
+    id: 'st-001',
+    childName: 'Aminata Diallo',
+    school: 'Lycee Sainte-Marie',
+    commune: 'Dixinn',
+    gradeLevel: '5eme',
+    schedule: 'morning',
+    pickupTime: '06:45',
+    serviceType: 'monthly',
+    status: 'active',
+    startsAt: '2024-09-01T00:00:00.000Z',
+    expiresAt: '2024-10-01T00:00:00.000Z',
+    price: 150000,
+    createdAt: '2024-08-28T10:30:00.000Z',
+  },
+  {
+    id: 'st-002',
+    childName: 'Ibrahima Bah',
+    school: 'College Saint-Joseph',
+    commune: 'Kaloum',
+    gradeLevel: 'CM2',
+    schedule: 'both',
+    pickupTime: '06:30',
+    serviceType: 'quarterly',
+    status: 'active',
+    startsAt: '2024-09-01T00:00:00.000Z',
+    expiresAt: '2024-12-01T00:00:00.000Z',
+    price: 400000,
+    createdAt: '2024-08-25T14:00:00.000Z',
+  },
+  {
+    id: 'st-003',
+    childName: 'Fatoumata Sylla',
+    school: 'Complexe Scolaire Nongo',
+    commune: 'Ratoma',
+    gradeLevel: '4eme',
+    schedule: 'afternoon',
+    pickupTime: '15:30',
+    serviceType: 'yearly',
+    status: 'active',
+    startsAt: '2024-09-01T00:00:00.000Z',
+    expiresAt: '2025-09-01T00:00:00.000Z',
+    price: 1400000,
+    createdAt: '2024-08-20T09:15:00.000Z',
+  },
+];
+
+// Available features
+const FEATURES = [
+  { id: 'f1', label: 'Courses suivies en temps reel', included: true },
+  { id: 'f2', label: 'Chauffeurs verifies et experimentes', included: true },
+  { id: 'f3', label: 'Notifications en temps reel', included: true },
+  { id: 'f4', label: 'Assurance passagers incluse', included: true },
+  { id: 'f5', label: 'Support client prioritaire', included: true },
+  { id: 'f6', label: 'Controle parental', included: true },
+  { id: 'f7', label: 'Geolocalisation enfants', included: true },
+  { id: 'f8', label: 'Confirmation de prise en charge', included: true },
+  { id: 'f9', label: 'Alerte arrivee a l\'ecole', included: true },
+  { id: 'f10', label: 'Alerte arrivee au domicile', included: true },
+];
 
 export async function GET(request: NextRequest) {
   try {
-    const userId = request.headers.get('x-user-id');
-
-    if (!userId) {
-      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 401 });
-    }
-
     const { searchParams } = request.nextUrl;
     const status = searchParams.get('status');
-    const limit = parseInt(searchParams.get('limit') || '20', 10);
-    const offset = parseInt(searchParams.get('offset') || '0', 10);
+    const commune = searchParams.get('commune');
 
-    // Return pricing info for the user
-    const where: Record<string, unknown> = { parentId: userId };
-    if (status) where.status = status;
+    // Filter subscriptions
+    let subscriptions = [...DEMO_SUBSCRIPTIONS];
 
-    const [subscriptions, total] = await Promise.all([
-      db.schoolTransport.findMany({
-        where,
-        include: {
-          parent: {
-            select: { id: true, name: true, phone: true, avatar: true },
-          },
-        },
-        orderBy: { createdAt: 'desc' },
-        take: Math.min(limit, 100),
-        skip: offset,
-      }),
-      db.schoolTransport.count({ where }),
-    ]);
+    if (status) {
+      subscriptions = subscriptions.filter((s) => s.status === status);
+    }
 
-    // Get summary stats
-    const activeCount = await db.schoolTransport.count({
-      where: { parentId: userId, status: 'active' },
-    });
+    if (commune) {
+      subscriptions = subscriptions.filter(
+        (s) => s.commune.toLowerCase() === commune.toLowerCase()
+      );
+    }
 
-    const totalSpent = await db.schoolTransport.aggregate({
-      _sum: { price: true },
-      where: { parentId: userId, status: 'active' },
-    });
+    // Summary stats
+    const activeCount = subscriptions.filter((s) => s.status === 'active').length;
+    const totalSpent = subscriptions
+      .filter((s) => s.status === 'active')
+      .reduce((sum, s) => sum + s.price, 0);
 
     return NextResponse.json({
-      subscriptions,
-      total,
-      pricing: Object.entries(SCHOOL_PRICING).map(([type, info]) => ({
-        type,
-        price: info.price,
-        months: info.months,
-        label:
-          type === 'monthly' ? 'Mensuel' :
-          type === 'quarterly' ? 'Trimestriel' : 'Annuel',
-      })),
-      features: [
-        'Courses suivies en temps réel',
-        'Chauffeurs vérifiés et expérimentés',
-        'Notifications en temps réel',
-        'Assurance passagers incluse',
-        'Support client prioritaire',
-        'Contrôle parental',
-      ],
-      summary: {
-        activeSubscriptions: activeCount,
-        totalMonthlySpent: totalSpent._sum.price || 0,
+      success: true,
+      data: {
+        subscriptions,
+        totalSubscriptions: subscriptions.length,
+        schools: DEMO_SCHOOLS,
+        pricing: Object.entries(SCHOOL_PRICING).map(([type, info]) => ({
+          type,
+          price: info.price,
+          months: info.months,
+          label: info.label,
+        })),
+        features: FEATURES,
+        summary: {
+          activeSubscriptions: activeCount,
+          totalActiveSpent: totalSpent,
+        },
       },
     });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Erreur serveur';
     return NextResponse.json(
-      { error: `Erreur lors de la récupération: ${message}` },
+      { success: false, error: `Erreur lors de la recuperation: ${message}` },
       { status: 500 }
     );
   }
@@ -87,32 +139,31 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const userId = request.headers.get('x-user-id');
-
-    if (!userId) {
-      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 401 });
-    }
-
     const body = await request.json();
     const {
       childName,
-      schoolName,
-      homeAddress,
-      pickupLat,
-      pickupLng,
-      pickupZone,
-      schoolAddress,
-      dropoffLat,
-      dropoffLng,
-      dropoffZone,
+      school,
+      commune,
+      gradeLevel,
       schedule,
-      packageType,
+      pickupTime,
+      serviceType,
+      parentName,
+      parentPhone,
+      paymentMethod,
     } = body;
 
-    // Validation
-    if (!childName || !schoolName || !homeAddress || !schoolAddress) {
+    // Validate required fields
+    if (!childName || !school || !commune) {
       return NextResponse.json(
-        { error: 'Champs requis manquants: childName, schoolName, homeAddress, schoolAddress' },
+        { success: false, error: 'Champs requis manquants: childName, school, commune' },
+        { status: 400 }
+      );
+    }
+
+    if (!parentName || !parentPhone) {
+      return NextResponse.json(
+        { success: false, error: 'Champs requis manquants: parentName, parentPhone' },
         { status: 400 }
       );
     }
@@ -122,62 +173,78 @@ export async function POST(request: NextRequest) {
     const sched = schedule || 'both';
     if (!validSchedules.includes(sched)) {
       return NextResponse.json(
-        { error: 'Horaire invalide. Choisissez: morning, afternoon, both' },
+        { success: false, error: 'Horaire invalide. Choisissez: morning, afternoon, both' },
         { status: 400 }
       );
     }
 
-    // Validate package type
+    // Validate service type (package)
     const validPackages = ['monthly', 'quarterly', 'yearly'];
-    const pkgType = packageType || 'monthly';
+    const pkgType = serviceType || 'monthly';
     if (!validPackages.includes(pkgType)) {
       return NextResponse.json(
-        { error: 'Type de forfait invalide. Choisissez: monthly, quarterly, yearly' },
+        { success: false, error: 'Type de forfait invalide. Choisissez: monthly, quarterly, yearly' },
         { status: 400 }
       );
     }
 
+    // Validate payment method
+    const validPaymentMethods = ['cash', 'mobile_money', 'wallet', 'card'];
+    const pMethod = paymentMethod || 'mobile_money';
+    if (pMethod && !validPaymentMethods.includes(pMethod)) {
+      return NextResponse.json(
+        { success: false, error: 'Methode de paiement invalide. Choisissez: cash, mobile_money, wallet, card' },
+        { status: 400 }
+      );
+    }
+
+    // Validate pickup time format
+    if (pickupTime && !/^\d{2}:\d{2}$/.test(pickupTime)) {
+      return NextResponse.json(
+        { success: false, error: 'Format d\'heure invalide. Utilisez le format HH:MM' },
+        { status: 400 }
+      );
+    }
+
+    // Calculate pricing and dates
     const pricing = SCHOOL_PRICING[pkgType];
     const price = pricing.price;
-
-    // Calculate expiry date
     const startsAt = new Date();
     const expiresAt = new Date(startsAt);
     expiresAt.setMonth(expiresAt.getMonth() + pricing.months);
 
-    // Use userId from headers as parentId
-    const subscription = await db.schoolTransport.create({
-      data: {
-        parentId: userId,
-        childName,
-        schoolName,
-        homeAddress,
-        homeLat: parseFloat(pickupLat) || 9.5090,
-        homeLng: parseFloat(pickupLng) || -13.7120,
-        homeZone: pickupZone || 'Kaloum',
-        schoolAddress,
-        schoolLat: parseFloat(dropoffLat) || 9.5380,
-        schoolLng: parseFloat(dropoffLng) || -13.6950,
-        schoolZone: dropoffZone || 'Dixinn',
-        schedule: sched,
-        packageType: pkgType,
-        price,
-        startsAt,
-        expiresAt,
-        status: 'active',
-      },
-      include: {
-        parent: {
-          select: { id: true, name: true, phone: true, avatar: true },
-        },
-      },
-    });
+    // Determine default pickup time based on schedule
+    const defaultPickupTime = sched === 'morning' ? '06:30' : sched === 'afternoon' ? '15:00' : '06:30';
 
-    return NextResponse.json({ subscription, success: true }, { status: 201 });
+    // Generate a demo booking
+    const booking = {
+      id: `st-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+      childName,
+      school,
+      commune,
+      gradeLevel: gradeLevel || 'non-specifie',
+      schedule: sched,
+      pickupTime: pickupTime || defaultPickupTime,
+      serviceType: pkgType,
+      parentName,
+      parentPhone,
+      paymentMethod: pMethod,
+      price,
+      status: 'active',
+      startsAt: startsAt.toISOString(),
+      expiresAt: expiresAt.toISOString(),
+      createdAt: new Date().toISOString(),
+      bookingRef: `MOVA-SC-${Math.random().toString(36).substring(2, 8).toUpperCase()}`,
+    };
+
+    return NextResponse.json({
+      success: true,
+      data: booking,
+    }, { status: 201 });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Erreur serveur';
     return NextResponse.json(
-      { error: `Erreur lors de l'inscription: ${message}` },
+      { success: false, error: `Erreur lors de la creation de l'inscription: ${message}` },
       { status: 500 }
     );
   }

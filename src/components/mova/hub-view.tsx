@@ -12,14 +12,14 @@ import { Card, CardContent } from '@/components/ui/card'
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
-  Car, Bike, Package, Users, MapPinned, Calendar,
+  Car, Bike, Package, Users, Calendar,
   Wallet, Gift, UserPlus, Building2, GraduationCap,
   Headphones, Home, Building, Bell, Shield, MapPin,
   ChevronRight, Clock, ArrowRight, Star, Zap,
   Plane, Phone, Moon, Sun, Download,
   Tag, Copy, CopyCheck, Share2, Mail, MessageCircle,
-  ArrowUpDown, Route, Check, Loader2, X, Minus, Plus,
-  ShoppingBag
+  Route, Check, Loader2, X,
+  ShoppingBag, Timer, TrendingUp
 } from 'lucide-react'
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription
@@ -42,7 +42,7 @@ import AssistantPanel from "@/components/mova/assistant-panel"
 import { Trophy, Flame, Sparkles } from 'lucide-react'
 import { usePwaInstall } from "@/lib/mova/use-pwa-install"
 import { LanguageSelector } from "@/components/mova/language-selector"
-import { useAnalytics, usePromotions, useCreateBooking } from '@/lib/mova/api-hooks'
+import { useAnalytics, usePromotions, useRides } from '@/lib/mova/api-hooks'
 
 interface ServiceItem {
   id: string
@@ -54,6 +54,8 @@ interface ServiceItem {
   badgeColor?: string
   comingSoon?: boolean
   action?: () => void
+  highDemand?: boolean
+  waitMin?: number
 }
 
 export default function HubView() {
@@ -67,9 +69,8 @@ export default function HubView() {
   const [showAssistant, setShowAssistant] = useState(false)
   const [showReferral, setShowReferral] = useState(false)
   const [showSupport, setShowSupport] = useState(false)
-  const [showInterurban, setShowInterurban] = useState(false)
-  const [showSchoolTransport, setShowSchoolTransport] = useState(false)
   const [referralCopied, setReferralCopied] = useState(false)
+  const [promoCopied, setPromoCopied] = useState(false)
   const [tripSharingEnabled, setTripSharingEnabled] = useState(false)
 
   useEffect(() => { queueMicrotask(() => setMounted(true)) }, [])
@@ -79,10 +80,23 @@ export default function HubView() {
   // ─── Live API Data ───────────────────────────────────────────────
   const { data: analyticsData, isLoading: analyticsLoading } = useAnalytics()
   const { data: promotionsData, isLoading: promosLoading } = usePromotions(true)
+  const { data: ridesData, isLoading: ridesLoading } = useRides({ limit: 5 })
 
   const stats = analyticsData?.stats
-  const recentRides = analyticsData?.recentRides ?? []
+  const ridesByZone = analyticsData?.ridesByZone ?? []
+  const recentRides = ridesData?.rides ?? analyticsData?.recentRides ?? []
   const promotions = promotionsData ?? []
+  const latestPromo = promotions.length > 0 ? promotions[0] : null
+
+  // Compute zone-based wait time (minutes) from analytics
+  const userZone = user?.zone || 'Kaloum'
+  const zoneRides = ridesByZone.find((z) => z.zone === userZone)
+  const estimatedWaitMin = stats?.activeDrivers && stats.activeDrivers > 0
+    ? Math.max(3, Math.round(15 - (stats.activeDrivers * 0.8) + (zoneRides?.count ?? 0) * 0.3))
+    : 10
+
+  // Compute demand level for services
+  const highDemand = (zoneRides?.count ?? 0) > 5
 
   // ─── Helpers ─────────────────────────────────────────────────────
   const formatGNF = (amount: number) => {
@@ -121,17 +135,17 @@ export default function HubView() {
   ]
 
   const services: ServiceItem[] = [
-    { id: 'vtc', name: 'VTC / Course', icon: <Car className="h-6 w-6" />, color: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400', view: 'passenger' },
-    { id: 'moto', name: 'Moto-Taxi', icon: <Bike className="h-6 w-6" />, color: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400', badge: 'Nouveau', badgeColor: 'bg-emerald-100 text-emerald-700', action: () => { setSelectedVehicleType('moto'); setView('passenger') } },
-    { id: 'delivery', name: 'Livraison', icon: <Package className="h-6 w-6" />, color: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400', view: 'delivery', badge: 'Populaire', badgeColor: 'bg-emerald-100 text-emerald-700' },
-    { id: 'carpool', name: 'Covoiturage', icon: <Users className="h-6 w-6" />, color: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400', view: 'carpool', badge: 'Nouveau', badgeColor: 'bg-emerald-100 text-emerald-700' },
-    { id: 'intercity', name: 'Interurbain', icon: <Plane className="h-6 w-6" />, color: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400', badge: 'Nouveau', badgeColor: 'bg-emerald-100 text-emerald-700', action: () => setShowInterurban(true) },
+    { id: 'vtc', name: 'VTC / Course', icon: <Car className="h-6 w-6" />, color: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400', view: 'passenger', highDemand, waitMin: estimatedWaitMin },
+    { id: 'moto', name: 'Moto-Taxi', icon: <Bike className="h-6 w-6" />, color: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400', badge: 'Nouveau', badgeColor: 'bg-emerald-100 text-emerald-700', waitMin: estimatedWaitMin + 2, action: () => { setSelectedVehicleType('moto'); setView('passenger') } },
+    { id: 'delivery', name: 'Livraison', icon: <Package className="h-6 w-6" />, color: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400', view: 'delivery', badge: 'Populaire', badgeColor: 'bg-emerald-100 text-emerald-700', highDemand: highDemand, waitMin: estimatedWaitMin + 5 },
+    { id: 'carpool', name: 'Covoiturage', icon: <Users className="h-6 w-6" />, color: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400', view: 'carpool', badge: 'Nouveau', badgeColor: 'bg-emerald-100 text-emerald-700', waitMin: estimatedWaitMin + 10 },
+    { id: 'intercity', name: 'Interurbain', icon: <Plane className="h-6 w-6" />, color: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400', badge: 'Nouveau', badgeColor: 'bg-emerald-100 text-emerald-700', view: 'intercity' },
     { id: 'scheduled', name: 'Reservation', icon: <Calendar className="h-6 w-6" />, color: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400', badge: 'Nouveau', badgeColor: 'bg-emerald-100 text-emerald-700', action: () => { setPendingViewTab('scheduled'); setView('passenger') } },
     { id: 'wallet', name: 'Mon Wallet', icon: <Wallet className="h-6 w-6" />, color: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400', view: 'wallet' },
     { id: 'promos', name: 'Promotions', icon: <Gift className="h-6 w-6" />, color: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400', action: () => toast.success('3 promotions actives !') },
     { id: 'corporate', name: 'Mon Entreprise', icon: <Building2 className="h-6 w-6" />, color: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400', view: 'corporate' },
     { id: 'referral', name: 'Parrainage', icon: <UserPlus className="h-6 w-6" />, color: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400', action: () => setShowReferral(true) },
-    { id: 'school', name: 'Transport Scolaire', icon: <GraduationCap className="h-6 w-6" />, color: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400', badge: 'Nouveau', badgeColor: 'bg-emerald-100 text-emerald-700', action: () => setShowSchoolTransport(true) },
+    { id: 'school', name: 'Transport Scolaire', icon: <GraduationCap className="h-6 w-6" />, color: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400', badge: 'Nouveau', badgeColor: 'bg-emerald-100 text-emerald-700', view: 'school' },
     { id: 'marketplace', name: 'Marketplace', icon: <ShoppingBag className="h-6 w-6" />, color: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400', view: 'marketplace', badge: 'Nouveau', badgeColor: 'bg-emerald-100 text-emerald-700' },
     { id: 'help', name: 'Aide & Support', icon: <Headphones className="h-6 w-6" />, color: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400', action: () => setShowSupport(true) },
   ]
@@ -142,7 +156,7 @@ export default function HubView() {
       return
     }
     if (service.view) {
-      setView(service.view as 'passenger' | 'driver' | 'admin' | 'wallet' | 'corporate' | 'delivery' | 'marketplace')
+      setView(service.view as 'passenger' | 'driver' | 'admin' | 'wallet' | 'corporate' | 'delivery' | 'marketplace' | 'carpool' | 'intercity' | 'moto' | 'school')
       return
     }
     if (service.action) {
@@ -239,6 +253,51 @@ export default function HubView() {
           </Card>
         </motion.div>
 
+        {/* PROMO BANNER */}
+        {!promosLoading && latestPromo && (
+          <motion.section initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.08 }}>
+            <Card className="mova-gradient text-white overflow-hidden shadow-lg shadow-emerald-500/10">
+              <CardContent className="p-4">
+                <div className="flex items-start gap-3">
+                  <div className="w-11 h-11 rounded-xl bg-white/20 backdrop-blur flex items-center justify-center flex-shrink-0">
+                    <Zap className="h-5 w-5 text-amber-300" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <Badge className="bg-white/20 text-white border-0 text-xs">{latestPromo.code}</Badge>
+                      <span className="text-sm font-bold">
+                        {latestPromo.discountType === 'percentage'
+                          ? `${latestPromo.discountValue}% de reduction`
+                          : `${formatGNF(latestPromo.discountValue)} de reduction`}
+                      </span>
+                    </div>
+                    <p className="text-xs text-white/80 mt-1 line-clamp-1">{latestPromo.description}</p>
+                    <p className="text-[10px] text-white/50 mt-0.5">
+                      Expire le {new Date(latestPromo.endDate).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })}
+                      {latestPromo.remainingUses !== null && latestPromo.remainingUses > 0 && (
+                        <span className="ml-2">{latestPromo.remainingUses} reste{latestPromo.remainingUses > 1 ? 's' : ''}</span>
+                      )}
+                    </p>
+                  </div>
+                  <Button
+                    size="sm"
+                    className={`flex-shrink-0 rounded-xl font-semibold shadow-md ${promoCopied ? 'bg-emerald-400 text-white' : 'bg-white text-emerald-700 hover:bg-white/90'}`}
+                    onClick={async () => {
+                      await navigator.clipboard.writeText(latestPromo.code)
+                      setPromoCopied(true)
+                      toast.success('Code promo copie !')
+                      setTimeout(() => setPromoCopied(false), 2000)
+                    }}
+                  >
+                    {promoCopied ? <CopyCheck className="h-3.5 w-3.5 mr-1" /> : <Copy className="h-3.5 w-3.5 mr-1" />}
+                    {promoCopied ? 'Copie' : 'Copier le code'}
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          </motion.section>
+        )}
+
         {/* SERVICES GRID */}
         <motion.section initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>
           <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
@@ -248,13 +307,13 @@ export default function HubView() {
                 initial={{ opacity: 0, scale: 0.9 }}
                 animate={{ opacity: 1, scale: 1 }}
                 transition={{ delay: 0.1 + i * 0.03 }}
-                whileHover={{ scale: 1.05 }}
+                whileHover={{ scale: 1.07 }}
                 whileTap={{ scale: 0.95 }}
                 onClick={() => handleServiceClick(service)}
-                className={`relative flex flex-col items-center gap-2 p-3 rounded-2xl transition-colors ${
+                className={`relative flex flex-col items-center gap-1.5 p-3 rounded-2xl transition-all ${
                   service.comingSoon
                     ? 'bg-muted/50 opacity-80'
-                    : 'bg-card hover:bg-accent border border-border shadow-sm'
+                    : 'bg-card hover:bg-accent hover:shadow-md border border-border shadow-sm'
                 }`}
               >
                 <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${service.color}`}>
@@ -263,9 +322,21 @@ export default function HubView() {
                 <span className="text-xs font-medium text-center leading-tight text-foreground">
                   {service.name}
                 </span>
+                {service.waitMin != null && !analyticsLoading && (
+                  <span className="flex items-center gap-0.5 text-[10px] text-muted-foreground">
+                    <Timer className="h-2.5 w-2.5" />
+                    {service.waitMin} min
+                  </span>
+                )}
                 {service.badge && (
                   <span className={`absolute -top-1 -right-1 text-[10px] px-1.5 py-0.5 rounded-full font-semibold ${service.badgeColor || 'bg-emerald-100 text-emerald-700'}`}>
                     {service.badge}
+                  </span>
+                )}
+                {service.highDemand && !service.badge && (
+                  <span className="absolute -top-1 -right-1 text-[9px] px-1.5 py-0.5 rounded-full font-semibold bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300 flex items-center gap-0.5">
+                    <TrendingUp className="h-2 w-2" />
+                    Forte demande
                   </span>
                 )}
                 {service.comingSoon && (
@@ -346,19 +417,25 @@ export default function HubView() {
             <h2 className="text-base font-semibold flex items-center gap-2">
               <Clock className="h-4 w-4 text-emerald-500" />
               Activite recente
+              {!ridesLoading && recentRides.length > 0 && (
+                <Badge variant="secondary" className="text-xs font-normal ml-1">{recentRides.length}</Badge>
+              )}
             </h2>
             <button className="text-xs text-emerald-600 font-medium hover:underline" onClick={() => setView('passenger')}>Tout voir</button>
           </div>
-          {analyticsLoading ? (
+          {ridesLoading || analyticsLoading ? (
             <Card className="divide-y divide-border">
               {[0, 1, 2, 3, 4].map((i) => (
                 <div key={i} className="flex items-center gap-3 px-4 py-3">
                   <Skeleton className="h-9 w-9 rounded-lg" />
                   <div className="flex-1 space-y-1.5">
-                    <Skeleton className="h-4 w-40" />
-                    <Skeleton className="h-3 w-20" />
+                    <Skeleton className="h-4 w-48" />
+                    <Skeleton className="h-3 w-24" />
                   </div>
-                  <Skeleton className="h-4 w-20" />
+                  <div className="text-right space-y-1.5">
+                    <Skeleton className="h-4 w-16 ml-auto" />
+                    <Skeleton className="h-3 w-12 ml-auto" />
+                  </div>
                   <ChevronRight className="h-4 w-4 text-muted-foreground" />
                 </div>
               ))}
@@ -368,10 +445,10 @@ export default function HubView() {
               {recentRides.slice(0, 5).map((ride, i) => {
                 const isCompleted = ride.status === 'completed'
                 const isCancelled = ride.status === 'cancelled'
+                const isInProgress = ride.status === 'in_progress' || ride.status === 'accepted'
                 const fare = ride.actualFare ?? ride.estimatedFare ?? 0
-                const rideTitle = ride.dropoffAddress
-                  ? `Course vers ${ride.dropoffAddress.length > 25 ? ride.dropoffAddress.slice(0, 25) + '...' : ride.dropoffAddress}`
-                  : `Course #${ride.id.slice(-6)}`
+                const statusLabel = isCompleted ? 'Terminee' : isCancelled ? 'Annulee' : isInProgress ? 'En cours' : 'En attente'
+                const statusColor = isCompleted ? 'text-emerald-600' : isCancelled ? 'text-red-500' : isInProgress ? 'text-amber-600' : 'text-muted-foreground'
                 return (
                   <motion.div
                     key={ride.id}
@@ -381,23 +458,25 @@ export default function HubView() {
                     className="flex items-center gap-3 px-4 py-3 hover:bg-accent/50 transition-colors cursor-pointer"
                   >
                     <div className={`w-9 h-9 rounded-lg flex items-center justify-center ${
-                      isCompleted ? 'bg-emerald-100 dark:bg-emerald-900/30' : 'bg-muted'
+                      isCompleted ? 'bg-emerald-100 dark:bg-emerald-900/30' : isInProgress ? 'bg-amber-100 dark:bg-amber-900/30' : 'bg-muted'
                     }`}>
-                      <Car className={`h-4 w-4 ${isCompleted ? 'text-emerald-600' : 'text-muted-foreground'}`} />
+                      <Car className={`h-4 w-4 ${isCompleted ? 'text-emerald-600' : isInProgress ? 'text-amber-600' : 'text-muted-foreground'}`} />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium truncate">{rideTitle}</p>
-                      <p className="text-xs text-muted-foreground">{formatRelativeTime(ride.createdAt)}</p>
+                      <p className="text-sm font-medium truncate">
+                        {ride.pickupZone || ride.pickupAddress?.split(',')[0] || 'Depart'} → {ride.dropoffZone || ride.dropoffAddress?.split(',')[0] || 'Arrivee'}
+                      </p>
+                      <div className="flex items-center gap-2">
+                        <p className="text-xs text-muted-foreground">{formatRelativeTime(ride.createdAt)}</p>
+                        <span className={`text-[10px] font-medium ${statusColor}`}>{statusLabel}</span>
+                      </div>
                     </div>
-                    <div className="text-right">
+                    <div className="text-right flex-shrink-0">
                       <span className={`text-sm font-semibold ${isCompleted ? 'text-foreground' : isCancelled ? 'text-red-500' : 'text-amber-600'}`}>
-                        {isCompleted ? `-${formatGNF(fare)}` : isCancelled ? 'Annulee' : `${formatGNF(fare)}`}
+                        {fare > 0 ? formatGNF(fare) : '--'}
                       </span>
-                      {isCompleted && (
-                        <p className="text-[10px] text-muted-foreground">{ride.pickupZone} → {ride.dropoffZone}</p>
-                      )}
                     </div>
-                    <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                    <ChevronRight className="h-4 w-4 text-muted-foreground flex-shrink-0" />
                   </motion.div>
                 )
               })}
@@ -487,27 +566,33 @@ export default function HubView() {
           ) : (
             <div className="grid grid-cols-3 gap-3">
               <Card className="text-center p-3">
-                <p className="text-2xl font-bold text-emerald-600">{stats?.totalRides ?? 0}</p>
-                <p className="text-xs text-muted-foreground">Courses</p>
-              </Card>
-              <Card className="text-center p-3">
-                <div className="flex items-center justify-center gap-1">
-                  <p className="text-2xl font-bold text-amber-600">{stats?.averageRating ? stats.averageRating.toFixed(1) : '0.0'}</p>
-                  <Star className="h-4 w-4 text-amber-500" />
+                <div className="flex items-center justify-center mb-1">
+                  <div className="w-8 h-8 rounded-lg bg-emerald-100 dark:bg-emerald-900/30 flex items-center justify-center">
+                    <Car className="h-4 w-4 text-emerald-600" />
+                  </div>
                 </div>
-                <p className="text-xs text-muted-foreground">Note</p>
+                <p className="text-2xl font-bold text-emerald-600">{stats?.activeDrivers ?? 0}</p>
+                <p className="text-xs text-muted-foreground">Chauffeurs disponibles</p>
               </Card>
               <Card className="text-center p-3">
-                <p className="text-2xl font-bold text-emerald-600">
-                  {stats?.totalRevenue != null
-                    ? stats.totalRevenue >= 1_000_000
-                      ? `${(stats.totalRevenue / 1_000_000).toFixed(1)}M`
-                      : stats.totalRevenue >= 1_000
-                        ? `${Math.round(stats.totalRevenue / 1_000)}K`
-                        : String(stats.totalRevenue)
-                    : '0'}
-                </p>
-                <p className="text-xs text-muted-foreground">GNF Revenus</p>
+                <div className="flex items-center justify-center mb-1">
+                  <div className="w-8 h-8 rounded-lg bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center">
+                    <Route className="h-4 w-4 text-amber-600" />
+                  </div>
+                </div>
+                <p className="text-2xl font-bold text-amber-600">{stats?.totalRides ?? 0}</p>
+                <p className="text-xs text-muted-foreground">Courses aujourd'hui</p>
+              </Card>
+              <Card className="text-center p-3">
+                <div className="flex items-center justify-center mb-1">
+                  <div className="w-8 h-8 rounded-lg bg-emerald-100 dark:bg-emerald-900/30 flex items-center justify-center">
+                    <Star className="h-4 w-4 text-emerald-600" />
+                  </div>
+                </div>
+                <div className="flex items-center justify-center gap-1">
+                  <p className="text-2xl font-bold text-emerald-600">{stats?.averageRating ? stats.averageRating.toFixed(1) : '0.0'}</p>
+                </div>
+                <p className="text-xs text-muted-foreground">Note moyenne</p>
               </Card>
             </div>
           )}
@@ -677,654 +762,7 @@ export default function HubView() {
       <LoyaltyPanel open={showLoyalty} onOpenChange={setShowLoyalty} />
       <AssistantPanel open={showAssistant} onOpenChange={setShowAssistant} />
 
-      {/* SCHOOL TRANSPORT DIALOG */}
-      <Dialog open={showSchoolTransport} onOpenChange={setShowSchoolTransport}>
-        <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto mova-scrollbar">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <GraduationCap className="h-5 w-5 text-emerald-600" />
-              Transport scolaire
-            </DialogTitle>
-            <DialogDescription>
-              Reservez un transport regulier pour vos enfants vers leur ecole.
-            </DialogDescription>
-          </DialogHeader>
-          <SchoolTransportForm onClose={() => setShowSchoolTransport(false)} />
-        </DialogContent>
-      </Dialog>
-
-      {/* INTERURBAN DIALOG */}
-      <Dialog open={showInterurban} onOpenChange={setShowInterurban}>
-        <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto mova-scrollbar">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Plane className="h-5 w-5 text-emerald-600" />
-              Transport interurbain
-            </DialogTitle>
-            <DialogDescription>
-              Reservez un trajet entre les principales villes de Guinée.
-            </DialogDescription>
-          </DialogHeader>
-          <InterurbanBookingForm onClose={() => setShowInterurban(false)} />
-        </DialogContent>
-      </Dialog>
     </div>
   )
 }
 
-// ─── Interurban Booking Form ───────────────────────────────────────────────────
-
-const INTERURBAN_CITIES = [
-  'Conakry', 'Kindia', 'Labe', 'Kankan', 'Nzerekore', 'Boke', 'Mamou', 'Kissidougou'
-]
-
-// Approximate distance matrix (km) from Conakry
-// Distances reelles entre villes guineennes (en km)
-const DISTANCE_MATRIX: Record<string, Record<string, number>> = {
-  Conakry:     { Kindia: 135, Labe: 450, Kankan: 590, Nzerekore: 970, Boke: 250, Mamou: 310, Kissidougou: 515 },
-  Kindia:      { Conakry: 135, Labe: 315, Kankan: 455, Nzerekore: 835, Boke: 310, Mamou: 175, Kissidougou: 380 },
-  Labe:        { Conakry: 450, Kindia: 315, Kankan: 200, Nzerekore: 520, Boke: 200, Mamou: 140, Kissidougou: 300 },
-  Kankan:      { Conakry: 590, Kindia: 455, Labe: 200, Nzerekore: 380, Boke: 400, Mamou: 280, Kissidougou: 200 },
-  Nzerekore:   { Conakry: 970, Kindia: 835, Labe: 520, Kankan: 380, Boke: 780, Mamou: 660, Kissidougou: 310 },
-  Boke:        { Conakry: 250, Kindia: 310, Labe: 200, Kankan: 400, Nzerekore: 780, Mamou: 310, Kissidougou: 500 },
-  Mamou:       { Conakry: 310, Kindia: 175, Labe: 140, Kankan: 280, Nzerekore: 660, Boke: 310, Kissidougou: 260 },
-  Kissidougou: { Conakry: 515, Kindia: 380, Labe: 300, Kankan: 200, Nzerekore: 310, Boke: 500, Mamou: 260 },
-}
-
-const VEHICLE_OPTIONS = [
-  { type: 'standard', name: 'Standard', icon: <Car className="size-4" />, pricePerKm: 800 },
-  { type: 'premium', name: 'Premium', icon: <Sparkles className="size-4" />, pricePerKm: 1200 },
-  { type: 'van', name: 'Van (6 places)', icon: <Users className="size-4" />, pricePerKm: 1800 },
-]
-
-function InterurbanBookingForm({ onClose }: { onClose: () => void }) {
-  const { user } = useAppStore()
-  const createBooking = useCreateBooking()
-  const [departure, setDeparture] = useState('')
-  const [destination, setDestination] = useState('')
-  const [travelDate, setTravelDate] = useState('')
-  const [travelTime, setTravelTime] = useState('')
-  const [passengers, setPassengers] = useState(1)
-  const [vehicleType, setVehicleType] = useState('standard')
-  const [isSubmitting, setIsSubmitting] = useState(false)
-
-  const distance = departure && destination && departure !== destination
-    ? DISTANCE_MATRIX[departure]?.[destination] ?? 0
-    : 0
-
-  const selectedVehicle = VEHICLE_OPTIONS.find(v => v.type === vehicleType)
-  const estimatedFare = Math.round(distance * (selectedVehicle?.pricePerKm ?? 800))
-  const estimatedDuration = Math.round(distance / 60 * 60) // ~60 km/h average
-
-  const formatGNF = (amount: number) => new Intl.NumberFormat('fr-FR').format(amount) + ' GNF'
-
-  const handleSwap = () => {
-    const temp = departure
-    setDeparture(destination)
-    setDestination(temp)
-  }
-
-  const getMinDate = () => {
-    const today = new Date()
-    return today.toISOString().split('T')[0]
-  }
-
-  const handleSubmit = async () => {
-    if (!departure || !destination || departure === destination) {
-      toast.error('Veuillez selectionner des villes de depart et d\'arrivee differentes.')
-      return
-    }
-    if (!travelDate || !travelTime) {
-      toast.error('Veuillez selectionner une date et une heure de depart.')
-      return
-    }
-
-    setIsSubmitting(true)
-    try {
-      const scheduledFor = `${travelDate}T${travelTime}:00`
-      await createBooking.mutateAsync({
-        passengerId: user?.id || 'demo',
-        pickupAddress: departure,
-        pickupLat: 0,
-        pickupLng: 0,
-        pickupZone: departure,
-        dropoffAddress: destination,
-        dropoffLat: 0,
-        dropoffLng: 0,
-        dropoffZone: destination,
-        scheduledFor,
-        vehicleType,
-        notes: `Interurbain - ${passengers} passager${passengers > 1 ? 's' : ''} - ~${distance}km`,
-      })
-      toast.success('Reservation interurbain confirmee !', {
-        description: `${departure} → ${destination} le ${new Date(travelDate).toLocaleDateString('fr-FR')}`,
-      })
-      onClose()
-    } catch {
-      toast.error('Erreur lors de la reservation. Veuillez reessayer.')
-    } finally {
-      setIsSubmitting(false)
-    }
-  }
-
-  return (
-    <div className="space-y-4 py-2">
-      {/* City Selection */}
-      <div className="space-y-2">
-        <Label className="text-xs font-medium">Ville de depart</Label>
-        <Select value={departure} onValueChange={setDeparture}>
-          <SelectTrigger>
-            <MapPin className="size-4 text-emerald-500 mr-1 shrink-0" />
-            <SelectValue placeholder="Choisir la ville de depart" />
-          </SelectTrigger>
-          <SelectContent>
-            {INTERURBAN_CITIES.map((city) => (
-              <SelectItem key={city} value={city} disabled={city === destination}>
-                {city}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-
-      <div className="flex justify-center">
-        <Button variant="outline" size="icon" className="rounded-full" onClick={handleSwap} title="Inverser">
-          <ArrowUpDown className="size-4" />
-        </Button>
-      </div>
-
-      <div className="space-y-2">
-        <Label className="text-xs font-medium">Ville de destination</Label>
-        <Select value={destination} onValueChange={setDestination}>
-          <SelectTrigger>
-            <MapPinned className="size-4 text-amber-500 mr-1 shrink-0" />
-            <SelectValue placeholder="Choisir la destination" />
-          </SelectTrigger>
-          <SelectContent>
-            {INTERURBAN_CITIES.map((city) => (
-              <SelectItem key={city} value={city} disabled={city === departure}>
-                {city}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-
-      {/* Route indicator */}
-      {departure && destination && departure !== destination && (
-        <div className="flex items-center gap-2 text-xs text-muted-foreground bg-muted/50 rounded-lg px-3 py-2">
-          <Route className="size-3.5 text-emerald-500" />
-          <span>{departure}</span>
-          <ChevronRight className="size-3" />
-          <span>{destination}</span>
-          <Badge variant="secondary" className="ml-auto text-[10px]">{distance} km</Badge>
-        </div>
-      )}
-
-      {/* Date & Time */}
-      <div className="grid grid-cols-2 gap-3">
-        <div className="space-y-2">
-          <Label className="text-xs font-medium">Date de depart</Label>
-          <Input
-            type="date"
-            min={getMinDate()}
-            value={travelDate}
-            onChange={(e) => setTravelDate(e.target.value)}
-          />
-        </div>
-        <div className="space-y-2">
-          <Label className="text-xs font-medium">Heure de depart</Label>
-          <Input
-            type="time"
-            value={travelTime}
-            onChange={(e) => setTravelTime(e.target.value)}
-          />
-        </div>
-      </div>
-
-      {/* Passengers */}
-      <div className="space-y-2">
-        <Label className="text-xs font-medium">Nombre de passagers</Label>
-        <div className="flex items-center gap-3">
-          <Button
-            variant="outline"
-            size="icon"
-            className="h-9 w-9"
-            onClick={() => setPassengers(Math.max(1, passengers - 1))}
-            disabled={passengers <= 1}
-          >
-            <Minus className="size-4" />
-          </Button>
-          <span className="text-lg font-bold w-8 text-center">{passengers}</span>
-          <Button
-            variant="outline"
-            size="icon"
-            className="h-9 w-9"
-            onClick={() => setPassengers(Math.min(6, passengers + 1))}
-            disabled={passengers >= 6}
-          >
-            <Plus className="size-4" />
-          </Button>
-          <span className="text-xs text-muted-foreground ml-2">
-            {passengers > 4 ? 'Van recommande' : ''}
-          </span>
-        </div>
-      </div>
-
-      {/* Vehicle Type */}
-      <div className="space-y-2">
-        <Label className="text-xs font-medium">Type de vehicule</Label>
-        <div className="grid grid-cols-3 gap-2">
-          {VEHICLE_OPTIONS.map((v) => (
-            <Card
-              key={v.type}
-              className={`cursor-pointer transition-all ${
-                vehicleType === v.type
-                  ? 'ring-2 ring-emerald-500 bg-emerald-50 dark:bg-emerald-950/40'
-                  : 'mova-card-hover'
-              }`}
-              onClick={() => setVehicleType(v.type)}
-            >
-              <CardContent className="p-3 text-center space-y-1">
-                <div className={vehicleType === v.type ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'}>
-                  {v.icon}
-                </div>
-                <p className={`text-xs font-semibold ${vehicleType === v.type ? 'text-emerald-700 dark:text-emerald-300' : ''}`}>
-                  {v.name}
-                </p>
-                <p className="text-[10px] text-muted-foreground">{formatGNF(v.pricePerKm)}/km</p>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      </div>
-
-      {/* Estimated Fare */}
-      {distance > 0 && (
-        <Card className="border-emerald-200 dark:border-emerald-800 overflow-hidden">
-          <div className="mova-gradient px-4 py-3">
-            <p className="text-center text-sm font-medium text-white/80">Tarif estime</p>
-            <p className="text-center text-2xl font-bold text-white">{formatGNF(estimatedFare)}</p>
-          </div>
-          <CardContent className="p-3">
-            <div className="grid grid-cols-3 gap-2 text-center">
-              <div>
-                <p className="text-[10px] text-muted-foreground">Distance</p>
-                <p className="text-sm font-semibold">{distance} km</p>
-              </div>
-              <div>
-                <p className="text-[10px] text-muted-foreground">Duree est.</p>
-                <p className="text-sm font-semibold">~{estimatedDuration} min</p>
-              </div>
-              <div>
-                <p className="text-[10px] text-muted-foreground">Passagers</p>
-                <p className="text-sm font-semibold">{passengers}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Info banner */}
-      <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg p-3">
-        <div className="flex items-start gap-2">
-          <Clock className="size-4 text-amber-600 mt-0.5 shrink-0" />
-          <div>
-            <p className="text-xs font-medium text-amber-800 dark:text-amber-300">Trajet programme</p>
-            <p className="text-[10px] text-amber-600 dark:text-amber-400 mt-0.5">
-              Les trajets interurbains sont planifies a l&apos;avance. Votre reservation sera confirmee par le chauffeur 24h avant le depart.
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Actions */}
-      <div className="flex gap-2 pt-2">
-        <Button variant="outline" className="flex-1" onClick={onClose}>
-          <X className="size-4 mr-1.5" />
-          Annuler
-        </Button>
-        <Button
-          className="flex-[2] mova-gradient text-white font-semibold"
-          onClick={handleSubmit}
-          disabled={!departure || !destination || departure === destination || !travelDate || !travelTime || isSubmitting}
-        >
-          {isSubmitting ? (
-            <Loader2 className="size-4 mr-2 animate-spin" />
-          ) : (
-            <Check className="size-4 mr-2" />
-          )}
-          {isSubmitting ? 'Reservation...' : 'Reserver'}
-        </Button>
-      </div>
-    </div>
-  )
-}
-
-// ─── School Transport Booking Form ───────────────────────────────────────────
-
-const POPULAR_SCHOOLS = [
-  'Lycee Kipe',
-  'Lycee Donka',
-  'Lycee Matakan',
-  'Lycee Sainte-Marie',
-  'CEG Almamya',
-  'Ecole Primaire Almamya',
-  'Ecole Primaire Kipe',
-  'Groupe Scolaire Lansana Conte',
-]
-
-const WEEK_DAYS = [
-  { key: 'lun', label: 'Lun' },
-  { key: 'mar', label: 'Mar' },
-  { key: 'mer', label: 'Mer' },
-  { key: 'jeu', label: 'Jeu' },
-  { key: 'ven', label: 'Ven' },
-]
-
-const SCHOOL_VEHICLE_OPTIONS = [
-  { type: 'standard', name: 'Standard', icon: <Car className="size-4" />, pricePerTrip: 2500 },
-  { type: 'van', name: 'Van', icon: <Users className="size-4" />, pricePerTrip: 4000 },
-]
-
-function SchoolTransportForm({ onClose }: { onClose: () => void }) {
-  const { user } = useAppStore()
-  const createBooking = useCreateBooking()
-  const [childName, setChildName] = useState('')
-  const [schoolName, setSchoolName] = useState('')
-  const [schoolSuggestions, setSchoolSuggestions] = useState<string[]>([])
-  const [showSuggestions, setShowSuggestions] = useState(false)
-  const [homeAddress, setHomeAddress] = useState('')
-  const [selectedDays, setSelectedDays] = useState<string[]>(['lun', 'mar', 'mer', 'jeu', 'ven'])
-  const [pickupTime, setPickupTime] = useState('07:00')
-  const [returnTime, setReturnTime] = useState('16:00')
-  const [numChildren, setNumChildren] = useState(1)
-  const [vehicleType, setVehicleType] = useState('standard')
-  const [isSubmitting, setIsSubmitting] = useState(false)
-
-  const formatGNF = (amount: number) => new Intl.NumberFormat('fr-FR').format(amount) + ' GNF'
-
-  const selectedVehicle = SCHOOL_VEHICLE_OPTIONS.find(v => v.type === vehicleType)
-  const pricePerTrip = (selectedVehicle?.pricePerTrip ?? 2500) * numChildren
-  const monthlyFare = pricePerTrip * selectedDays.length * 4 // ~4 weeks per month
-
-  const handleSchoolInput = (value: string) => {
-    setSchoolName(value)
-    if (value.length >= 2) {
-      const filtered = POPULAR_SCHOOLS.filter(s =>
-        s.toLowerCase().includes(value.toLowerCase())
-      )
-      setSchoolSuggestions(filtered)
-      setShowSuggestions(filtered.length > 0)
-    } else {
-      setSchoolSuggestions([])
-      setShowSuggestions(false)
-    }
-  }
-
-  const handleSelectSchool = (school: string) => {
-    setSchoolName(school)
-    setShowSuggestions(false)
-  }
-
-  const toggleDay = (day: string) => {
-    setSelectedDays(prev =>
-      prev.includes(day) ? prev.filter(d => d !== day) : [...prev, day]
-    )
-  }
-
-  const handleSubmit = async () => {
-    if (!childName.trim()) {
-      toast.error('Veuillez saisir le nom de l\'enfant.')
-      return
-    }
-    if (!schoolName.trim()) {
-      toast.error('Veuillez saisir le nom de l\'ecole.')
-      return
-    }
-    if (!homeAddress.trim()) {
-      toast.error('Veuillez saisir l\'adresse domicile.')
-      return
-    }
-    if (selectedDays.length === 0) {
-      toast.error('Veuillez selectionner au moins un jour de la semaine.')
-      return
-    }
-
-    setIsSubmitting(true)
-    try {
-      const daysLabel = selectedDays.map(d => WEEK_DAYS.find(w => w.key === d)?.label).join(', ')
-      await createBooking.mutateAsync({
-        passengerId: user?.id || 'demo',
-        pickupAddress: homeAddress,
-        pickupLat: 0,
-        pickupLng: 0,
-        pickupZone: 'Conakry',
-        dropoffAddress: schoolName,
-        dropoffLat: 0,
-        dropoffLng: 0,
-        dropoffZone: 'Conakry',
-        vehicleType,
-        scheduledFor: new Date().toISOString(),
-        notes: `Transport scolaire - Enfant: ${childName} - Ecole: ${schoolName} - Jours: ${daysLabel} - Aller: ${pickupTime} - Retour: ${returnTime} - ${numChildren} enfant${numChildren > 1 ? 's' : ''} - Tarif mensuel: ${formatGNF(monthlyFare)}`,
-      })
-      toast.success('Reservation transport scolaire confirmee !', {
-        description: `${childName} - ${schoolName} - ${formatGNF(monthlyFare)}/mois`,
-      })
-      onClose()
-    } catch {
-      toast.error('Erreur lors de la reservation. Veuillez reessayer.')
-    } finally {
-      setIsSubmitting(false)
-    }
-  }
-
-  return (
-    <div className="space-y-4 py-2">
-      {/* Child Name */}
-      <div className="space-y-2">
-        <Label className="text-xs font-medium">Nom de l&apos;enfant</Label>
-        <Input
-          placeholder="Ex: Aminata Diallo"
-          value={childName}
-          onChange={(e) => setChildName(e.target.value)}
-        />
-      </div>
-
-      {/* School Name with Autocomplete */}
-      <div className="space-y-2 relative">
-        <Label className="text-xs font-medium">Nom de l&apos;ecole</Label>
-        <div className="relative">
-          <GraduationCap className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-emerald-500" />
-          <Input
-            placeholder="Rechercher une ecole..."
-            value={schoolName}
-            onChange={(e) => handleSchoolInput(e.target.value)}
-            onFocus={() => {
-              if (schoolSuggestions.length > 0) setShowSuggestions(true)
-            }}
-            onBlur={() => setTimeout(() => setShowSuggestions(false), 200)}
-            className="pl-9"
-          />
-        </div>
-        {showSuggestions && (
-          <div className="absolute z-50 top-full left-0 right-0 mt-1 bg-popover border border-border rounded-lg shadow-lg overflow-hidden">
-            {schoolSuggestions.map((school) => (
-              <button
-                key={school}
-                className="w-full text-left px-3 py-2 text-sm hover:bg-accent transition-colors flex items-center gap-2"
-                onMouseDown={() => handleSelectSchool(school)}
-              >
-                <GraduationCap className="size-3.5 text-emerald-500 shrink-0" />
-                {school}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Home Address */}
-      <div className="space-y-2">
-        <Label className="text-xs font-medium">Adresse domicile</Label>
-        <div className="relative">
-          <Home className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-amber-500" />
-          <Input
-            placeholder="Ex: Cite des Enseignants, Ratoma"
-            value={homeAddress}
-            onChange={(e) => setHomeAddress(e.target.value)}
-            className="pl-9"
-          />
-        </div>
-      </div>
-
-      {/* Schedule Days */}
-      <div className="space-y-2">
-        <Label className="text-xs font-medium">Jours de cours</Label>
-        <div className="flex gap-2">
-          {WEEK_DAYS.map((day) => {
-            const isSelected = selectedDays.includes(day.key)
-            return (
-              <button
-                key={day.key}
-                onClick={() => toggleDay(day.key)}
-                className={`flex-1 py-2 rounded-lg text-xs font-semibold transition-all ${
-                  isSelected
-                    ? 'bg-emerald-600 text-white shadow-sm'
-                    : 'bg-muted text-muted-foreground hover:bg-accent'
-                }`}
-              >
-                {day.label}
-              </button>
-            )
-          })}
-        </div>
-      </div>
-
-      {/* Times */}
-      <div className="grid grid-cols-2 gap-3">
-        <div className="space-y-2">
-          <Label className="text-xs font-medium">Heure aller</Label>
-          <Input
-            type="time"
-            value={pickupTime}
-            onChange={(e) => setPickupTime(e.target.value)}
-          />
-        </div>
-        <div className="space-y-2">
-          <Label className="text-xs font-medium">Heure retour</Label>
-          <Input
-            type="time"
-            value={returnTime}
-            onChange={(e) => setReturnTime(e.target.value)}
-          />
-        </div>
-      </div>
-
-      {/* Number of Children */}
-      <div className="space-y-2">
-        <Label className="text-xs font-medium">Nombre d&apos;enfants</Label>
-        <div className="flex items-center gap-3">
-          <Button
-            variant="outline"
-            size="icon"
-            className="h-8 w-8"
-            onClick={() => setNumChildren(Math.max(1, numChildren - 1))}
-            disabled={numChildren <= 1}
-          >
-            <Minus className="size-3" />
-          </Button>
-          <span className="text-lg font-bold w-8 text-center">{numChildren}</span>
-          <Button
-            variant="outline"
-            size="icon"
-            className="h-8 w-8"
-            onClick={() => setNumChildren(Math.min(5, numChildren + 1))}
-            disabled={numChildren >= 5}
-          >
-            <Plus className="size-3" />
-          </Button>
-          <span className="text-xs text-muted-foreground ml-2">Maximum 5</span>
-        </div>
-      </div>
-
-      {/* Vehicle Type */}
-      <div className="space-y-2">
-        <Label className="text-xs font-medium">Type de vehicule</Label>
-        <div className="grid grid-cols-2 gap-2">
-          {SCHOOL_VEHICLE_OPTIONS.map((v) => {
-            const isSelected = vehicleType === v.type
-            return (
-              <Card
-                key={v.type}
-                className={`cursor-pointer transition-all ${
-                  isSelected
-                    ? 'ring-2 ring-emerald-500 bg-emerald-50 dark:bg-emerald-950/40'
-                    : 'mova-card-hover'
-                }`}
-                onClick={() => setVehicleType(v.type)}
-              >
-                <CardContent className="p-3 text-center space-y-1">
-                  <div className={`mx-auto ${isSelected ? 'text-emerald-600' : 'text-muted-foreground'}`}>
-                    {v.icon}
-                  </div>
-                  <p className="text-xs font-medium">{v.name}</p>
-                  <p className="text-[10px] text-muted-foreground">{formatGNF(v.pricePerTrip)}/trajet</p>
-                </CardContent>
-              </Card>
-            )
-          })}
-        </div>
-      </div>
-
-      {/* Estimated Monthly Fare */}
-      <Card className="bg-emerald-50 border-emerald-200 dark:bg-emerald-900/20 dark:border-emerald-800">
-        <CardContent className="p-4 space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-xs text-muted-foreground">Tarif par trajet</span>
-            <span className="text-sm font-semibold">{formatGNF(pricePerTrip)}</span>
-          </div>
-          <div className="flex items-center justify-between">
-            <span className="text-xs text-muted-foreground">Jours par semaine</span>
-            <span className="text-sm font-semibold">{selectedDays.length} jours</span>
-          </div>
-          <div className="flex items-center justify-between">
-            <span className="text-xs text-muted-foreground">Trajets par mois</span>
-            <span className="text-sm font-semibold">{selectedDays.length * 4 * 2} aller-retour</span>
-          </div>
-          <div className="border-t border-emerald-200 dark:border-emerald-700 pt-2 mt-1">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-semibold text-emerald-800 dark:text-emerald-300">
-                Tarif mensuel estime
-              </span>
-              <span className="text-lg font-bold text-emerald-700 dark:text-emerald-400">
-                {formatGNF(monthlyFare)}
-              </span>
-            </div>
-            <p className="text-[10px] text-emerald-600 dark:text-emerald-400 mt-0.5">
-              ~20 jours de cours par mois (aller-retour)
-            </p>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Submit */}
-      <Button
-        className="w-full mova-gradient font-semibold rounded-xl"
-        onClick={handleSubmit}
-        disabled={isSubmitting}
-      >
-        {isSubmitting ? (
-          <>
-            <Loader2 className="size-4 mr-2 animate-spin" />
-            Reservation en cours...
-          </>
-        ) : (
-          <>
-            <Check className="size-4 mr-2" />
-            Confirmer la reservation - {formatGNF(monthlyFare)}/mois
-          </>
-        )}
-      </Button>
-    </div>
-  )
-}

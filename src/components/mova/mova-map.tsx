@@ -5,6 +5,7 @@ import { Route, Clock, Search, Navigation, X, LocateFixed, Layers } from 'lucide
 import dynamic from 'next/dynamic'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
+import { useDriverSimulation } from '@/hooks/use-driver-simulation'
 import {
   MapContainer,
   TileLayer,
@@ -33,6 +34,7 @@ interface MovaMapProps {
   showZones?: boolean
   className?: string
   onLocationSelect?: (lat: number, lng: number, address: string) => void
+  onRouteInfo?: (info: { distance: number; duration: number }) => void
   interactive?: boolean
   showRoute?: boolean
   showSearch?: boolean
@@ -57,14 +59,14 @@ interface SearchResult {
 
 // ─── Constants ─────────────────────────────────────────────────────────────────
 
-const CONAKRY_CENTER: [number, number] = [9.5380, -13.6783]
+const CONAKRY_CENTER: [number, number] = [9.6050, -13.6230]
 const CONAKRY_ZOOM = 12
 const CONAKRY_BOUNDS: L.LatLngBounds = L.latLngBounds(
-  [9.48, -13.78], // SW
-  [9.68, -13.45], // NE
+  [9.46, -13.80], // SW
+  [9.72, -13.40], // NE
 )
 
-// Accurate polygon boundaries for the 5 main Conakry communes
+// Polygon boundaries for Conakry communes (5 historiques + 8 nouveaux L/2024/003/CNT)
 const ZONES: ZoneData[] = [
   {
     name: 'Kaloum',
@@ -124,6 +126,94 @@ const ZONES: ZoneData[] = [
       [9.5600, -13.6400], [9.5650, -13.6480], [9.5700, -13.6650],
     ],
   },
+  {
+    name: 'Gbessia',
+    color: '#0ea5e9',
+    center: [9.608, -13.608],
+    polygon: [
+      [9.598, -13.620], [9.602, -13.616], [9.608, -13.613],
+      [9.615, -13.615], [9.618, -13.610], [9.616, -13.603],
+      [9.612, -13.598], [9.605, -13.596], [9.598, -13.600],
+      [9.595, -13.607], [9.597, -13.615], [9.598, -13.620],
+    ],
+  },
+  {
+    name: 'Tombolia',
+    color: '#a855f7',
+    center: [9.615, -13.615],
+    polygon: [
+      [9.608, -13.625], [9.612, -13.621], [9.618, -13.618],
+      [9.622, -13.613], [9.620, -13.607], [9.616, -13.604],
+      [9.610, -13.607], [9.607, -13.613], [9.608, -13.620],
+      [9.608, -13.625],
+    ],
+  },
+  {
+    name: 'Lambanyi',
+    color: '#14b8a6',
+    center: [9.625, -13.610],
+    polygon: [
+      [9.616, -13.622], [9.620, -13.618], [9.628, -13.615],
+      [9.633, -13.610], [9.632, -13.603], [9.627, -13.597],
+      [9.621, -13.598], [9.617, -13.603], [9.615, -13.610],
+      [9.616, -13.618], [9.616, -13.622],
+    ],
+  },
+  {
+    name: 'Sonfonia',
+    color: '#f97316',
+    center: [9.640, -13.585],
+    polygon: [
+      [9.630, -13.600], [9.635, -13.595], [9.642, -13.590],
+      [9.648, -13.582], [9.647, -13.575], [9.642, -13.570],
+      [9.635, -13.572], [9.630, -13.578], [9.628, -13.588],
+      [9.630, -13.596], [9.630, -13.600],
+    ],
+  },
+  {
+    name: 'Kagbelen',
+    color: '#6366f1',
+    center: [9.610, -13.630],
+    polygon: [
+      [9.601, -13.640], [9.605, -13.636], [9.612, -13.632],
+      [9.618, -13.628], [9.617, -13.622], [9.612, -13.618],
+      [9.605, -13.620], [9.600, -13.626], [9.598, -13.634],
+      [9.601, -13.640],
+    ],
+  },
+  {
+    name: 'Dubreka',
+    color: '#84cc16',
+    center: [9.690, -13.550],
+    polygon: [
+      [9.678, -13.568], [9.683, -13.562], [9.690, -13.556],
+      [9.697, -13.548], [9.695, -13.540], [9.688, -13.534],
+      [9.680, -13.537], [9.675, -13.544], [9.672, -13.556],
+      [9.675, -13.564], [9.678, -13.568],
+    ],
+  },
+  {
+    name: 'Maneah',
+    color: '#ec4899',
+    center: [9.660, -13.560],
+    polygon: [
+      [9.650, -13.575], [9.655, -13.570], [9.662, -13.565],
+      [9.668, -13.558], [9.666, -13.550], [9.660, -13.545],
+      [9.653, -13.548], [9.648, -13.555], [9.646, -13.565],
+      [9.648, -13.573], [9.650, -13.575],
+    ],
+  },
+  {
+    name: 'Sanoyah',
+    color: '#eab308',
+    center: [9.680, -13.570],
+    polygon: [
+      [9.670, -13.582], [9.675, -13.577], [9.682, -13.572],
+      [9.688, -13.565], [9.687, -13.557], [9.682, -13.552],
+      [9.675, -13.555], [9.669, -13.561], [9.667, -13.571],
+      [9.669, -13.579], [9.670, -13.582],
+    ],
+  },
 ]
 
 // ─── Tile Layers ──────────────────────────────────────────────────────────────
@@ -143,6 +233,11 @@ const TILE_LAYERS = [
     name: 'Topographique',
     url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
     attribution: '&copy; <a href="https://opentopomap.org">OpenTopoMap</a>',
+  },
+  {
+    name: 'Sombre',
+    url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+    attribution: '&copy; CartoDB',
   },
 ]
 
@@ -497,6 +592,7 @@ export function MovaMap({
   showZones = true,
   className = '',
   onLocationSelect,
+  onRouteInfo,
   interactive = true,
   showRoute = true,
   showSearch = true,
@@ -655,7 +751,9 @@ export function MovaMap({
           const route = data.routes[0]
           const decoded = decodePolyline(route.geometry)
           setRoutePoints(decoded)
-          setRouteInfo({ distance: route.distance, duration: route.duration })
+          const info = { distance: route.distance, duration: route.duration }
+          setRouteInfo(info)
+          if (onRouteInfo) onRouteInfo(info)
         }
       } catch {
         setRoutePoints(null)
@@ -709,22 +807,12 @@ export function MovaMap({
     setTimeout(() => setLocateRequested(false), 100)
   }, [])
 
-  // Default driver positions (Conakry simulation)
-  const defaultDrivers = useMemo(
-    () => [
-      { lat: 9.5200, lng: -13.7000, id: 'd1', name: 'Mamadou D.' },
-      { lat: 9.5450, lng: -13.6650, id: 'd2', name: 'Ibrahima S.' },
-      { lat: 9.5680, lng: -13.6250, id: 'd3', name: 'Aboubacar C.' },
-      { lat: 9.5900, lng: -13.5800, id: 'd4', name: 'Ousmane B.' },
-      { lat: 9.5100, lng: -13.7150, id: 'd5', name: 'Sekou K.' },
-      { lat: 9.5550, lng: -13.6400, id: 'd6', name: 'Fode M.' },
-      { lat: 9.6000, lng: -13.5600, id: 'd7', name: 'Moussa T.' },
-      { lat: 9.5350, lng: -13.6900, id: 'd8', name: 'Lamine D.' },
-    ],
-    [],
-  )
+  // Real-time driver simulation
+  const { drivers: simDrivers, isSimulating } = useDriverSimulation(true)
 
-  const activeDrivers = drivers ?? defaultDrivers
+  // Use external drivers prop if provided, otherwise use simulated drivers
+  const activeDrivers = drivers ?? simDrivers
+  const onlineCount = activeDrivers.filter((d) => 'isOnline' in d ? (d as { isOnline?: boolean }).isOnline !== false : true).length
   const tileLayer = TILE_LAYERS[activeLayer]
 
   return (
@@ -789,8 +877,10 @@ export function MovaMap({
         {/* Route line */}
         {showRoute && <RouteLine pickup={pickup} dropoff={dropoff} routePoints={routePoints} />}
 
-        {/* Driver markers */}
-        {activeDrivers.map((driver) => (
+        {/* Driver markers (only online drivers from simulation) */}
+        {activeDrivers
+          .filter((d) => 'isOnline' in d ? (d as { isOnline?: boolean }).isOnline !== false : true)
+          .map((driver) => (
           <AnimatedMarker
             key={driver.id}
             position={[driver.lat, driver.lng]}
@@ -798,6 +888,9 @@ export function MovaMap({
             label={driver.name}
           />
         ))}
+
+        {/* Zoom control */}
+        <ZoomControl position="topright" />
 
         {/* Scale */}
         {showScale && <ScaleControl />}
@@ -924,11 +1017,11 @@ export function MovaMap({
       </div>
 
       {/* ── Driver Count Badge ── */}
-      {activeDrivers.length > 0 && (
+      {onlineCount > 0 && (
         <div className="absolute top-3 left-3 z-[999] mt-8 pointer-events-none">
           <div className="mova-glass rounded-lg px-2.5 py-1 shadow-sm">
             <p className="text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
-              {activeDrivers.length} chauffeur{activeDrivers.length > 1 ? 's' : ''} en ligne
+              {onlineCount} chauffeur{onlineCount > 1 ? 's' : ''} en ligne
             </p>
           </div>
         </div>

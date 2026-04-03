@@ -1,11 +1,11 @@
 'use client'
 
-import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useTheme } from 'next-themes'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useAppStore } from '@/lib/mova/store'
-import { useWallet, usePromotions, useWalletTransfer } from '@/lib/mova/api-hooks'
-import type { WalletTransactionData, PromotionData } from '@/lib/mova/api-types'
+import { useWallet, usePromotions, useWalletTransfer, useReferrals, useReferralLeaderboard, useRedeemPromotion, useCreateReferral, useUserPromotions } from '@/lib/mova/api-hooks'
+import type { WalletTransactionData, PromotionData, ReferralsData, ReferralLeaderboardEntry, UserPromotionsData } from '@/lib/mova/api-types'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -13,11 +13,21 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Separator } from '@/components/ui/separator'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { Progress } from '@/components/ui/progress'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { WalletTopUp } from '@/components/mova/wallet-topup'
 import { Skeleton } from '@/components/ui/skeleton'
 import NotificationPanel from '@/components/mova/notification-panel'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogCancel,
+  AlertDialogAction,
+} from '@/components/ui/alert-dialog'
 import {
   ArrowLeft,
   Wallet,
@@ -51,6 +61,14 @@ import {
   Moon,
   Sun,
   Zap,
+  AlertCircle,
+  RefreshCw,
+  Trophy,
+  Copy,
+  Check,
+  UserPlus,
+  ShieldCheck,
+
 } from 'lucide-react'
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -65,7 +83,6 @@ const isValidGNPhone = (phone: string) => /^\+224\s?[567]\d{2}\s?\d{2}\s?\d{2}\s
 
 /** Map API WalletTransactionData to the UI Transaction shape */
 function mapWalletTransaction(tx: WalletTransactionData): Transaction {
-  const isCredit = tx.type === 'credit' || tx.type === 'transfer_in'
   const isDebit = tx.type === 'debit' || tx.type === 'transfer_out'
 
   // Determine UI type from API transaction type
@@ -307,6 +324,46 @@ function TransactionRowWithStatus({ tx }: { tx: Transaction }) {
   )
 }
 
+// ── Animated Balance Counter ──────────────────────────────────────────────────
+
+function AnimatedBalance({ value, formatter, className }: { value: number; formatter: (_v: number) => string; className?: string }) {
+  const prevValue = useRef(value)
+  const [displayValue, setDisplayValue] = useState(value)
+  const animationRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    if (prevValue.current === value) return
+
+    const startValue = prevValue.current
+    const endValue = value
+    const duration = 600
+    const startTime = performance.now()
+
+    function animate(currentTime: number) {
+      const elapsed = currentTime - startTime
+      const progress = Math.min(elapsed / duration, 1)
+      // Ease-out cubic
+      const eased = 1 - Math.pow(1 - progress, 3)
+      const currentValue = Math.round(startValue + (endValue - startValue) * eased)
+      setDisplayValue(currentValue)
+
+      if (progress < 1) {
+        animationRef.current = requestAnimationFrame(animate)
+      } else {
+        prevValue.current = endValue
+        setDisplayValue(endValue)
+      }
+    }
+
+    animationRef.current = requestAnimationFrame(animate)
+    return () => {
+      if (animationRef.current) cancelAnimationFrame(animationRef.current)
+    }
+  }, [value])
+
+  return <span className={className}>{formatter(displayValue)}</span>
+}
+
 // ── Tab Components ───────────────────────────────────────────────────────────
 
 function AccueilTab({
@@ -319,16 +376,44 @@ function AccueilTab({
   promotions,
   isLoadingPromotions,
   walletLoading,
+  promoCode,
+  setPromoCode,
+  onRedeemPromo,
+  redeemPending,
+  referralsData,
+  isLoadingReferrals,
+  copiedReferral,
+  onCopyReferralCode,
+  referralInput,
+  setReferralInput,
+  onApplyReferral,
+  referralPending,
+  userPromotionsData,
+  isLoadingUserPromotions,
 }: {
   balance: number
   showBalance: boolean
   toggleBalance: () => void
-  onNavigate: (tab: TabValue) => void
+  onNavigate: (_tab: TabValue) => void
   transactions: Transaction[]
   isLoadingTransactions: boolean
   promotions: PromotionData[]
   isLoadingPromotions: boolean
   walletLoading: boolean
+  promoCode: string
+  setPromoCode: (_v: string) => void
+  onRedeemPromo: () => void
+  redeemPending: boolean
+  referralsData?: ReferralsData
+  isLoadingReferrals: boolean
+  copiedReferral: boolean
+  onCopyReferralCode: () => void
+  referralInput: string
+  setReferralInput: (_v: string) => void
+  onApplyReferral: () => void
+  referralPending: boolean
+  userPromotionsData?: UserPromotionsData
+  isLoadingUserPromotions: boolean
 }) {
   const recentTxs = transactions.slice(0, 10)
 
@@ -367,7 +452,9 @@ function AccueilTab({
               <Skeleton className="h-10 w-48 bg-white/20" />
             ) : (
               <p className="text-4xl font-bold tracking-tight mb-1">
-                {showBalance ? fmt(balance) : '*** *** *** GNF'}
+                {showBalance ? (
+                  <AnimatedBalance value={balance} formatter={(v) => fmt(v)} />
+                ) : '*** *** *** GNF'}
               </p>
             )}
             <div className="flex items-center gap-2 mt-2">
@@ -572,6 +659,224 @@ function AccueilTab({
           </div>
         </Card>
       )}
+
+      {/* Promo Code Redemption */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base flex items-center gap-2">
+            <Tag className="size-4 text-amber-500" />
+            Code promo
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div className="flex gap-2">
+            <Input
+              placeholder="Entrez votre code promo"
+              value={promoCode}
+              onChange={(e) => setPromoCode(e.target.value)}
+              className="flex-1 text-sm uppercase"
+            />
+            <Button
+              onClick={onRedeemPromo}
+              disabled={redeemPending || !promoCode.trim()}
+              className="bg-emerald-600 hover:bg-emerald-700"
+            >
+              {redeemPending ? (
+                <motion.div animate={{ rotate: 360 }} transition={{ duration: 1, repeat: Infinity, ease: 'linear' }}>
+                  <RefreshCw className="size-4" />
+                </motion.div>
+              ) : (
+                <Zap className="size-4 mr-1" />
+              )}
+              <span className="hidden sm:inline">Appliquer</span>
+            </Button>
+          </div>
+          {promotions.length > 1 && (
+            <div className="flex flex-wrap gap-1.5">
+              {promotions.slice(1, 4).map((p) => (
+                <Badge
+                  key={p.id}
+                  variant="outline"
+                  className="text-[10px] cursor-pointer border-emerald-200 dark:border-emerald-800 hover:bg-emerald-50 dark:hover:bg-emerald-900/20"
+                  onClick={() => setPromoCode(p.code)}
+                >
+                  {p.code}
+                </Badge>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Referral / Parrainage Section */}
+      {isLoadingReferrals ? (
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base flex items-center gap-2">
+              <Users className="size-4 text-emerald-600" />
+              Parrainage
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="space-y-2">
+              <Skeleton className="h-4 w-3/4" />
+              <Skeleton className="h-10 w-full" />
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              {[1, 2, 3].map((i) => (
+                <Skeleton key={i} className="h-16 w-full rounded-lg" />
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      ) : (
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base flex items-center gap-2">
+              <Users className="size-4 text-emerald-600" />
+              Parrainage
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {/* Referral Code Display */}
+            {referralsData?.referralCode && (
+              <div className="p-3 rounded-xl bg-gradient-to-r from-emerald-50 to-teal-50 dark:from-emerald-900/20 dark:to-teal-900/20 border border-emerald-200 dark:border-emerald-800">
+                <p className="text-xs text-muted-foreground mb-1.5">Votre code de parrainage</p>
+                <div className="flex items-center gap-2">
+                  <span className="text-lg font-bold text-emerald-700 dark:text-emerald-400 tracking-wider flex-1">
+                    {referralsData.referralCode}
+                  </span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-8 text-xs border-emerald-300 dark:border-emerald-700"
+                    onClick={onCopyReferralCode}
+                  >
+                    {copiedReferral ? <Check className="size-3.5 mr-1 text-emerald-600" /> : <Copy className="size-3.5 mr-1" />}
+                    {copiedReferral ? 'Copie !' : 'Copier'}
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {/* Referral Stats */}
+            <div className="grid grid-cols-3 gap-2">
+              <div className="text-center p-2 rounded-lg bg-muted/50">
+                <p className="text-lg font-bold text-emerald-600">{referralsData?.stats?.totalReferred ?? 0}</p>
+                <p className="text-[10px] text-muted-foreground">Filles</p>
+              </div>
+              <div className="text-center p-2 rounded-lg bg-muted/50">
+                <p className="text-lg font-bold text-amber-600">{fmtShort(referralsData?.stats?.earnedTotal ?? 0)}</p>
+                <p className="text-[10px] text-muted-foreground">Gagnes (GNF)</p>
+              </div>
+              <div className="text-center p-2 rounded-lg bg-muted/50">
+                <p className="text-lg font-bold text-emerald-600">{fmtShort(referralsData?.stats?.pendingTotal ?? 0)}</p>
+                <p className="text-[10px] text-muted-foreground">En attente</p>
+              </div>
+            </div>
+
+            {/* Apply Referral Code */}
+            <div className="space-y-2">
+              <label className="text-sm font-medium text-muted-foreground">Appliquer un code de parrainage</label>
+              <div className="flex gap-2">
+                <Input
+                  placeholder="Code du parrain"
+                  value={referralInput}
+                  onChange={(e) => setReferralInput(e.target.value)}
+                  className="flex-1 text-sm uppercase"
+                />
+                <Button
+                  variant="outline"
+                  onClick={onApplyReferral}
+                  disabled={referralPending || !referralInput.trim()}
+                  className="border-emerald-200 dark:border-emerald-800 hover:bg-emerald-50 dark:hover:bg-emerald-900/20"
+                >
+                  {referralPending ? (
+                    <motion.div animate={{ rotate: 360 }} transition={{ duration: 1, repeat: Infinity, ease: 'linear' }}>
+                      <RefreshCw className="size-4" />
+                    </motion.div>
+                  ) : (
+                    <UserPlus className="size-4" />
+                  )}
+                </Button>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* User's Redeemed Promotions */}
+      {isLoadingUserPromotions ? (
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base flex items-center gap-2">
+              <Gift className="size-4 text-amber-500" />
+              Mes promotions
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {[1, 2, 3].map((i) => (
+              <div key={i} className="flex items-center gap-3">
+                <Skeleton className="size-10 rounded-full" />
+                <div className="flex-1 space-y-1.5">
+                  <Skeleton className="h-4 w-3/4" />
+                  <Skeleton className="h-3 w-1/2" />
+                </div>
+                <Skeleton className="h-4 w-16" />
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      ) : userPromotionsData && userPromotionsData.redemptions.length > 0 ? (
+        <Card>
+          <CardHeader className="pb-3">
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-base flex items-center gap-2">
+                <Gift className="size-4 text-amber-500" />
+                Mes promotions
+              </CardTitle>
+              <Badge variant="outline" className="text-[10px] border-amber-300 dark:border-amber-700">
+                {userPromotionsData.totalRedemptions} utilisee{userPromotionsData.totalRedemptions > 1 ? 's' : ''}
+              </Badge>
+            </div>
+          </CardHeader>
+          <CardContent className="p-0 pb-2">
+            <ScrollArea className="max-h-64">
+              <div className="divide-y">
+                {userPromotionsData.redemptions.slice(0, 5).map((redemption) => {
+                  const promLabel = redemption.promotion.discountType === 'percentage'
+                    ? `${redemption.promotion.discountValue}%`
+                    : fmt(redemption.promotion.discountValue)
+                  return (
+                    <div key={redemption.id} className="flex items-center gap-3 p-3">
+                      <div className="flex-shrink-0 w-10 h-10 rounded-full bg-amber-50 dark:bg-amber-900/30 flex items-center justify-center">
+                        <Tag className="size-4 text-amber-500" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium truncate">{redemption.promotion.code}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {redemption.promotion.description || `Remise ${promLabel}`}
+                        </p>
+                      </div>
+                      <div className="flex flex-col items-end gap-0.5">
+                        <span className="text-xs font-semibold text-emerald-600">-{promLabel}</span>
+                        <span className="text-[10px] text-muted-foreground">
+                          {new Date(redemption.redeemedAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}
+                        </span>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </ScrollArea>
+            <div className="px-4 pt-2 pb-3">
+              <p className="text-xs text-muted-foreground">
+                Economies totales : <span className="font-semibold text-emerald-600">{fmt(userPromotionsData.totalSavings)}</span>
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
     </div>
   )
 }
@@ -580,21 +885,21 @@ function RechargerTab({ balance, userId }: { balance: number; userId: string }) 
   const [topUpOpen, setTopUpOpen] = useState(false)
   const [topUpDefaultAmount, setTopUpDefaultAmount] = useState<number | null>(null)
 
-  const handleTopUpSuccess = useCallback((newBalance: number) => {
+  function handleTopUpSuccess(newBalance: number) {
     toast.success(`Recharge effectuee avec succes! Nouveau solde: ${fmt(newBalance)}`)
     setTopUpOpen(false)
     setTopUpDefaultAmount(null)
-  }, [])
+  }
 
-  const openTopUpWithAmount = useCallback((amount: number) => {
+  function openTopUpWithAmount(amount: number) {
     setTopUpDefaultAmount(amount)
     setTopUpOpen(true)
-  }, [])
+  }
 
-  const openTopUp = useCallback(() => {
+  function openTopUp() {
     setTopUpDefaultAmount(null)
     setTopUpOpen(true)
-  }, [])
+  }
 
   const quickAmounts = [5000, 10000, 25000, 50000, 100000, 200000]
 
@@ -701,18 +1006,16 @@ function EnvoyerTab({ balance, transactions, rawTransactions, userId }: { balanc
   const [phone, setPhone] = useState('')
   const [amount, setAmount] = useState('')
   const [note, setNote] = useState('')
+  const [showConfirmDialog, setShowConfirmDialog] = useState(false)
 
   const walletTransfer = useWalletTransfer()
 
   // Build dynamic contacts from recent transfer-out transactions, fallback to static list
-  const dynamicContacts = useMemo(
-    () => extractContactsFromTransactions(rawTransactions),
-    [rawTransactions],
-  )
+  const dynamicContacts = extractContactsFromTransactions(rawTransactions)
 
   const quickAmounts = [1000, 2000, 5000, 10000]
 
-  const handleSend = useCallback(() => {
+  function handleSend() {
     if (!phone.trim()) {
       toast.error('Veuillez entrer un numero de telephone')
       return
@@ -729,11 +1032,16 @@ function EnvoyerTab({ balance, transactions, rawTransactions, userId }: { balanc
       toast.error('Solde insuffisant')
       return
     }
+    setShowConfirmDialog(true)
+  }
+
+  function confirmSend() {
+    setShowConfirmDialog(false)
     walletTransfer.mutate(
       { fromUserId: userId, toUserId: phone.trim(), amount: Number(amount) },
       {
         onSuccess: (data) => {
-          toast.success(`Transfert reussi ! ${fmt(data.amount)} envoye avec succes`)
+          toast.success(`Transfert de ${fmt(data.amount)} envoye avec succes`)
           setPhone('')
           setAmount('')
           setNote('')
@@ -743,16 +1051,16 @@ function EnvoyerTab({ balance, transactions, rawTransactions, userId }: { balanc
         },
       }
     )
-  }, [phone, amount, balance, userId, walletTransfer])
+  }
 
-  const handleQuickAmount = useCallback((val: number) => {
+  function handleQuickAmount(val: number) {
     setAmount(String(val))
-  }, [])
+  }
 
-  const handleSelectContact = useCallback((contact: FrequentContact) => {
+  function handleSelectContact(contact: FrequentContact) {
     setPhone(contact.phone)
     toast.info(`Contact ${contact.name} selectionne`)
-  }, [])
+  }
 
   return (
     <div className="space-y-5">
@@ -866,6 +1174,48 @@ function EnvoyerTab({ balance, transactions, rawTransactions, userId }: { balanc
         </CardContent>
       </Card>
 
+      {/* Transfer Confirmation Dialog */}
+      <AlertDialog open={showConfirmDialog} onOpenChange={setShowConfirmDialog}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2">
+              <ShieldCheck className="size-5 text-emerald-600" />
+              Confirmer le transfert
+            </AlertDialogTitle>
+            <AlertDialogDescription className="space-y-3 pt-2">
+              <p className="text-sm">Vous allez envoyer les fonds suivants :</p>
+              <div className="p-3 rounded-xl bg-muted/50 space-y-2">
+                <div className="flex justify-between text-sm">
+                  <span className="text-muted-foreground">Destinataire</span>
+                  <span className="font-medium">{phone.trim()}</span>
+                </div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-muted-foreground">Montant</span>
+                  <span className="font-bold text-emerald-600">{fmt(Number(amount))}</span>
+                </div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-muted-foreground">Frais</span>
+                  <span className="font-medium text-emerald-600">0 GNF</span>
+                </div>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Cette action est irreversible. Assurez-vous que le numero du destinataire est correct.
+              </p>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Annuler</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={confirmSend}
+              disabled={walletTransfer.isPending}
+              className="bg-emerald-600 hover:bg-emerald-700"
+            >
+              Confirmer l&apos;envoi
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       {/* Frequent Contacts */}
       <Card>
         <CardHeader className="pb-3">
@@ -933,7 +1283,7 @@ function ActiviteTab({
   const [dateFilter, setDateFilter] = useState('tout')
   const [typeFilter, setTypeFilter] = useState('tout')
 
-  const filteredTransactions = useMemo(() => {
+  function getFilteredTransactions() {
     let txs = [...transactions]
     if (dateFilter === 'aujourdhui') {
       txs = txs.filter((tx) => tx.dateGroup === "Aujourd'hui")
@@ -947,16 +1297,12 @@ function ActiviteTab({
       txs = txs.filter((tx) => tx.type === typeFilter)
     }
     return txs
-  }, [transactions, dateFilter, typeFilter])
+  }
 
-  const totalCredits = useMemo(
-    () => filteredTransactions.filter((tx) => tx.amount > 0).reduce((s, tx) => s + tx.amount, 0),
-    [filteredTransactions]
-  )
-  const totalDebits = useMemo(
-    () => filteredTransactions.filter((tx) => tx.amount < 0).reduce((s, tx) => s + Math.abs(tx.amount), 0),
-    [filteredTransactions]
-  )
+  const filteredTransactions = getFilteredTransactions()
+
+  const totalCredits = filteredTransactions.filter((tx) => tx.amount > 0).reduce((s, tx) => s + tx.amount, 0)
+  const totalDebits = filteredTransactions.filter((tx) => tx.amount < 0).reduce((s, tx) => s + Math.abs(tx.amount), 0)
   const netAmount = totalCredits - totalDebits
 
   const dateFilters = [
@@ -973,7 +1319,7 @@ function ActiviteTab({
     { key: 'bonus', label: 'Bonus' },
   ]
 
-  const handleExport = useCallback(() => {
+  function handleExport() {
     // Generate CSV from filtered transactions
     const header = 'Date,Type,Description,Montant,Statut,Methode'
     const rows = filteredTransactions.map(tx => {
@@ -1000,17 +1346,14 @@ function ActiviteTab({
     URL.revokeObjectURL(url)
 
     toast.success('Export telecharge !')
-  }, [filteredTransactions])
+  }
 
   // Group transactions by dateGroup
-  const groupedTransactions = useMemo(() => {
-    const groups: Record<string, Transaction[]> = {}
-    filteredTransactions.forEach((tx) => {
-      if (!groups[tx.dateGroup]) groups[tx.dateGroup] = []
-      groups[tx.dateGroup].push(tx)
-    })
-    return groups
-  }, [filteredTransactions])
+  const groupedTransactions: Record<string, Transaction[]> = {}
+  for (const tx of filteredTransactions) {
+    if (!groupedTransactions[tx.dateGroup]) groupedTransactions[tx.dateGroup] = []
+    groupedTransactions[tx.dateGroup].push(tx)
+  }
 
   return (
     <div className="space-y-5">
@@ -1164,7 +1507,7 @@ function ActiviteTab({
   )
 }
 
-function StatistiquesTab({ transactions }: { transactions: Transaction[] }) {
+function StatistiquesTab({ transactions, referralsData, isLoadingReferrals, leaderboard }: { transactions: Transaction[]; referralsData?: ReferralsData; isLoadingReferrals: boolean; leaderboard?: ReferralLeaderboardEntry[] }) {
   const [period, setPeriod] = useState('mois')
 
   const periodFilters = [
@@ -1493,6 +1836,116 @@ function StatistiquesTab({ transactions }: { transactions: Transaction[] }) {
           )}
         </CardContent>
       </Card>
+
+      {/* Referral Stats & Leaderboard */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base flex items-center gap-2">
+            <Trophy className="size-4 text-amber-500" />
+            Parrainage et classement
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {isLoadingReferrals ? (
+            <div className="space-y-3">
+              <Skeleton className="h-5 w-1/2" />
+              <div className="grid grid-cols-3 gap-2">
+                {[1, 2, 3].map((i) => (
+                  <Skeleton key={i} className="h-16 rounded-lg" />
+                ))}
+              </div>
+              <Skeleton className="h-20 w-full" />
+            </div>
+          ) : referralsData ? (
+            <>
+              <div className="grid grid-cols-3 gap-2">
+                <div className="text-center p-3 rounded-lg bg-emerald-50 dark:bg-emerald-900/20">
+                  <p className="text-lg font-bold text-emerald-600">{referralsData.stats?.totalReferred ?? 0}</p>
+                  <p className="text-[10px] text-muted-foreground">Personnes invitees</p>
+                </div>
+                <div className="text-center p-3 rounded-lg bg-amber-50 dark:bg-amber-900/20">
+                  <p className="text-lg font-bold text-amber-600">{fmtShort(referralsData.stats?.earnedTotal ?? 0)}</p>
+                  <p className="text-[10px] text-muted-foreground">Total gagne (GNF)</p>
+                </div>
+                <div className="text-center p-3 rounded-lg bg-emerald-50 dark:bg-emerald-900/20">
+                  <p className="text-lg font-bold text-emerald-600">{fmtShort(referralsData.stats?.paidTotal ?? 0)}</p>
+                  <p className="text-[10px] text-muted-foreground">Verse (GNF)</p>
+                </div>
+              </div>
+              {referralsData.referrals && referralsData.referrals.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-sm font-medium">Derniers filleuls</p>
+                  <ScrollArea className="max-h-48">
+                    <div className="divide-y">
+                      {referralsData.referrals.slice(0, 5).map((ref) => (
+                        <div key={ref.id} className="flex items-center justify-between py-2">
+                          <div className="flex items-center gap-2">
+                            <Avatar className="size-8">
+                              <AvatarFallback className="bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-400 text-xs font-bold">
+                                {ref.referredUser.name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2)}
+                              </AvatarFallback>
+                            </Avatar>
+                            <div>
+                              <p className="text-sm font-medium">{ref.referredUser.name}</p>
+                              <p className="text-[10px] text-muted-foreground">{new Date(ref.referredAt).toLocaleDateString('fr-FR')}</p>
+                            </div>
+                          </div>
+                          <div className="text-right">
+                            <p className="text-sm font-semibold text-emerald-600">+{fmtShort(ref.bonusAmount)}</p>
+                            {ref.isPaid ? (
+                              <Badge className="bg-emerald-100 text-emerald-700 text-[9px] px-1 py-0">Verse</Badge>
+                            ) : (
+                              <Badge className="bg-amber-100 text-amber-700 text-[9px] px-1 py-0">En attente</Badge>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </ScrollArea>
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="text-center py-8">
+              <Users className="h-10 w-10 text-muted-foreground mx-auto mb-3" />
+              <p className="text-sm font-medium">Aucune donnee de parrainage</p>
+              <p className="text-xs text-muted-foreground mt-1">Invitez vos amis pour gagner des bonus !</p>
+            </div>
+          )}
+
+          {leaderboard && leaderboard.length > 0 && (
+            <div className="space-y-2 pt-2">
+              <p className="text-sm font-medium flex items-center gap-1.5">
+                <Trophy className="size-4 text-amber-500" />
+                Classement des parrains
+              </p>
+              <ScrollArea className="max-h-52">
+                <div className="divide-y">
+                  {leaderboard.map((entry) => (
+                    <div key={entry.rank} className="flex items-center justify-between py-2">
+                      <div className="flex items-center gap-2">
+                        <div className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold ${
+                          entry.rank === 1 ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400' :
+                          entry.rank === 2 ? 'bg-stone-100 text-stone-600 dark:bg-stone-800/40 dark:text-stone-400' :
+                          entry.rank === 3 ? 'bg-orange-100 text-orange-700 dark:bg-orange-900/40 dark:text-orange-400' :
+                          'bg-muted text-muted-foreground'
+                        }`}>
+                          {entry.rank}
+                        </div>
+                        <div>
+                          <p className="text-sm font-medium">{entry.user?.name ?? 'Anonyme'}</p>
+                          <p className="text-[10px] text-muted-foreground">{entry.totalReferred} filleuls</p>
+                        </div>
+                      </div>
+                      <span className="text-sm font-semibold text-emerald-600">{fmtShort(entry.totalEarned)}</span>
+                    </div>
+                  ))}
+                </div>
+              </ScrollArea>
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   )
 }
@@ -1506,37 +1959,92 @@ export default function WalletView() {
   const [showBalance, setShowBalance] = useState(true)
   const [mounted, setMounted] = useState(false)
   const [showNotifications, setShowNotifications] = useState(false)
+  const [promoCode, setPromoCode] = useState('')
+  const [copiedReferral, setCopiedReferral] = useState(false)
+  const [referralInput, setReferralInput] = useState('')
 
   // ── Real API Data ─────────────────────────────────────────────────────────
-  const userId = user?.id || ''
-  const { data: walletData, isLoading: walletLoading } = useWallet(userId)
-  const { data: promotions = [], isLoading: isLoadingPromotions } = usePromotions(true)
+  const userId = user?.id || 'demo'
+  const { data: walletData, isLoading: walletLoading, error: walletError, refetch: refetchWallet } = useWallet(userId)
+  const { data: promotions = [], isLoading: isLoadingPromotions, error: promosError, refetch: refetchPromos } = usePromotions(true)
+  const { data: referralsData, isLoading: isLoadingReferrals, error: referralsError, refetch: refetchReferrals } = useReferrals(userId)
+  const { data: leaderboard = [] } = useReferralLeaderboard()
+  const redeemPromo = useRedeemPromotion()
+  const createReferral = useCreateReferral()
+  const { data: userPromotionsData, isLoading: isLoadingUserPromotions } = useUserPromotions(userId)
 
-  // Derive balance and transactions from wallet API
-  const balance = walletData?.balance ?? 0
-  const transactions: Transaction[] = useMemo(
-    () => (walletData?.recentTransactions ?? []).map(mapWalletTransaction),
-    [walletData?.recentTransactions],
-  )
+  // Derive balance and transactions from wallet API, with demo fallback
+  const DEMO_BALANCE = 85000
+  const balance = walletData?.balance ?? DEMO_BALANCE
+  const transactions: Transaction[] = (walletData?.recentTransactions ?? []).length > 0
+    ? (walletData.recentTransactions).map(mapWalletTransaction)
+    : []
 
   useEffect(() => { queueMicrotask(() => setMounted(true)) }, [])
 
-  const toggleBalance = useCallback(() => {
+  function toggleBalance() {
     setShowBalance((prev) => !prev)
-  }, [])
+  }
 
-  const handleNavigate = useCallback((tab: TabValue) => {
+  function handleNavigate(tab: TabValue) {
     setActiveTab(tab)
-  }, [])
+  }
 
-  const initials = user?.name
-    ? user.name
-        .split(' ')
-        .map((n) => n[0])
-        .join('')
-        .toUpperCase()
-        .slice(0, 2)
-    : 'U'
+  function handleRetryAll() {
+    refetchWallet()
+    refetchPromos()
+    refetchReferrals()
+  }
+
+  function handleRedeemPromo() {
+    if (!promoCode.trim()) {
+      toast.error('Veuillez entrer un code promotionnel')
+      return
+    }
+    redeemPromo.mutate(
+      { code: promoCode.trim(), userId },
+      {
+        onSuccess: (data) => {
+          toast.success(data.message || `Code ${promoCode} active avec succes ! Economie: ${fmt(data.savings)}`)
+          setPromoCode('')
+        },
+        onError: (err) => {
+          toast.error(err.message || 'Impossible d\'activer ce code. Verifiez et reessayez.')
+        },
+      }
+    )
+  }
+
+  function handleCopyReferralCode() {
+    const code = referralsData?.referralCode
+    if (!code) return
+    navigator.clipboard.writeText(code).then(() => {
+      setCopiedReferral(true)
+      toast.success('Code copie dans le presse-papiers')
+      setTimeout(() => setCopiedReferral(false), 2000)
+    }).catch(() => {
+      toast.info(`Votre code: ${code}`)
+    })
+  }
+
+  function handleApplyReferral() {
+    if (!referralInput.trim()) {
+      toast.error('Veuillez entrer un code de parrainage')
+      return
+    }
+    createReferral.mutate(
+      { referrerId: userId, code: referralInput.trim() },
+      {
+        onSuccess: (data) => {
+          toast.success(data.message || 'Code de parrainage applique avec succes !')
+          setReferralInput('')
+        },
+        onError: (err) => {
+          toast.error(err.message || 'Impossible d\'appliquer ce code. Verifiez et reessayez.')
+        },
+      }
+    )
+  }
 
   const tabItems: Array<{
     key: TabValue
@@ -1599,6 +2107,52 @@ export default function WalletView() {
               exit={{ opacity: 0, y: -8 }}
               transition={{ duration: 0.2 }}
             >
+              {/* Error Banners */}
+              {(walletError || promosError || referralsError) && (
+                <div className="space-y-2 mb-4">
+                  {walletError && (
+                    <Alert variant="destructive" className="border-red-200 dark:border-red-800">
+                      <AlertCircle className="size-4" />
+                      <AlertDescription className="flex items-center justify-between">
+                        <span className="text-sm">Erreur de chargement du portefeuille: {walletError.message}</span>
+                        <Button variant="outline" size="sm" className="ml-2 h-7 text-xs border-red-300 dark:border-red-700 hover:bg-red-50 dark:hover:bg-red-900/20" onClick={() => refetchWallet()}>
+                          <RefreshCw className="size-3 mr-1" />
+                          Reessayer
+                        </Button>
+                      </AlertDescription>
+                    </Alert>
+                  )}
+                  {promosError && (
+                    <Alert variant="destructive" className="border-amber-200 dark:border-amber-800">
+                      <AlertCircle className="size-4" />
+                      <AlertDescription className="flex items-center justify-between">
+                        <span className="text-sm">Erreur de chargement des promotions</span>
+                        <Button variant="outline" size="sm" className="ml-2 h-7 text-xs border-amber-300 dark:border-amber-700 hover:bg-amber-50 dark:hover:bg-amber-900/20" onClick={() => refetchPromos()}>
+                          <RefreshCw className="size-3 mr-1" />
+                          Reessayer
+                        </Button>
+                      </AlertDescription>
+                    </Alert>
+                  )}
+                  {referralsError && (
+                    <Alert variant="destructive" className="border-amber-200 dark:border-amber-800">
+                      <AlertCircle className="size-4" />
+                      <AlertDescription className="flex items-center justify-between">
+                        <span className="text-sm">Erreur de chargement du parrainage</span>
+                        <Button variant="outline" size="sm" className="ml-2 h-7 text-xs border-amber-300 dark:border-amber-700 hover:bg-amber-50 dark:hover:bg-amber-900/20" onClick={() => refetchReferrals()}>
+                          <RefreshCw className="size-3 mr-1" />
+                          Reessayer
+                        </Button>
+                      </AlertDescription>
+                    </Alert>
+                  )}
+                  <Button variant="outline" size="sm" className="w-full" onClick={handleRetryAll}>
+                    <RefreshCw className="size-3 mr-1" />
+                    Recharger toutes les donnees
+                  </Button>
+                </div>
+              )}
+
               {activeTab === 'accueil' && (
                 <AccueilTab
                   balance={balance}
@@ -1610,6 +2164,20 @@ export default function WalletView() {
                   promotions={promotions}
                   isLoadingPromotions={isLoadingPromotions}
                   walletLoading={walletLoading}
+                  promoCode={promoCode}
+                  setPromoCode={setPromoCode}
+                  onRedeemPromo={handleRedeemPromo}
+                  redeemPending={redeemPromo.isPending}
+                  referralsData={referralsData}
+                  isLoadingReferrals={isLoadingReferrals}
+                  copiedReferral={copiedReferral}
+                  onCopyReferralCode={handleCopyReferralCode}
+                  referralInput={referralInput}
+                  setReferralInput={setReferralInput}
+                  onApplyReferral={handleApplyReferral}
+                  referralPending={createReferral.isPending}
+                  userPromotionsData={userPromotionsData}
+                  isLoadingUserPromotions={isLoadingUserPromotions}
                 />
               )}
               {activeTab === 'recharger' && <RechargerTab balance={balance} userId={userId} />}
@@ -1620,7 +2188,7 @@ export default function WalletView() {
                   isLoading={walletLoading}
                 />
               )}
-              {activeTab === 'statistiques' && <StatistiquesTab transactions={transactions} />}
+              {activeTab === 'statistiques' && <StatistiquesTab transactions={transactions} referralsData={referralsData} isLoadingReferrals={isLoadingReferrals} leaderboard={leaderboard} />}
             </motion.div>
           </AnimatePresence>
         </div>

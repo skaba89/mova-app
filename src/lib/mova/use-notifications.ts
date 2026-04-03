@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useCallback, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useAppStore } from './store'
 
 const TOKEN_KEY = 'mova_token'
@@ -39,8 +39,8 @@ const DEMO_NOTIFICATIONS: Array<{
       id: 'demo-1',
       type: 'ride',
       category: 'courses',
-      title: 'Course acceptée',
-      description: 'Mamadou D. a accepté votre course Kaloum → Matoto.',
+      title: 'Course acceptee',
+      description: 'Mamadou D. a accepte votre course Kaloum vers Matoto.',
       timestamp: new Date(now - 2 * 60_000),
       read: false,
     },
@@ -58,7 +58,7 @@ const DEMO_NOTIFICATIONS: Array<{
       type: 'delivery',
       category: 'livraisons',
       title: 'Livraison en cours',
-      description: 'Votre colis est en route vers Dixinn. Arrivée prévue à 14h30.',
+      description: 'Votre colis est en route vers Dixinn. Arrivee prevue a 14h30.',
       timestamp: new Date(now - 25 * 60_000),
       read: false,
     },
@@ -66,7 +66,7 @@ const DEMO_NOTIFICATIONS: Array<{
       id: 'demo-4',
       type: 'promo',
       category: 'systeme',
-      title: 'Offre spéciale –20%',
+      title: 'Offre speciale -20%',
       description: 'Profitez de -20% sur votre prochaine course avec le code MOVA20.',
       timestamp: new Date(now - 60 * 60_000),
       read: true,
@@ -75,8 +75,8 @@ const DEMO_NOTIFICATIONS: Array<{
       id: 'demo-5',
       type: 'rating',
       category: 'courses',
-      title: 'Nouvelle évaluation',
-      description: 'Vous avez reçu 5 étoiles pour votre dernière course.',
+      title: 'Nouvelle evaluation',
+      description: 'Vous avez recu 5 etoiles pour votre derniere course.',
       timestamp: new Date(now - 3 * 3600_000),
       read: true,
     },
@@ -84,8 +84,8 @@ const DEMO_NOTIFICATIONS: Array<{
       id: 'demo-6',
       type: 'safety',
       category: 'systeme',
-      title: 'Rappel sécurité',
-      description: 'Portez toujours votre ceinture de sécurité pendant la course.',
+      title: 'Rappel securite',
+      description: 'Portez toujours votre ceinture de securite pendant la course.',
       timestamp: new Date(now - 24 * 3600_000),
       read: true,
     },
@@ -104,19 +104,27 @@ export function useNotifications() {
     user,
   } = useAppStore()
 
-  // Keep a ref to the current notifications array so fetchNotifications can
+  const [isLoading, setIsLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  // Keep a ref to the current notifications array so fetch can
   // read the latest list without recreating the callback on every change.
   const notificationsRef = useRef(notifications)
   useEffect(() => { notificationsRef.current = notifications }, [notifications])
 
-  const fetchNotifications = useCallback(async () => {
+  // Stable ref for fetchNotifications — the interval always calls the latest version.
+  const fetchRef = useRef<() => Promise<void>>()
+
+  fetchRef.current = async () => {
     if (!isAuthenticated) return
+    setIsLoading(true)
+    setError(null)
     try {
       const token =
         typeof window !== 'undefined'
           ? localStorage.getItem(TOKEN_KEY)
           : null
-      if (!token) return
+      if (!token) { setIsLoading(false); return }
 
       const userId = user?.id
       const res = await fetch(
@@ -146,36 +154,37 @@ export function useNotifications() {
         }
       }
     } catch {
+      setError('Impossible de charger les notifications')
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  const fetchNotifications = () => fetchRef.current?.()
+
+  async function handleMarkRead(id: string) {
+    markNotificationRead(id)
+    try {
+      const token =
+        typeof window !== 'undefined'
+          ? localStorage.getItem(TOKEN_KEY)
+          : null
+      if (!token) return
+      const userId = user?.id
+      await fetch(`/api/mova/notifications/${id}${userId ? `?userId=${userId}` : ''}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ read: true }),
+      })
+    } catch {
       /* silent */
     }
-  }, [isAuthenticated, user, addNotification])
+  }
 
-  const handleMarkRead = useCallback(
-    async (id: string) => {
-      markNotificationRead(id)
-      try {
-        const token =
-          typeof window !== 'undefined'
-            ? localStorage.getItem(TOKEN_KEY)
-            : null
-        if (!token) return
-        const userId = user?.id
-        await fetch(`/api/mova/notifications/${id}${userId ? `?userId=${userId}` : ''}`, {
-          method: 'PATCH',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({ read: true }),
-        })
-      } catch {
-        /* silent */
-      }
-    },
-    [markNotificationRead, user],
-  )
-
-  const handleMarkAllRead = useCallback(async () => {
+  async function handleMarkAllRead() {
     markAllNotificationsRead()
     try {
       const token =
@@ -183,42 +192,41 @@ export function useNotifications() {
           ? localStorage.getItem(TOKEN_KEY)
           : null
       if (!token) return
+      const userId = user?.id
       await fetch('/api/mova/notifications/read-all', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
+        body: JSON.stringify({ userId }),
       })
     } catch {
       /* silent */
     }
-  }, [markAllNotificationsRead])
+  }
 
-  const handleDelete = useCallback(
-    async (id: string) => {
-      removeNotification(id)
-      try {
-        const token =
-          typeof window !== 'undefined'
-            ? localStorage.getItem(TOKEN_KEY)
-            : null
-        if (!token) return
-        const userId = user?.id
-        await fetch(`/api/mova/notifications/${id}${userId ? `?userId=${userId}` : ''}`, {
-          method: 'DELETE',
-          headers: { Authorization: `Bearer ${token}` },
-        })
-        // Refetch after delete to keep the list in sync
-        fetchNotifications()
-      } catch {
-        /* silent */
-      }
-    },
-    [removeNotification, fetchNotifications, user],
-  )
+  async function handleDelete(id: string) {
+    removeNotification(id)
+    try {
+      const token =
+        typeof window !== 'undefined'
+          ? localStorage.getItem(TOKEN_KEY)
+          : null
+      if (!token) return
+      const userId = user?.id
+      await fetch(`/api/mova/notifications/${id}${userId ? `?userId=${userId}` : ''}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      // Refetch after delete to keep the list in sync
+      fetchNotifications()
+    } catch {
+      /* silent */
+    }
+  }
 
-  const handleClearAll = useCallback(async () => {
+  async function handleClearAll() {
     clearNotifications()
     try {
       const token =
@@ -226,7 +234,6 @@ export function useNotifications() {
           ? localStorage.getItem(TOKEN_KEY)
           : null
       if (!token) return
-      // Delete each notification from the API
       const userId = user?.id
       for (const n of notificationsRef.current) {
         await fetch(`/api/mova/notifications/${n.id}${userId ? `?userId=${userId}` : ''}`, {
@@ -237,7 +244,7 @@ export function useNotifications() {
     } catch {
       /* silent */
     }
-  }, [clearNotifications, user])
+  }
 
   // Seed demo notifications when the store is completely empty (fresh session)
   useEffect(() => {
@@ -251,16 +258,18 @@ export function useNotifications() {
 
   // Fetch on mount and when authenticated; poll every 30 s
   useEffect(() => {
-    fetchNotifications()
-    const interval = setInterval(fetchNotifications, 30000)
+    fetchRef.current?.()
+    const interval = setInterval(() => fetchRef.current?.(), 30000)
     return () => clearInterval(interval)
-  }, [fetchNotifications])
+  }, [isAuthenticated])
 
   const unreadCount = notifications.filter((n) => !n.read).length
 
   return {
     notifications,
     unreadCount,
+    isLoading,
+    error,
     fetchNotifications,
     handleMarkRead,
     handleMarkAllRead,
