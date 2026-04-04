@@ -362,7 +362,7 @@ export const jobQueue = {
     const job: Job<T> = {
       id,
       type,
-      payload: payload as unknown as Record<string, unknown>,
+      payload: payload as unknown as T,
       status: 'pending',
       attempts: 0,
       maxAttempts: options?.maxAttempts ?? DEFAULT_MAX_ATTEMPTS,
