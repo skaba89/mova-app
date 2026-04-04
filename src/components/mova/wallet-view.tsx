@@ -1976,8 +1976,9 @@ export default function WalletView() {
   // Derive balance and transactions from wallet API, with demo fallback
   const DEMO_BALANCE = 85000
   const balance = walletData?.balance ?? DEMO_BALANCE
-  const transactions: Transaction[] = (walletData?.recentTransactions ?? []).length > 0
-    ? (walletData!.recentTransactions).map(mapWalletTransaction)
+  const txList = walletData?.recentTransactions
+  const transactions: Transaction[] = (txList && txList.length > 0)
+    ? txList.map(mapWalletTransaction)
     : []
 
   useEffect(() => { queueMicrotask(() => setMounted(true)) }, [])
