@@ -38,15 +38,15 @@ export const db =
   globalForPrisma.prisma ??
   new PrismaClient({
     log: ENABLE_QUERY_LOG ? ['query'] : [],
-    datasources: {
-      db: {
-        url: process.env.DATABASE_URL,
-      },
-    },
-    // Configuration optimisée pour la production avec pool paramétrable
-    ...(process.env.NODE_ENV === 'production' && {
-      datasourceUrl: buildDatasourceUrl(),
-    }),
+    ...(process.env.NODE_ENV === 'production'
+      ? { datasourceUrl: buildDatasourceUrl() }
+      : {
+          datasources: {
+            db: {
+              url: process.env.DATABASE_URL,
+            },
+          },
+        }),
   })
 
 if (process.env.NODE_ENV !== 'production') globalForPrisma.prisma = db
