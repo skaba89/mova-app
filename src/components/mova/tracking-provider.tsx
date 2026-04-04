@@ -283,6 +283,7 @@ export function TrackingProvider({ children }: { children: ReactNode }) {
             setDriverPositions((prev) => {
               const next = new Map(prev)
               next.set(driverId, {
+                driverId,
                 lat: p.lat as number,
                 lng: p.lng as number,
                 heading,
@@ -391,6 +392,7 @@ export function TrackingProvider({ children }: { children: ReactNode }) {
                 const id = d.driverId as string
                 if (id) {
                   next.set(id, {
+                    driverId: id,
                     lat: d.lat as number,
                     lng: d.lng as number,
                     heading: (d.heading as number) ?? 0,

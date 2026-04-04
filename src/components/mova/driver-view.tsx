@@ -1204,7 +1204,7 @@ export default function DriverView() {
                 availableRides={availableRides}
                 rideTimers={rideTimers}
                 showCurrentRide={showCurrentRide}
-                currentRide={acceptedRide}
+                currentRide={acceptedRide!}
                 currentRideStep={currentRideStep}
                 onAccept={handleAcceptRide}
                 onDecline={handleDeclineRide}
