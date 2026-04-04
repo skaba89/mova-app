@@ -1972,7 +1972,7 @@ function RidesTab({ availableRides, rideTimers, showCurrentRide, currentRide, cu
   return (
     <motion.div variants={staggerContainer} initial="initial" animate="animate" className="space-y-4">
       {/* Current Active Ride */}
-      {showCurrentRide && (
+      {showCurrentRide && currentRide && (
         <motion.div variants={cardVariants}>
           <Card className="border-0 shadow-md overflow-hidden border-l-4 border-l-emerald-500">
             <CardHeader className="px-5 pt-4 pb-2">
