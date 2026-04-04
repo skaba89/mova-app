@@ -105,14 +105,14 @@ export async function GET(request: NextRequest) {
 
     // ─── Build response ─────────────────────────────────────────────
 
-    const totalRevenue = revenueAll._sum.amount || 0;
-    const todayRevenue = revenueToday._sum.amount || 0;
-    const weekRevenue = revenueWeek._sum.amount || 0;
+    const totalRevenue = Number(revenueAll._sum.amount || 0);
+    const todayRevenue = Number(revenueToday._sum.amount || 0);
+    const weekRevenue = Number(revenueWeek._sum.amount || 0);
     const averageFare = avgFare._avg.actualFare
-      ? Math.round(avgFare._avg.actualFare)
+      ? Math.round(Number(avgFare._avg.actualFare))
       : 0;
     const averageRating = avgRatingResult._avg.rating
-      ? Math.round(avgRatingResult._avg.rating * 10) / 10
+      ? Math.round(Number(avgRatingResult._avg.rating) * 10) / 10
       : 0;
 
     const cancellationRate = totalRidesForCancelRate > 0
@@ -140,7 +140,7 @@ export async function GET(request: NextRequest) {
       where: { status: 'completed', duration: { gt: 0 } },
     });
     const averageResponseTime = avgDuration._avg.duration
-      ? Math.round(avgDuration._avg.duration / 60)
+      ? Math.round(Number(avgDuration._avg.duration) / 60)
       : 0;
 
     // Average booking time: time between ride creation and start
