@@ -22,7 +22,7 @@ import { useAppStore } from '@/lib/mova/store'
 // ── System info helper ──────────────────────────────────────────────────
 
 function getSystemInfo() {
-  const nav = navigator as Record<string, unknown>
+  const nav = navigator as unknown as Record<string, unknown>
   const conn = nav.connection as Record<string, unknown> | undefined
   return {
     userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : 'N/A',
