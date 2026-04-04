@@ -113,7 +113,7 @@ export function useNotifications() {
   useEffect(() => { notificationsRef.current = notifications }, [notifications])
 
   // Stable ref for fetchNotifications — the interval always calls the latest version.
-  const fetchRef = useRef<() => Promise<void>>()
+  const fetchRef = useRef<(() => Promise<void>) | undefined>(undefined)
 
   fetchRef.current = async () => {
     if (!isAuthenticated) return

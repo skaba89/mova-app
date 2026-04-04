@@ -1977,7 +1977,7 @@ export default function WalletView() {
   const DEMO_BALANCE = 85000
   const balance = walletData?.balance ?? DEMO_BALANCE
   const transactions: Transaction[] = (walletData?.recentTransactions ?? []).length > 0
-    ? (walletData.recentTransactions).map(mapWalletTransaction)
+    ? (walletData!.recentTransactions).map(mapWalletTransaction)
     : []
 
   useEffect(() => { queueMicrotask(() => setMounted(true)) }, [])

@@ -46,7 +46,7 @@ export default function DevToolsPanel() {
   const [demoMode, setDemoMode] = useState(false)
   const [connStatus, setConnStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle')
   const [sysInfo, setSysInfo] = useState<ReturnType<typeof getSystemInfo> | null>(null)
-  const { user, isAuthenticated, currentView } = useAppStore()
+  const { user, isAuthenticated, currentView, token } = useAppStore()
 
   const isDev = typeof process !== 'undefined' && process.env.NODE_ENV === 'development'
 

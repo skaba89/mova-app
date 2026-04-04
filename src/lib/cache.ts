@@ -197,9 +197,10 @@ export class CacheManager {
         this.redisReady = true;
       });
 
-      this.redis.on('error', (err: Error) => {
+      this.redis.on('error', (err: unknown) => {
         this.redisReady = false;
-        console.warn(`[MOVA Cache] Erreur Redis: ${err.message}`);
+        const message = err instanceof Error ? err.message : String(err);
+        console.warn(`[MOVA Cache] Erreur Redis: ${message}`);
       });
 
       this.redis.on('close', () => {
@@ -581,6 +582,22 @@ export class CacheManager {
     return Array.from(memStore.keys())
       .filter((key) => regex.test(key))
       .map((k) => k.slice(this.prefix.length));
+  }
+
+  // ─── Synchronous In-Memory API (for rate limiting) ────────────────
+  /** Synchronous get — operates on in-memory store only */
+  getSync<T = unknown>(key: string): T | null {
+    return this.getFromMemory<T>(key);
+  }
+
+  /** Synchronous set — operates on in-memory store only */
+  setSync(key: string, value: unknown, ttlSeconds?: number): void {
+    this.setToMemory(key, value, ttlSeconds);
+  }
+
+  /** Synchronous delete — operates on in-memory store only */
+  delSync(key: string): void {
+    memStore.delete(this.ns(key));
   }
 
   private incrInMemory(key: string): number {

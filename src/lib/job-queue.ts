@@ -215,7 +215,7 @@ function findNextEligibleJob(queueType?: JobType): Job | null {
  * Built-in cleanup handler: clears expired cache entries and stale jobs.
  */
 async function cleanupHandler(job: Job): Promise<{ clearedKeys: number; clearedJobs: number }> {
-  const statsBefore = cache.stats();
+  const statsBefore = await cache.stats();
 
   // Clear completed jobs older than 1 hour
   const oneHourAgo = Date.now() - 3_600_000;
@@ -233,7 +233,7 @@ async function cleanupHandler(job: Job): Promise<{ clearedKeys: number; clearedJ
   }
 
   // The cache auto-cleans, but we can force a stats check
-  const statsAfter = cache.stats();
+  const statsAfter = await cache.stats();
 
   return {
     clearedKeys: statsBefore.keys - statsAfter.keys,
@@ -246,7 +246,7 @@ async function cleanupHandler(job: Job): Promise<{ clearedKeys: number; clearedJ
  */
 async function analyticsHandler(job: Job): Promise<{ timestamp: number; stats: QueueStats; cacheStats: { keys: number; hitRate: string } }> {
   const allStats = getQueueStatsInternal();
-  const cacheStats = cache.stats();
+  const cacheStats = await cache.stats();
 
   // Log stats (in production this would send to a metrics service)
   console.log('[MOVA Analytics]', {
@@ -362,7 +362,7 @@ export const jobQueue = {
     const job: Job<T> = {
       id,
       type,
-      payload: payload as Record<string, unknown>,
+      payload: payload as unknown as Record<string, unknown>,
       status: 'pending',
       attempts: 0,
       maxAttempts: options?.maxAttempts ?? DEFAULT_MAX_ATTEMPTS,

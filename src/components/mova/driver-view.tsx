@@ -628,9 +628,10 @@ export default function DriverView() {
 
     let hasPaymentData = false
     for (const ride of completedRides) {
-      if (ride.payments && ride.payments.length > 0) {
+      const ridePayments = (ride as Record<string, unknown>).payments as Array<{ method?: string; amount: number }> | undefined
+      if (ridePayments && ridePayments.length > 0) {
         hasPaymentData = true
-        for (const payment of ride.payments) {
+        for (const payment of ridePayments) {
           const method = (payment.method || 'cash').toLowerCase()
           if (methodMap[method]) {
             methodMap[method].amount += payment.amount
@@ -1954,7 +1955,7 @@ function RidesTab({ availableRides, rideTimers, showCurrentRide, currentRide, cu
   availableRides: Ride[]
   rideTimers: Record<string, number>
   showCurrentRide: boolean
-  currentRide: Ride
+  currentRide: Ride | null
   currentRideStep: 'pickup' | 'ride' | 'complete'
   onAccept: (ride: Ride) => void
   onDecline: (ride: Ride) => void

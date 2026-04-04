@@ -195,7 +195,7 @@ export default function SupportCenter() {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
     }
-    const store = useAppStore.getState() as Record<string, unknown>
+    const store = useAppStore.getState() as unknown as Record<string, unknown>
     const token = store.token as string | undefined
     if (token) headers['Authorization'] = `Bearer ${token}`
     return headers

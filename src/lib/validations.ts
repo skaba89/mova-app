@@ -17,13 +17,13 @@ const id = z.string().min(1, "L'identifiant est requis");
 
 /** Valid latitude: -90 to 90 (accepts string or number) */
 const lat = z.coerce
-  .number({ invalid_type_error: 'Latitude invalide' })
+  .number({ error: 'Latitude invalide' })
   .min(-90, 'La latitude doit être entre -90 et 90')
   .max(90, 'La latitude doit être entre -90 et 90');
 
 /** Valid longitude: -180 to 180 (accepts string or number) */
 const lng = z.coerce
-  .number({ invalid_type_error: 'Longitude invalide' })
+  .number({ error: 'Longitude invalide' })
   .min(-180, 'La longitude doit être entre -180 et 180')
   .max(180, 'La longitude doit être entre -180 et 180');
 
@@ -65,7 +65,7 @@ const optionalString = z.string().optional();
 
 /** Positive amount (GNF or other currency) */
 const positiveAmount = z
-  .number({ invalid_type_error: 'Le montant doit être un nombre' })
+  .number({ error: 'Le montant doit être un nombre' })
   .positive('Le montant doit être supérieur à zéro');
 
 /** ISO date string that can be parsed to a valid Date */
@@ -394,7 +394,7 @@ export const createCarpoolSchema = z.object({
   ...pickupLocation,
   ...dropoffLocation,
   availableSeats: z.coerce
-    .number({ invalid_type_error: 'Le nombre de places doit être un nombre' })
+    .number({ error: 'Le nombre de places doit être un nombre' })
     .int('Le nombre de places doit être un entier')
     .min(1, 'Le nombre de places doit être au moins 1')
     .max(4, 'Le nombre de places ne peut pas dépasser 4'),
@@ -450,7 +450,7 @@ export const createSchoolSchema = z.object({
 export const spendPointsSchema = z.object({
   userId: id,
   points: z
-    .number({ invalid_type_error: 'Les points doivent être un nombre' })
+    .number({ error: 'Les points doivent être un nombre' })
     .int('Les points doivent être un entier')
     .positive('Les points doivent être un nombre entier positif'),
   description: requiredString,
@@ -460,7 +460,7 @@ export const loyaltyActionSchema = z.object({
   userId: id,
   action: LoyaltyActionEnum,
   points: z
-    .number({ invalid_type_error: 'Les points doivent être un nombre' })
+    .number({ error: 'Les points doivent être un nombre' })
     .int('Les points doivent être un entier')
     .refine((p) => p !== 0, 'Les points ne peuvent pas être zéro'),
   description: requiredString,
@@ -484,7 +484,7 @@ export const feedbackSchema = z.object({
   type: FeedbackTypeEnum,
   targetId: z.string().optional(),
   rating: z
-    .number({ invalid_type_error: 'La note doit être un nombre' })
+    .number({ error: 'La note doit être un nombre' })
     .int('La note doit être un entier')
     .min(1, 'La note doit être au moins 1')
     .max(5, 'La note ne peut pas dépasser 5'),

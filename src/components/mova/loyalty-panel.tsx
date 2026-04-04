@@ -639,12 +639,13 @@ export default function LoyaltyPanel({ open, onOpenChange }: LoyaltyPanelProps) 
   // Fetch loyalty profile from API
   useEffect(() => {
     if (!open || !user?.id) return
+    const userId = user.id
     let cancelled = false
 
     async function fetchProfile() {
       setLoading(true)
       try {
-        const res = await fetch(`/api/mova/loyalty?userId=${user.id}`)
+        const res = await fetch(`/api/mova/loyalty?userId=${userId}`)
         const json = await res.json()
         if (cancelled) return
 

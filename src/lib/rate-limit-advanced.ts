@@ -169,7 +169,7 @@ function pruneTimestamps(timestamps: number[], windowMs: number): number[] {
  * Get or create a sliding window entry from cache.
  */
 function getWindowEntry(identifier: string): SlidingWindowEntry {
-  const cached = cache.get<SlidingWindowEntry>(windowKey(identifier));
+  const cached = cache.getSync<SlidingWindowEntry>(windowKey(identifier));
   if (cached) return cached;
   return { timestamps: [], violations: 0, banCount: 0 };
 }
@@ -180,14 +180,14 @@ function getWindowEntry(identifier: string): SlidingWindowEntry {
  */
 function saveWindowEntry(identifier: string, entry: SlidingWindowEntry, windowMs: number): void {
   const ttlSeconds = Math.ceil((windowMs * 2) / 1000);
-  cache.set(windowKey(identifier), entry, ttlSeconds);
+  cache.setSync(windowKey(identifier), entry, ttlSeconds);
 }
 
 /**
  * Get violation count from cache.
  */
 function getViolations(identifier: string): number {
-  return cache.get<number>(violationKey(identifier)) || 0;
+  return cache.getSync<number>(violationKey(identifier)) || 0;
 }
 
 /**
@@ -197,7 +197,7 @@ function incrementViolations(identifier: string): number {
   const current = getViolations(identifier);
   const next = current + 1;
   // Store violations for 1 hour
-  cache.set(violationKey(identifier), next, 3600);
+  cache.setSync(violationKey(identifier), next, 3600);
   return next;
 }
 
@@ -205,7 +205,7 @@ function incrementViolations(identifier: string): number {
  * Reset violation count for an identifier.
  */
 function resetViolations(identifier: string): void {
-  cache.del(violationKey(identifier));
+  cache.delSync(violationKey(identifier));
 }
 
 /**
@@ -254,7 +254,7 @@ export const rateLimiter = {
     totalChecks++;
 
     // Step 1: Check if identifier is already blocked/banned
-    const blockedEntry = cache.get<{ until: number; reason: string }>(blockKey(identifier));
+    const blockedEntry = cache.getSync<{ until: number; reason: string }>(blockKey(identifier));
     if (blockedEntry) {
       if (blockedEntry.until > Date.now()) {
         totalBlocked++;
@@ -268,7 +268,7 @@ export const rateLimiter = {
         };
       }
       // Block has expired, clean it up
-      cache.del(blockKey(identifier));
+      cache.delSync(blockKey(identifier));
     }
 
     // Step 2: Sliding window counter check
@@ -310,7 +310,7 @@ export const rateLimiter = {
           opts.banMultiplier
         );
 
-        cache.set(blockKey(identifier), {
+        cache.setSync(blockKey(identifier), {
           until: now + blockDuration,
           reason: 'auto_ban',
         }, Math.ceil(blockDuration / 1000));
@@ -376,12 +376,12 @@ export const rateLimiter = {
    * ```
    */
   getBlocked(identifier: string): boolean {
-    const blockedEntry = cache.get<{ until: number }>(blockKey(identifier));
+    const blockedEntry = cache.getSync<{ until: number }>(blockKey(identifier));
     if (!blockedEntry) return false;
 
     if (blockedEntry.until <= Date.now()) {
       // Block has expired, clean up
-      cache.del(blockKey(identifier));
+      cache.delSync(blockKey(identifier));
       return false;
     }
 
@@ -400,11 +400,11 @@ export const rateLimiter = {
    * ```
    */
   unblock(identifier: string): void {
-    cache.del(blockKey(identifier));
-    cache.del(violationKey(identifier));
+    cache.delSync(blockKey(identifier));
+    cache.delSync(violationKey(identifier));
 
     // Also clear the sliding window to give a fresh start
-    cache.del(windowKey(identifier));
+    cache.delSync(windowKey(identifier));
   },
 
   /**
@@ -421,7 +421,7 @@ export const rateLimiter = {
    * ```
    */
   block(identifier: string, durationMs: number = 300_000): void {
-    cache.set(
+    cache.setSync(
       blockKey(identifier),
       { until: Date.now() + durationMs, reason: 'manual' },
       Math.ceil(durationMs / 1000)
@@ -454,7 +454,7 @@ export const rateLimiter = {
 
     for (const key of windowKeys) {
       const identifier = key.slice(WINDOW_PREFIX.length);
-      const entry = cache.get<SlidingWindowEntry>(key);
+      const entry = cache.getSync<SlidingWindowEntry>(key);
       if (entry && entry.violations > 0) {
         violators.push({
           identifier,
@@ -471,7 +471,7 @@ export const rateLimiter = {
     // Count currently active (non-expired) blocks
     let totalBanned = 0;
     for (const key of blockKeys) {
-      const entry = cache.get<{ until: number }>(key);
+      const entry = cache.getSync<{ until: number }>(key);
       if (entry && entry.until > Date.now()) {
         totalBanned++;
       }
@@ -505,7 +505,7 @@ export const rateLimiter = {
     ];
 
     for (const key of allKeys) {
-      cache.del(key);
+      cache.delSync(key);
     }
 
     // Reset statistics

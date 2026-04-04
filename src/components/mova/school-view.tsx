@@ -185,7 +185,12 @@ const DEMO_DRIVERS = [
   },
 ]
 
-const DEMO_SUBSCRIPTIONS = [
+const DEMO_SUBSCRIPTIONS: Array<{
+  id: string; childName: string; school: string; route: string;
+  schedule: string; monthlyCost: number; renewalDate: string;
+  status: 'active' | 'cancelled'; driverName: string;
+  pickupTime: string; returnTime: string;
+}> = [
   {
     id: 'sub-demo-1',
     childName: 'Aminata Diallo',
@@ -222,7 +227,7 @@ const fadeUp = {
   visible: (i: number) => ({
     opacity: 1,
     y: 0,
-    transition: { delay: i * 0.06, duration: 0.4, ease: 'easeOut' },
+    transition: { delay: i * 0.06, duration: 0.4, ease: 'easeOut' as const },
   }),
 }
 

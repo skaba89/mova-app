@@ -196,9 +196,10 @@ export function usePushNotifications(): UsePushNotificationsReturn {
       }
 
       // 4. Create push subscription
+      if (!vapidKey) throw new Error('Cle VAPID non disponible')
       const subscription = await registration.pushManager.subscribe({
         userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(vapidKey),
+        applicationServerKey: urlBase64ToUint8Array(vapidKey).buffer as ArrayBuffer,
       })
 
       // 5. Send subscription to backend

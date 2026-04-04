@@ -14,6 +14,7 @@ import { useAppStore } from "@/lib/mova/store"
 // ─── Context Types ───────────────────────────────────────────────────────────
 
 interface DriverPosition {
+  driverId: string
   lat: number
   lng: number
   heading: number
