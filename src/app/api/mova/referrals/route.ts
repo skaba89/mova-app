@@ -43,8 +43,8 @@ export async function GET(request: NextRequest) {
     });
 
     const totalReferred = referrals.length;
-    const earnedTotal = referrals.reduce((sum, r) => sum + r.bonusAmount, 0);
-    const paidTotal = referrals.filter((r) => r.isPaid).reduce((sum, r) => sum + r.bonusAmount, 0);
+    const earnedTotal = referrals.reduce((sum, r) => sum + Number(r.bonusAmount), 0);
+    const paidTotal = referrals.filter((r) => r.isPaid).reduce((sum, r) => sum + Number(r.bonusAmount), 0);
     const pendingTotal = earnedTotal - paidTotal;
 
     const formattedReferrals = referrals.map((r) => ({

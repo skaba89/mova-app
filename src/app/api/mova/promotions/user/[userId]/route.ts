@@ -34,7 +34,7 @@ export async function GET(
       orderBy: { createdAt: 'desc' },
     });
 
-    const totalSavings = redemptions.reduce((sum, r) => sum + r.savings, 0);
+    const totalSavings = redemptions.reduce((sum, r) => sum + Number(r.savings), 0);
 
     const formatted = redemptions.map((r) => ({
       id: r.id,

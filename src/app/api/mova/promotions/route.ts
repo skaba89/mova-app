@@ -117,12 +117,12 @@ export async function POST(request: NextRequest) {
     }
 
     // Calculate savings based on discount type
-    let savings = promotion.discountType === 'percentage'
-      ? (promotion.discountValue / 100) * (promotion.minAmount || 0)
-      : promotion.discountValue;
+    let savings: number = promotion.discountType === 'percentage'
+      ? (Number(promotion.discountValue) / 100) * Number(promotion.minAmount || 0)
+      : Number(promotion.discountValue);
 
-    if (promotion.maxDiscount && savings > promotion.maxDiscount) {
-      savings = promotion.maxDiscount;
+    if (promotion.maxDiscount && savings > Number(promotion.maxDiscount)) {
+      savings = Number(promotion.maxDiscount);
     }
 
     // Create redemption and increment usage

@@ -240,7 +240,7 @@ export async function POST(request: NextRequest) {
         id: delivery.id,
         otp: delivery.otp,
         estimatedPrice: delivery.estimatedPrice,
-        estimatedPriceFormatted: `${delivery.estimatedPrice.toLocaleString('fr-GN')} GNF`,
+        estimatedPriceFormatted: `${Number(delivery.estimatedPrice).toLocaleString('fr-GN')} GNF`,
         status: delivery.status,
         pickup: {
           name: delivery.pickupName,
