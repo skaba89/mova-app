@@ -28,6 +28,9 @@ const SettingsView = lazy(() => import('@/components/mova/settings-view'))
 const SupportCenter = lazy(() => import('@/components/mova/support-center'))
 const BetaOnboarding = lazy(() => import('@/components/mova/beta-onboarding'))
 const MarketplaceView = lazy(() => import('@/components/mova/marketplace-view'))
+const CarRentalView = lazy(() => import('@/components/mova/car-rental-view'))
+const TransferView = lazy(() => import('@/components/mova/transfer-view'))
+const NavigationView = lazy(() => import('@/components/mova/navigation-view'))
 
 function LoadingScreen() {
   return (
@@ -102,6 +105,9 @@ const viewComponents: Record<View, React.LazyExoticComponent<React.ComponentType
   support: SupportCenter,
   beta: BetaOnboarding,
   marketplace: MarketplaceView,
+  carrental: CarRentalView,
+  transfer: TransferView,
+  navigation: NavigationView,
 }
 
 export default function Home() {

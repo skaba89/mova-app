@@ -44,8 +44,8 @@ COPY --from=builder /app/prisma ./prisma
 COPY --from=builder /app/package.json ./package.json
 COPY --from=builder /app/bun.lock ./bun.lock
 
-# Create entrypoint inline (avoids CRLF issues from Windows clone)
-RUN printf '#!/bin/sh\nset -e\necho "=== MOVA Entrypoint ==="\n\n# Wait for PostgreSQL\necho "[entrypoint] Waiting for PostgreSQL..."\nuntil node -e "const { Client } = require(\"pg\"); const c = new Client(process.env.DATABASE_URL); c.connect().then(() => { c.end(); process.exit(0); }).catch(() => process.exit(1));" 2>/dev/null; do\n  echo "[entrypoint] PostgreSQL not ready, retrying in 2s..."\n  sleep 2\ndone\necho "[entrypoint] PostgreSQL is ready!"\n\n# Sync schema\necho "[entrypoint] Syncing database schema..."\nnpx prisma db push --skip-generate --accept-data-loss 2>/dev/null || npx prisma db push --skip-generate\necho "[entrypoint] Schema synced!"\n\n# Seed database\necho "[entrypoint] Seeding database..."\nnpx tsx /app/prisma/seed.ts 2>/dev/null || echo "[entrypoint] Seed skipped (may already exist)"\necho "[entrypoint] Database ready!"\n\n# Start the app\nexport PORT=3000\nexport HOSTNAME="0.0.0.0"\necho "[entrypoint] Starting MOVA on port 3000..."\nexec node server.js\n' > /app/entrypoint.sh
+# Copy entrypoint script (standalone file avoids printf line-ending issues)
+COPY --from=builder /app/entrypoint.sh ./entrypoint.sh
 
 # Install prisma CLI and tsx for db push + seed
 RUN npm install -g prisma tsx

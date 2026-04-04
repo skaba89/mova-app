@@ -19,7 +19,7 @@ import {
   Plane, Phone, Moon, Sun, Download,
   Tag, Copy, CopyCheck, Share2, Mail, MessageCircle,
   Route, Check, Loader2, X,
-  ShoppingBag, Timer, TrendingUp
+  ShoppingBag, Timer, TrendingUp, Truck, Send, Navigation
 } from 'lucide-react'
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription
@@ -72,6 +72,7 @@ export default function HubView() {
   const [referralCopied, setReferralCopied] = useState(false)
   const [promoCopied, setPromoCopied] = useState(false)
   const [tripSharingEnabled, setTripSharingEnabled] = useState(false)
+  const [showAllServices, setShowAllServices] = useState(false)
 
   useEffect(() => { queueMicrotask(() => setMounted(true)) }, [])
 
@@ -147,6 +148,9 @@ export default function HubView() {
     { id: 'referral', name: 'Parrainage', icon: <UserPlus className="h-6 w-6" />, color: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400', action: () => setShowReferral(true) },
     { id: 'school', name: 'Transport Scolaire', icon: <GraduationCap className="h-6 w-6" />, color: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400', badge: 'Nouveau', badgeColor: 'bg-emerald-100 text-emerald-700', view: 'school' },
     { id: 'marketplace', name: 'Marketplace', icon: <ShoppingBag className="h-6 w-6" />, color: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400', view: 'marketplace', badge: 'Nouveau', badgeColor: 'bg-emerald-100 text-emerald-700' },
+    { id: 'carrental', name: 'Location Voiture', icon: <Truck className="h-6 w-6" />, color: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400', view: 'carrental', badge: 'Nouveau', badgeColor: 'bg-blue-100 text-blue-700' },
+    { id: 'transfer', name: 'Transfert Argent', icon: <Send className="h-6 w-6" />, color: 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400', view: 'transfer', badge: 'Nouveau', badgeColor: 'bg-purple-100 text-purple-700' },
+    { id: 'navigation', name: 'Navigation GPS', icon: <Navigation className="h-6 w-6" />, color: 'bg-teal-100 text-teal-700 dark:bg-teal-900/30 dark:text-teal-400', view: 'navigation', badge: 'Nouveau', badgeColor: 'bg-teal-100 text-teal-700' },
     { id: 'help', name: 'Aide & Support', icon: <Headphones className="h-6 w-6" />, color: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400', action: () => setShowSupport(true) },
   ]
 
@@ -156,7 +160,7 @@ export default function HubView() {
       return
     }
     if (service.view) {
-      setView(service.view as 'passenger' | 'driver' | 'admin' | 'wallet' | 'corporate' | 'delivery' | 'marketplace' | 'carpool' | 'intercity' | 'moto' | 'school')
+      setView(service.view as 'passenger' | 'driver' | 'admin' | 'wallet' | 'corporate' | 'delivery' | 'marketplace' | 'carpool' | 'intercity' | 'moto' | 'school' | 'carrental' | 'transfer' | 'navigation')
       return
     }
     if (service.action) {
@@ -300,8 +304,16 @@ export default function HubView() {
 
         {/* SERVICES GRID */}
         <motion.section initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-base font-semibold flex items-center gap-2">
+              <Zap className="h-4 w-4 text-emerald-500" />
+              Nos Services
+              <Badge variant="secondary" className="text-xs font-normal ml-1">{services.length}</Badge>
+            </h2>
+            <button className="text-xs text-emerald-600 font-medium hover:underline" onClick={() => setShowAllServices(true)}>Voir tout</button>
+          </div>
           <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
-            {services.map((service, i) => (
+            {services.slice(0, 12).map((service, i) => (
               <motion.button
                 key={service.id}
                 initial={{ opacity: 0, scale: 0.9 }}
@@ -345,6 +357,56 @@ export default function HubView() {
               </motion.button>
             ))}
           </div>
+          {/* Show remaining services on mobile if there are more than 12 */}
+          {services.length > 12 && (
+            <div className="mt-3 sm:hidden">
+              <div className="grid grid-cols-3 gap-3">
+                {services.slice(12).map((service, i) => (
+                  <motion.button
+                    key={service.id}
+                    initial={{ opacity: 0, scale: 0.9 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    transition={{ delay: 0.1 + i * 0.03 }}
+                    whileHover={{ scale: 1.07 }}
+                    whileTap={{ scale: 0.95 }}
+                    onClick={() => handleServiceClick(service)}
+                    className={`relative flex flex-col items-center gap-1.5 p-3 rounded-2xl transition-all ${
+                      service.comingSoon
+                        ? 'bg-muted/50 opacity-80'
+                        : 'bg-card hover:bg-accent hover:shadow-md border border-border shadow-sm'
+                    }`}
+                  >
+                    <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${service.color}`}>
+                      {service.icon}
+                    </div>
+                    <span className="text-xs font-medium text-center leading-tight text-foreground">
+                      {service.name}
+                    </span>
+                    {service.waitMin != null && !analyticsLoading && (
+                      <span className="flex items-center gap-0.5 text-[10px] text-muted-foreground">
+                        <Timer className="h-2.5 w-2.5" />
+                        {service.waitMin} min
+                      </span>
+                    )}
+                    {service.badge && (
+                      <span className={`absolute -top-1 -right-1 text-[10px] px-1.5 py-0.5 rounded-full font-semibold ${service.badgeColor || 'bg-emerald-100 text-emerald-700'}`}>
+                        {service.badge}
+                      </span>
+                    )}
+                    {service.highDemand && !service.badge && (
+                      <span className="absolute -top-1 -right-1 text-[9px] px-1.5 py-0.5 rounded-full font-semibold bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300 flex items-center gap-0.5">
+                        <TrendingUp className="h-2 w-2" />
+                        Forte demande
+                      </span>
+                    )}
+                    {service.comingSoon && (
+                      <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-amber-400" />
+                    )}
+                  </motion.button>
+                ))}
+              </div>
+            </div>
+          )}
         </motion.section>
 
         {/* OFFERS CAROUSEL */}
@@ -740,6 +802,54 @@ export default function HubView() {
                 <ChevronRight className="h-4 w-4 text-muted-foreground" />
               </CardContent>
             </Card>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* ALL SERVICES DIALOG */}
+      <Dialog open={showAllServices} onOpenChange={setShowAllServices}>
+        <DialogContent className="sm:max-w-lg max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Zap className="h-5 w-5 text-emerald-600" />
+              Tous nos services
+            </DialogTitle>
+            <DialogDescription>
+              Decouvrez tous les services MOVA disponibles a Conakry
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid grid-cols-3 sm:grid-cols-4 gap-3 py-4">
+            {services.map((service, i) => (
+              <motion.button
+                key={service.id}
+                initial={{ opacity: 0, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ delay: i * 0.02 }}
+                whileHover={{ scale: 1.07 }}
+                whileTap={{ scale: 0.95 }}
+                onClick={() => {
+                  handleServiceClick(service)
+                  setShowAllServices(false)
+                }}
+                className={`relative flex flex-col items-center gap-1.5 p-3 rounded-2xl transition-all ${
+                  service.comingSoon
+                    ? 'bg-muted/50 opacity-80'
+                    : 'bg-card hover:bg-accent hover:shadow-md border border-border shadow-sm'
+                }`}
+              >
+                <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${service.color}`}>
+                  {service.icon}
+                </div>
+                <span className="text-xs font-medium text-center leading-tight text-foreground">
+                  {service.name}
+                </span>
+                {service.badge && (
+                  <span className={`absolute -top-1 -right-1 text-[10px] px-1.5 py-0.5 rounded-full font-semibold ${service.badgeColor || 'bg-emerald-100 text-emerald-700'}`}>
+                    {service.badge}
+                  </span>
+                )}
+              </motion.button>
+            ))}
           </div>
         </DialogContent>
       </Dialog>

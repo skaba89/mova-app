@@ -117,6 +117,7 @@ import {
   Tag,
   Bike,
   Search,
+  Settings,
 } from "lucide-react"
 
 import NotificationPanel from "@/components/mova/notification-panel"
@@ -777,6 +778,9 @@ function BookingForm({
   const [promoApplied, setPromoApplied] = useState(false)
   const [promoDiscount, setPromoDiscount] = useState(0)
 
+  // Edit favorites dialog
+  const [showEditFavorites, setShowEditFavorites] = useState(false)
+
   // Favorite places with localStorage persistence
   const [favoritePlaces, setFavoritePlaces] = useState<FavoritePlace[]>(() => loadFavorites())
 
@@ -1050,6 +1054,7 @@ function BookingForm({
   }
 
   return (
+    <>
     <AnimatePresence mode="wait">
       {/* ── Booking Form ── */}
       {phase === "form" && (
@@ -1087,6 +1092,61 @@ function BookingForm({
                 label="Depart"
                 favorites={favoritePlaces}
               />
+
+              <Button
+                variant="outline"
+                size="icon"
+                className="mt-6 shrink-0 border-emerald-300 text-emerald-600 hover:bg-emerald-50 dark:border-emerald-700 dark:text-emerald-400"
+                onClick={async () => {
+                  toast.info('Localisation en cours...')
+                  if (!navigator.geolocation) {
+                    toast.error('La géolocalisation n\'est pas supportée par votre navigateur.')
+                    return
+                  }
+                  navigator.geolocation.getCurrentPosition(
+                    async (position) => {
+                      const { latitude, longitude } = position.coords
+                      try {
+                        const res = await fetch(
+                          `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&accept-language=fr`,
+                          { headers: { 'User-Agent': 'MOVA-App/1.0' } }
+                        )
+                        const data = await res.json()
+                        const address = data.display_name?.split(',').slice(0, 3).join(',').trim() || `Position GPS (${latitude.toFixed(4)}, ${longitude.toFixed(4)})`
+                        setPickupAddress(address)
+                        setPickupCoords({ lat: latitude, lng: longitude })
+                        setPhase("form")
+                        setFareResult(null)
+                        setEstimatedFare(null)
+                        toast.success('Position actuelle détectée !')
+                      } catch {
+                        setPickupAddress(`Position GPS (${latitude.toFixed(4)}, ${longitude.toFixed(4)})`)
+                        setPickupCoords({ lat: latitude, lng: longitude })
+                        toast.success('Position GPS obtenue !')
+                      }
+                    },
+                    (error) => {
+                      switch (error.code) {
+                        case error.PERMISSION_DENIED:
+                          toast.error('Veuillez autoriser l\'accès à votre position dans les paramètres de votre navigateur.')
+                          break
+                        case error.POSITION_UNAVAILABLE:
+                          toast.error('Position indisponible. Vérifiez que votre GPS est activé.')
+                          break
+                        case error.TIMEOUT:
+                          toast.error('Délai d\'attente dépassé. Réessayez.')
+                          break
+                        default:
+                          toast.error('Erreur de localisation. Veuillez réessayer.')
+                      }
+                    },
+                    { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+                  )
+                }}
+                title="Utiliser ma position GPS"
+              >
+                <Navigation className="size-4" />
+              </Button>
 
               <Button
                 variant="outline"
@@ -1136,6 +1196,38 @@ function BookingForm({
                 )}
               </motion.div>
             )}
+          </div>
+
+          {/* Quick Actions - Favorites */}
+          <div className="flex gap-2 mt-1">
+            {favoritePlaces.filter(f => f.id === 'home' || f.id === 'work').map((fav) => {
+              const FavIcon = getFavoriteIcon(fav.icon)
+              return (
+                <Button
+                  key={fav.id}
+                  variant="outline"
+                  size="sm"
+                  className="gap-1.5 text-xs border-emerald-200 dark:border-emerald-800"
+                  onClick={() => {
+                    setPickupAddress(fav.address)
+                    setPickupCoords({ lat: fav.lat, lng: fav.lng })
+                    toast.success(`Départ: ${fav.label}`)
+                  }}
+                >
+                  <FavIcon className="size-3 text-emerald-500" />
+                  {fav.label}
+                </Button>
+              )
+            })}
+            <Button
+              variant="ghost"
+              size="sm"
+              className="gap-1.5 text-xs text-muted-foreground"
+              onClick={() => setShowEditFavorites(true)}
+            >
+              <Settings className="size-3" />
+              Configurer
+            </Button>
           </div>
 
           {/* Favorite Places */}
@@ -1857,6 +1949,133 @@ function BookingForm({
       {/* ── Active Ride ── */}
       {phase === "active" && <ActiveRideSection onReset={handleReset} fareBreakdownData={estimatedFare?.breakdown} />}
     </AnimatePresence>
+
+    {/* EDIT FAVORITES DIALOG */}
+    <Dialog open={showEditFavorites} onOpenChange={setShowEditFavorites}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Star className="h-5 w-5 text-amber-500" />
+            Configurer mes adresses
+          </DialogTitle>
+          <DialogDescription>
+            Définissez vos adresses favorites pour réserver plus rapidement.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4 py-2">
+          {favoritePlaces.map((fav) => {
+            const FavIcon = getFavoriteIcon(fav.icon)
+            return (
+              <div key={fav.id} className="space-y-2 p-3 rounded-xl border bg-card">
+                <div className="flex items-center gap-2 mb-2">
+                  <FavIcon className="size-4 text-emerald-500" />
+                  <span className="text-sm font-medium">{fav.label}</span>
+                  <span className="text-[10px] text-muted-foreground ml-auto">
+                    {fav.lat.toFixed(3)}, {fav.lng.toFixed(3)}
+                  </span>
+                </div>
+                <Input
+                  value={fav.address}
+                  onChange={(e) => {
+                    const updated = favoritePlaces.map(f =>
+                      f.id === fav.id ? { ...f, address: e.target.value } : f
+                    )
+                    setFavoritePlaces(updated)
+                  }}
+                  placeholder="Adresse"
+                  className="text-sm"
+                />
+                <div className="flex gap-2">
+                  <Input
+                    type="number"
+                    step="0.001"
+                    value={fav.lat}
+                    onChange={(e) => {
+                      const updated = favoritePlaces.map(f =>
+                        f.id === fav.id ? { ...f, lat: parseFloat(e.target.value) || 0 } : f
+                      )
+                      setFavoritePlaces(updated)
+                    }}
+                    placeholder="Latitude"
+                    className="text-sm"
+                  />
+                  <Input
+                    type="number"
+                    step="0.001"
+                    value={fav.lng}
+                    onChange={(e) => {
+                      const updated = favoritePlaces.map(f =>
+                        f.id === fav.id ? { ...f, lng: parseFloat(e.target.value) || 0 } : f
+                      )
+                      setFavoritePlaces(updated)
+                    }}
+                    placeholder="Longitude"
+                    className="text-sm"
+                  />
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    className="shrink-0 border-emerald-300 text-emerald-600 hover:bg-emerald-50"
+                    onClick={async () => {
+                      toast.info('Localisation en cours...')
+                      navigator.geolocation?.getCurrentPosition(
+                        async (position) => {
+                          const { latitude, longitude } = position.coords
+                          try {
+                            const res = await fetch(
+                              `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&accept-language=fr`,
+                              { headers: { 'User-Agent': 'MOVA-App/1.0' } }
+                            )
+                            const data = await res.json()
+                            const address = data.display_name?.split(',').slice(0, 3).join(',').trim() || `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`
+                            const updated = favoritePlaces.map(f =>
+                              f.id === fav.id ? { ...f, address, lat: latitude, lng: longitude } : f
+                            )
+                            setFavoritePlaces(updated)
+                            toast.success(`Position GPS mise à jour pour ${fav.label} !`)
+                          } catch {
+                            const updated = favoritePlaces.map(f =>
+                              f.id === fav.id ? { ...f, lat: latitude, lng: longitude } : f
+                            )
+                            setFavoritePlaces(updated)
+                            toast.success('Position GPS obtenue !')
+                          }
+                        },
+                        () => toast.error('Impossible d\'obtenir la position GPS'),
+                        { enableHighAccuracy: true, timeout: 10000 }
+                      )
+                    }}
+                    title="Utiliser ma position GPS"
+                  >
+                    <Navigation className="size-4" />
+                  </Button>
+                </div>
+              </div>
+            )
+          })}
+          <Button
+            variant="outline"
+            className="w-full gap-2"
+            onClick={() => {
+              const newId = `custom-${Date.now()}`
+              const newPlace: FavoritePlace = {
+                id: newId,
+                label: 'Nouveau lieu',
+                icon: 'location',
+                address: '',
+                lat: 9.509,
+                lng: -13.712,
+              }
+              setFavoritePlaces([...favoritePlaces, newPlace])
+            }}
+          >
+            <Plus className="size-4" />
+            Ajouter un lieu
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+    </>
   )
 }
 

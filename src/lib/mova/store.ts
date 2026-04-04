@@ -1,6 +1,6 @@
 import { create } from "zustand"
 
-export type View = "landing" | "passenger" | "driver" | "admin" | "auth" | "wallet" | "corporate" | "delivery" | "carpool" | "hub" | "moto" | "intercity" | "school" | "promotions" | "referral" | "profile" | "settings" | "support" | "beta" | "marketplace"
+export type View = "landing" | "passenger" | "driver" | "admin" | "auth" | "wallet" | "corporate" | "delivery" | "carpool" | "hub" | "moto" | "intercity" | "school" | "promotions" | "referral" | "profile" | "settings" | "support" | "beta" | "marketplace" | "carrental" | "transfer" | "navigation"
 
 export interface User {
   id: string
