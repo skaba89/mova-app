@@ -97,7 +97,7 @@ export async function GET(
     // Spend by department
     const spendByDepartment: Record<string, number> = {};
     costCenters.forEach((cc) => {
-      spendByDepartment[cc.name] = cc.spent;
+      spendByDepartment[cc.name] = Number(cc.spent);
     });
 
     // Monthly trend (last 6 months)
@@ -133,7 +133,7 @@ export async function GET(
         month: monthKey,
         rides: monthRides.length,
         spend: monthRides.reduce(
-          (sum, b) => sum + (b.estimatedFare || 0),
+          (sum, b) => sum + Number(b.estimatedFare || 0),
           0
         ),
       });
@@ -159,8 +159,8 @@ export async function GET(
       .sort((a, b) => b.rides - a.rides)
       .slice(0, 5);
 
-    const totalSpent = costCenters.reduce((sum, cc) => sum + cc.spent, 0);
-    const totalBudget = costCenters.reduce((sum, cc) => sum + cc.budget, 0);
+    const totalSpent = costCenters.reduce((sum, cc) => sum + Number(cc.spent), 0);
+    const totalBudget = costCenters.reduce((sum, cc) => sum + Number(cc.budget), 0);
 
     return NextResponse.json({
       success: true,
@@ -196,9 +196,9 @@ export async function GET(
         costCenters: costCenters.map((cc) => ({
           id: cc.id,
           name: cc.name,
-          budget: cc.budget,
-          spent: cc.spent,
-          remaining: cc.budget - cc.spent,
+          budget: Number(cc.budget),
+          spent: Number(cc.spent),
+          remaining: Number(cc.budget) - Number(cc.spent),
           employeeCount: cc._count.employees,
         })),
       },

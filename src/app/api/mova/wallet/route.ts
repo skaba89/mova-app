@@ -108,7 +108,7 @@ export async function POST(request: NextRequest) {
     const reference = `TOPUP-${Date.now()}-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
 
     // Create transaction and update balance in a transaction
-    const newBalance = wallet.balance + amount;
+    const newBalance = Number(wallet.balance) + amount;
     const [transaction] = await db.$transaction([
       db.walletTransaction.create({
         data: {
@@ -137,7 +137,7 @@ export async function POST(request: NextRequest) {
         amount: transaction.amount,
         reference: transaction.reference,
         status: transaction.status,
-        newBalance: wallet.balance + amount,
+        newBalance: Number(wallet.balance) + amount,
         currency: wallet.currency,
         createdAt: transaction.createdAt,
       },

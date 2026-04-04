@@ -48,8 +48,8 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const totalBudget = business.costCenters.reduce((sum, cc) => sum + cc.budget, 0);
-    const totalSpent = business.costCenters.reduce((sum, cc) => sum + cc.spent, 0);
+    const totalBudget = business.costCenters.reduce((sum, cc) => sum + Number(cc.budget), 0);
+    const totalSpent = business.costCenters.reduce((sum, cc) => sum + Number(cc.spent), 0);
 
     return NextResponse.json({
       success: true,
@@ -74,7 +74,7 @@ export async function GET(request: NextRequest) {
           name: cc.name,
           budget: cc.budget,
           spent: cc.spent,
-          remaining: cc.budget - cc.spent,
+          remaining: Number(cc.budget) - Number(cc.spent),
           employeeCount: cc._count.employees,
         })),
         financialSummary: {

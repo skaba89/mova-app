@@ -45,7 +45,7 @@ function schedulePaymentResolution(transactionId: string) {
         db.wallet.findUnique({ where: { userId: payment.userId } })
           .then((wallet) => {
             if (wallet && wallet.isActive) {
-              const newBalance = wallet.balance + payment.amount;
+              const newBalance = Number(wallet.balance) + Number(payment.amount);
               payment.walletId = wallet.id;
               payment.newBalance = newBalance;
 

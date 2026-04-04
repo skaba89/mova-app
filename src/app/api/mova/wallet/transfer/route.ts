@@ -68,12 +68,12 @@ export async function POST(request: NextRequest) {
       if (!freshSender || !freshSender.isActive) {
         throw new Error('Portefeuille de l\'expediteur introuvable ou desactive');
       }
-      if (freshSender.balance < amount) {
+      if (Number(freshSender.balance) < amount) {
         throw new Error('Solde insuffisant pour effectuer ce transfert');
       }
 
       // Debit sender (using fresh balance)
-      const senderNewBalance = freshSender.balance - amount;
+      const senderNewBalance = Number(freshSender.balance) - amount;
       const debitTx = await tx.walletTransaction.create({
         data: {
           walletId: senderWallet.id,
@@ -96,7 +96,7 @@ export async function POST(request: NextRequest) {
       if (!recipient) throw new Error('Portefeuille du destinataire introuvable');
 
       // Credit recipient
-      const recipientNewBalance = recipient.balance + amount;
+      const recipientNewBalance = Number(recipient.balance) + amount;
       const creditTx = await tx.walletTransaction.create({
         data: {
           walletId: recipient.id,
@@ -137,7 +137,7 @@ export async function POST(request: NextRequest) {
         sender: {
           userId: fromUserId,
           name: senderUser?.name,
-          newBalance: senderWallet.balance - amount,
+          newBalance: Number(senderWallet.balance) - amount,
         },
         recipient: {
           userId: toUserId,

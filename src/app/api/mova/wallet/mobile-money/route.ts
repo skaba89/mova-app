@@ -62,7 +62,7 @@ export async function POST(request: NextRequest) {
       try {
         const success = Math.random() < 0.95
         if (success) {
-          const newBalance = wallet.balance + amount
+          const newBalance = Number(wallet.balance) + amount
           await db.$transaction([
             db.walletTransaction.updateMany({
               where: { walletId: wallet.id, reference, status: 'pending' },
