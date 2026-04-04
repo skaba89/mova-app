@@ -116,7 +116,7 @@ export async function GET(request: NextRequest) {
     ]);
 
     const totalEntries = aggResult._count;
-    const averageRating = aggResult._avg.rating ?? 0;
+    const averageRating = Number(aggResult._avg.rating ?? 0);
 
     // Map entries to response format (parse categories from JSON string)
     const mappedEntries = entries.map((e) => ({

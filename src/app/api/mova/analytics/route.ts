@@ -78,7 +78,7 @@ export async function GET(_request: NextRequest) {
     paymentsByDay.forEach((item) => {
       const day = item.createdAt.toISOString().split('T')[0];
       const current = revenueByDayMap.get(day) || 0;
-      revenueByDayMap.set(day, current + (item._sum.amount || 0));
+      revenueByDayMap.set(day, current + Number(item._sum.amount || 0));
     });
 
     // Fill in missing days
@@ -114,9 +114,9 @@ export async function GET(_request: NextRequest) {
           totalRides,
           activeDrivers,
           totalPassengers,
-          totalRevenue: totalRevenueResult._sum.amount || 0,
+          totalRevenue: Number(totalRevenueResult._sum.amount || 0),
           averageRating: averageRatingResult._avg.rating
-            ? Math.round(averageRatingResult._avg.rating * 10) / 10
+            ? Math.round(Number(averageRatingResult._avg.rating) * 10) / 10
             : 0,
         },
         recentRides,

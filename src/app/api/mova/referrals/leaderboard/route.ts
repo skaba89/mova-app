@@ -46,8 +46,8 @@ export async function GET() {
               }
             : null,
           totalReferred: r._count.id,
-          totalEarned: r._sum.bonusAmount || 0,
-          totalPaid: paidTotal._sum.bonusAmount || 0,
+          totalEarned: Number(r._sum.bonusAmount || 0),
+          totalPaid: Number(paidTotal._sum.bonusAmount || 0),
           referralCode: user ? `MOVA-${user.id.substring(0, 6).toUpperCase()}` : null,
         };
       })
