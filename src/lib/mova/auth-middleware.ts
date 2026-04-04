@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { verifyToken } from '@/lib/auth';
 import { db } from '@/lib/db';
 
 /**
@@ -27,15 +28,14 @@ interface AuthError {
 type AuthValidation = AuthResult | AuthError;
 
 /**
- * Validates an authenticated request by checking for a userId in:
- * 1. Authorization header as Bearer token (demo: just the userId)
- * 2. Query parameter ?userId=xxx (for simpler client calls)
- * 3. Request body field userId (for POST/PUT/PATCH)
- * 
- * For MOVA's demo phase, authentication is simplified:
- * - Any valid userId from the database is accepted
- * - In production, this would validate JWT tokens
- * 
+ * Validates an authenticated request by verifying a JWT Bearer token.
+ * The token must contain userId, email, and role in its payload.
+ *
+ * Security improvements (Phase 1):
+ * - Only accepts JWT tokens from Authorization header (no query param / body fallback)
+ * - Verifies token signature and expiration via jose/jwtVerify
+ * - Rejects expired or tampered tokens
+ *
  * @param request - The incoming Next.js request
  * @param allowedRoles - Optional array of roles that are allowed (e.g., ['admin', 'driver'])
  * @returns AuthResult if valid, AuthError with a NextResponse to return if invalid
@@ -45,48 +45,35 @@ export async function validateRequest(
   allowedRoles?: string[]
 ): Promise<AuthValidation> {
   try {
-    // Extract userId from multiple sources (priority order)
-    let userId: string | null = null;
-
-    // 1. Authorization header: "Bearer <userId>"
+    // Only accept Bearer token from Authorization header
     const authHeader = request.headers.get('authorization');
-    if (authHeader?.startsWith('Bearer ')) {
-      userId = authHeader.substring(7).trim();
-    }
-
-    // 2. Query parameter: ?userId=xxx
-    if (!userId) {
-      const { searchParams } = new URL(request.url);
-      userId = searchParams.get('userId');
-    }
-
-    // 3. Request body: { userId: xxx } — only for non-GET requests
-    if (!userId && request.method !== 'GET') {
-      try {
-        const contentType = request.headers.get('content-type');
-        if (contentType?.includes('application/json')) {
-          // Clone the request since body can only be read once
-          const body = await request.clone().json();
-          if (body?.userId) {
-            userId = String(body.userId);
-          }
-        }
-      } catch {
-        // Body parsing failed, continue without userId
-      }
-    }
-
-    if (!userId) {
+    if (!authHeader?.startsWith('Bearer ')) {
       return {
         success: false,
         response: NextResponse.json(
-          { success: false, error: 'Authentification requise. Fournissez un userId.' },
+          { success: false, error: 'Authentification requise. Fournissez un token JWT valide.' },
           { status: 401 }
         ),
       };
     }
 
-    // Look up user in database
+    const token = authHeader.substring(7).trim();
+
+    // Verify JWT token (checks signature, expiration, and payload)
+    const payload = await verifyToken(token);
+    if (!payload || !payload.userId || !payload.role) {
+      return {
+        success: false,
+        response: NextResponse.json(
+          { success: false, error: 'Token invalide ou expiré.' },
+          { status: 401 }
+        ),
+      };
+    }
+
+    const userId = payload.userId;
+
+    // Look up user in database to ensure account still exists and is active
     const user = await db.user.findUnique({
       where: { id: userId },
       select: {
@@ -99,6 +86,7 @@ export async function validateRequest(
         isOnline: true,
         rating: true,
         zone: true,
+        isActive: true,
       },
     });
 
@@ -106,8 +94,19 @@ export async function validateRequest(
       return {
         success: false,
         response: NextResponse.json(
-          { success: false, error: 'Utilisateur non trouvé' },
+          { success: false, error: 'Utilisateur non trouvé.' },
           { status: 401 }
+        ),
+      };
+    }
+
+    // Check if account is active
+    if (!user.isActive) {
+      return {
+        success: false,
+        response: NextResponse.json(
+          { success: false, error: 'Compte désactivé. Contactez le support.' },
+          { status: 403 }
         ),
       };
     }
@@ -126,13 +125,15 @@ export async function validateRequest(
       };
     }
 
-    return { success: true, user };
+    // Return user without isActive field
+    const { isActive: _ia, ...safeUser } = user;
+    return { success: true, user: safeUser };
   } catch {
     return {
       success: false,
       response: NextResponse.json(
-        { success: false, error: 'Erreur lors de la validation de l\'authentification' },
-        { status: 500 }
+        { success: false, error: 'Erreur lors de la validation de l\'authentification.' },
+        { status: 401 }
       ),
     };
   }

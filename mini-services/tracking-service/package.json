@@ -5,9 +5,12 @@
     "dev": "bun --hot index.ts"
   },
   "dependencies": {
+    "@prisma/client": "^6.6.0",
+    "jose": "^6.0.11",
     "socket.io": "^4.8.3"
   },
   "devDependencies": {
-    "@types/node": "^20"
+    "@types/node": "^20",
+    "typescript": "^6.0.2"
   }
 }

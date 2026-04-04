@@ -10,6 +10,7 @@ import { useTracking, type RideAvailableData, type NearbyDriver } from '@/hooks/
 import { useRides, useUpdateRide, useUpdateDriver, useDrivers } from '@/lib/mova/api-hooks'
 import DriverLeaderboard from '@/components/mova/driver-leaderboard'
 import NotificationPanel from '@/components/mova/notification-panel'
+import { DynamicMovaMap } from '@/components/mova/mova-map'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -61,6 +62,7 @@ import {
   Moon,
   Sun,
   AlertCircle,
+  AlertTriangle,
   RefreshCw,
   Wifi,
   WifiOff,
@@ -359,7 +361,7 @@ export default function DriverView() {
       () => {
         // Silently fail - use default Conakry coordinates
       },
-      { enableHighAccuracy: true, maximumAge: 10000, timeout: 15000 }
+      { enableHighAccuracy: true, maximumAge: 2000, timeout: 10000 }
     )
 
     return () => {
@@ -483,7 +485,7 @@ export default function DriverView() {
         lat: currentPosition.lat,
         lng: currentPosition.lng,
       })
-    }, 5000)
+    }, 1500)
 
     // Send initial location immediately
     tracking.updateLocation({
@@ -500,30 +502,8 @@ export default function DriverView() {
     }
   }, [acceptedRide, isDriverOnline, tracking.isConnected, currentDriverId, currentPosition])
 
-  // ── Nearby drivers polling (every 15 seconds when online) ──
-  useEffect(() => {
-    if (!isDriverOnline || !tracking.isConnected) {
-      if (nearbyIntervalRef.current) {
-        clearInterval(nearbyIntervalRef.current)
-        nearbyIntervalRef.current = null
-      }
-      return
-    }
-
-    // Initial fetch
-    tracking.getNearbyDrivers({ zone: prefZone, lat: currentPosition.lat, lng: currentPosition.lng })
-
-    nearbyIntervalRef.current = setInterval(() => {
-      tracking.getNearbyDrivers({ zone: prefZone, lat: currentPosition.lat, lng: currentPosition.lng })
-    }, 15000)
-
-    return () => {
-      if (nearbyIntervalRef.current) {
-        clearInterval(nearbyIntervalRef.current)
-        nearbyIntervalRef.current = null
-      }
-    }
-  }, [isDriverOnline, tracking.isConnected, prefZone, currentPosition])
+  // ── Nearby drivers: now received via WebSocket push (driver:positions) ──
+  // No polling needed — the tracking service pushes updates every 3 seconds
 
   // ── Cleanup on unmount ──
   useEffect(() => {
@@ -1069,6 +1049,28 @@ export default function DriverView() {
     ratingReceived: r.passengerRating ?? 5,
   }))
 
+  // ── Zone map: compute driver markers for MovaMap ──
+  const zoneDriverMarkers = useMemo(() => {
+    const markers: Array<{ lat: number; lng: number; id: string; name?: string }> = []
+    // Add driver's own position as the first marker
+    markers.push({ lat: currentPosition.lat, lng: currentPosition.lng, id: currentDriverId, name: user?.name ?? 'Vous' })
+    // Add other drivers from tracking positions map
+    tracking.driverPositions.forEach((pos, driverId) => {
+      if (driverId !== currentDriverId) {
+        markers.push({ lat: pos.lat, lng: pos.lng, id: driverId })
+      }
+    })
+    return markers
+  }, [tracking.driverPositions, currentPosition, currentDriverId, user?.name])
+
+  // First available ride pickup location for map pin
+  const firstRidePickup = useMemo(() => {
+    if (availableRides.length === 0) return null
+    const ride = availableRides[0]
+    if (!ride.pickupLat || !ride.pickupLng) return null
+    return { lat: ride.pickupLat, lng: ride.pickupLng, name: ride.pickupAddress }
+  }, [availableRides])
+
   // Retry handler for API errors
   const handleRetryRides = () => {
     refetchCompleted()
@@ -1183,6 +1185,13 @@ export default function DriverView() {
                 onRetry={handleRetryRides}
                 nearbyDriversCount={nearbyDriversCount}
                 isTrackingConnected={tracking.connectionStatus === 'connected'}
+                connectionStatus={tracking.connectionStatus}
+                zoneDriverMarkers={zoneDriverMarkers}
+                firstRidePickup={firstRidePickup}
+                trackingWarning={tracking.lastWarning}
+                onClearWarning={() => tracking.clearWarning()}
+                hasActiveRide={!!acceptedRide}
+                activeRideStep={currentRideStep}
               />
               <DriverLeaderboard open={showLeaderboard} onOpenChange={setShowLeaderboard} />
             </motion.div>
@@ -1469,7 +1478,7 @@ export default function DriverView() {
 // TAB 1: TABLEAU DE BORD
 // ═══════════════════════════════════════════════════════════════════════
 
-function DashboardTab({ isDriverOnline, onToggleOnline, onlineSeconds, heatmapZones, missions, weeklyEarnings, maxWeeklyEarnings, todayEarnings, todayRides, onShowLeaderboard, onClaimMission, driverRating, isLoading, isError, error, onRetry, nearbyDriversCount, isTrackingConnected }: {
+function DashboardTab({ isDriverOnline, onToggleOnline, onlineSeconds, heatmapZones, missions, weeklyEarnings, maxWeeklyEarnings, todayEarnings, todayRides, onShowLeaderboard, onClaimMission, driverRating, isLoading, isError, error, onRetry, nearbyDriversCount, isTrackingConnected, connectionStatus, zoneDriverMarkers, firstRidePickup, trackingWarning, onClearWarning, hasActiveRide, activeRideStep }: {
   isDriverOnline: boolean
   onToggleOnline: () => void
   onlineSeconds: number
@@ -1488,11 +1497,147 @@ function DashboardTab({ isDriverOnline, onToggleOnline, onlineSeconds, heatmapZo
   onRetry?: () => void
   nearbyDriversCount: number
   isTrackingConnected: boolean
+  connectionStatus: string
+  zoneDriverMarkers: Array<{ lat: number; lng: number; id: string; name?: string }>
+  firstRidePickup: { lat: number; lng: number; name: string } | null
+  trackingWarning: string | null
+  onClearWarning: () => void
+  hasActiveRide: boolean
+  activeRideStep: 'pickup' | 'ride' | 'complete'
 }) {
   const [showMissions, setShowMissions] = useState(true)
 
   return (
     <motion.div variants={staggerContainer} initial="initial" animate="animate" className="space-y-4">
+      {/* ══ GPS Warning Banner ══ */}
+      <AnimatePresence>
+        {trackingWarning && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.25 }}
+          >
+            <div className="flex items-center gap-3 p-3 rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800">
+              <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
+              <p className="text-[11px] text-amber-700 dark:text-amber-300 flex-1">{trackingWarning}</p>
+              <button
+                onClick={onClearWarning}
+                className="text-amber-400 hover:text-amber-600 dark:hover:text-amber-200 transition-colors shrink-0"
+                aria-label="Fermer l'avertissement"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* ══ Real-Time Zone Map (when driver is online) ══ */}
+      <AnimatePresence>
+        {isDriverOnline && (
+          <motion.div
+            variants={staggerItem}
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.3 }}
+          >
+            <Card className="border-0 shadow-sm overflow-hidden">
+              <CardHeader className="px-4 pt-3 pb-0">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <MapPin className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                    <CardTitle className="text-sm font-semibold">Carte de la zone</CardTitle>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {zoneDriverMarkers.length > 1 && (
+                      <Badge variant="secondary" className="text-[9px] bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300 border-0 gap-1">
+                        <Users className="w-2.5 h-2.5" />
+                        {zoneDriverMarkers.length} chauffeur{zoneDriverMarkers.length > 1 ? 's' : ''}
+                      </Badge>
+                    )}
+                    {firstRidePickup && (
+                      <Badge variant="secondary" className="text-[9px] bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300 border-0 gap-1">
+                        <Navigation className="w-2.5 h-2.5" />
+                        Demande
+                      </Badge>
+                    )}
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent className="px-0 pb-0">
+                <div className="h-52 sm:h-64">
+                  <DynamicMovaMap
+                    drivers={zoneDriverMarkers}
+                    pickup={firstRidePickup}
+                    showZones={true}
+                    showSearch={false}
+                    showRoute={false}
+                    showScale={false}
+                    showLocate={true}
+                    showLayerToggle={false}
+                    interactive={true}
+                    className="rounded-none"
+                  />
+                </div>
+              </CardContent>
+            </Card>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* ══ Compact Driver Status Bar (when online) ══ */}
+      {isDriverOnline && (
+        <motion.div variants={staggerItem}>
+          <div className="flex items-center gap-2 px-1">
+            {/* Connection status indicator */}
+            <div className="flex items-center gap-1.5 bg-muted/60 rounded-full px-2.5 py-1.5">
+              <div className="relative">
+                <div className={`w-2 h-2 rounded-full transition-colors duration-500 ${
+                  connectionStatus === 'connected' ? 'bg-emerald-500' :
+                  connectionStatus === 'connecting' ? 'bg-amber-500' :
+                  'bg-red-500'
+                }`} />
+                {connectionStatus === 'connected' && (
+                  <div className="absolute inset-0 w-2 h-2 rounded-full bg-emerald-500 mova-pulse-dot" />
+                )}
+              </div>
+              <span className={`text-[10px] font-medium ${
+                connectionStatus === 'connected' ? 'text-emerald-700 dark:text-emerald-400' :
+                connectionStatus === 'connecting' ? 'text-amber-700 dark:text-amber-400' :
+                'text-red-600 dark:text-red-400'
+              }`}>
+                {connectionStatus === 'connected' ? 'Connecté' :
+                 connectionStatus === 'connecting' ? 'Reconnexion...' :
+                 'Déconnecté'}
+              </span>
+            </div>
+
+            {/* Active drivers in zone */}
+            {nearbyDriversCount > 0 && (
+              <div className="flex items-center gap-1.5 bg-muted/60 rounded-full px-2.5 py-1.5">
+                <Users className="w-3 h-3 text-muted-foreground" />
+                <span className="text-[10px] font-medium text-muted-foreground">
+                  {nearbyDriversCount} dans la zone
+                </span>
+              </div>
+            )}
+
+            {/* Current ride status (if active) */}
+            {hasActiveRide && (
+              <div className="flex items-center gap-1.5 bg-emerald-50 dark:bg-emerald-900/20 rounded-full px-2.5 py-1.5 ml-auto">
+                <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 mova-pulse-dot" />
+                <span className="text-[10px] font-medium text-emerald-700 dark:text-emerald-400">
+                  {activeRideStep === 'pickup' ? 'En route vers le passager' :
+                   activeRideStep === 'ride' ? 'Course en cours' : 'Terminée'}
+                </span>
+              </div>
+            )}
+          </div>
+        </motion.div>
+      )}
+
       {/* Online/Offline Toggle Card */}
       <motion.div variants={staggerItem}>
         <Card className="overflow-hidden border-0 shadow-md">

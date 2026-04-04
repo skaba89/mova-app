@@ -77,18 +77,30 @@ export default function BetaOnboarding() {
     }
   }
 
-  const handleProfileSubmit = () => {
+  /** Validation du numéro de téléphone guinéen */
+  const validatePhone = (phoneNumber: string): boolean => {
+    const cleaned = phoneNumber.replace(/\s/g, '')
+    // Le numéro doit commencer par +224 ou 224 et avoir entre 10 et 14 caractères
+    const guineanPattern = /^(\+224|224)\d{8,12}$/
+    return guineanPattern.test(cleaned)
+  }
+
+  const handleProfileSubmit = async () => {
     if (!name || !phone) {
       toast.error('Veuillez remplir votre nom et telephone')
       return
     }
+    // Validation du numéro de téléphone
+    if (!validatePhone(phone)) {
+      toast.error('Numero de telephone invalide. Il doit commencer par +224 ou 224 (10-14 caracteres).')
+      return
+    }
     if (!acceptTerms) {
-      toast.error('Veuillez accepter les conditions d\'utilisation')
+      toast.error("Veuillez accepter les conditions d'utilisation")
       return
     }
 
-    // Store user profile locally (including zone)
-    // In production, this should POST to an API endpoint to create the user account
+    // Sauvegarder le profil utilisateur localement
     try {
       localStorage.setItem('mova_user_profile', JSON.stringify({
         name,
@@ -98,6 +110,17 @@ export default function BetaOnboarding() {
         createdAt: new Date().toISOString(),
       }))
     } catch { /* ignore */ }
+
+    // Appeler l'API d'inscription en arrière-plan (non bloquant)
+    try {
+      await fetch('/api/mova/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, phone, zone, locale: 'fr' }),
+      })
+    } catch {
+      // Ne pas bloquer l'onboarding si l'inscription échoue
+    }
 
     toast.success('Bienvenue sur MOVA ! Votre compte est pret.')
     setView('passenger')

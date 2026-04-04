@@ -125,6 +125,7 @@ import AssistantPanel from "@/components/mova/assistant-panel"
 import TripSharePanel from "@/components/mova/trip-share-panel"
 import { DynamicMovaMap } from "@/components/mova/mova-map"
 import { CONAKRY_LOCATIONS, type Location } from "@/lib/mova/regions"
+import LiveRideTracker from "@/components/mova/live-ride-tracker"
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -307,9 +308,11 @@ interface MapSectionProps {
   interactive?: boolean
   showRoute?: boolean
   showSearch?: boolean
+  assignedDriverLocation?: { lat: number; lng: number; heading?: number; timestamp?: number } | null
+  showRideProgress?: boolean
 }
 
-function MapSection({ pickup, dropoff, drivers, onLocationSelect, onRouteInfo, interactive = true, showRoute = true, showSearch = true }: MapSectionProps) {
+function MapSection({ pickup, dropoff, drivers, onLocationSelect, onRouteInfo, interactive = true, showRoute = true, showSearch = true, assignedDriverLocation, showRideProgress = false }: MapSectionProps) {
   return (
     <div className="relative h-full w-full">
       <DynamicMovaMap
@@ -325,6 +328,8 @@ function MapSection({ pickup, dropoff, drivers, onLocationSelect, onRouteInfo, i
         showScale={true}
         onLocationSelect={onLocationSelect}
         onRouteInfo={onRouteInfo}
+        assignedDriverLocation={assignedDriverLocation}
+        showRideProgress={showRideProgress}
       />
     </div>
   )
@@ -1025,8 +1030,8 @@ function BookingForm({
   const handleSwap = () => {
     setPickupAddress(dropoffAddress)
     setDropoffAddress(pickupAddress)
-    setPickupCoords(dropoffCoords)
-    setDropoffCoords(pickupCoords)
+    setPickupCoords(dropoffCoords ?? null)
+    setDropoffCoords(pickupCoords ?? null)
     setPhase("form")
     setFareResult(null)
     setEstimatedFare(null)
@@ -3552,6 +3557,7 @@ function TopNavBar({
   const { user, logout } = useAppStore()
   const { unreadCount } = useNotifications()
   const { theme, setTheme } = useTheme()
+  const { isConnected } = useTracking()
   const [mounted, setMounted] = useState(false)
 
   useEffect(() => {
@@ -3567,6 +3573,11 @@ function TopNavBar({
             <Car className="size-4 text-white" />
           </div>
           <span className="text-xl font-extrabold mova-gradient-text tracking-tight">MOVA</span>
+          {/* Real-time connection indicator */}
+          <span
+            className={`size-2 rounded-full transition-colors duration-300 ${isConnected ? 'bg-emerald-500 shadow-sm shadow-emerald-500/50' : 'bg-gray-400'}`}
+            title={isConnected ? 'Temps reel connecte' : 'Temps reel deconnecte'}
+          />
         </div>
       </div>
 
@@ -3744,6 +3755,7 @@ function MobileBookingSheet({
 export default function PassengerView() {
   const { pickupAddress, dropoffAddress, setPickupAddress, setDropoffAddress, setEstimatedFare } = useAppStore()
   const { unreadCount } = useNotifications()
+  const tracking = useTracking()
 
   // Consume pendingViewTab from store (e.g. 'scheduled' from hub)
   const [activeTab, setActiveTab] = useState(() => {
@@ -3851,6 +3863,61 @@ export default function PassengerView() {
     }
   }, [activeTab])
 
+  // Subscribe to zone for real-time driver positions on map
+  useEffect(() => {
+    const { user, currentRide } = useAppStore.getState()
+    if (!user || !tracking.isConnected) return
+
+    const zone = currentRide?.pickupZone || 'Kaloum'
+    tracking.subscribeToZone({ passengerId: user.id, zone })
+
+    return () => {
+      tracking.unsubscribeFromZone({ passengerId: user.id, zone })
+    }
+  }, [tracking.isConnected, bookingPhase])
+
+  // Real-time driver positions from tracking for map markers
+  const realtimeDrivers = useMemo(() => {
+    if (tracking.driverPositions.size === 0) return undefined
+    return Array.from(tracking.driverPositions.entries()).map(([id, pos]) => ({
+      id,
+      lat: pos.lat,
+      lng: pos.lng,
+      name: id,
+    }))
+  }, [tracking.driverPositions])
+
+  // Listen for ride status, completion, and cancellation events
+  useEffect(() => {
+    tracking.on({
+      onRideStatusUpdate: (data) => {
+        const { currentRide } = useAppStore.getState()
+        if (currentRide) {
+          useAppStore.getState().setCurrentRide({
+            ...currentRide,
+            status: data.status as Ride['status'],
+          })
+        }
+      },
+      onRideCompleted: (data) => {
+        toast.success('Course terminee !', { description: `Tarif: ${formatGNF(data.fare)}` })
+        // Reset booking phase after completion
+        setTimeout(() => {
+          setBookingPhase("form")
+          setFareResult(null)
+          useAppStore.getState().setCurrentRide(null)
+        }, 3000)
+      },
+      onRideCancelled: () => {
+        setBookingPhase("form")
+        setFareResult(null)
+        useAppStore.getState().setCurrentRide(null)
+        toast.info("Course annulee")
+      },
+    })
+    return () => { tracking.off() }
+  }, [tracking])
+
   const bookingFormProps = {
     phase: bookingPhase,
     setPhase: setBookingPhase,
@@ -3875,11 +3942,14 @@ export default function PassengerView() {
           <MapSection
             pickup={mapPickup}
             dropoff={mapDropoff}
+            drivers={realtimeDrivers}
             onLocationSelect={handleMapLocationSelect}
             onRouteInfo={handleRouteInfo}
             interactive={activeTab === "booking" && (bookingPhase === "form" || bookingPhase === "estimated")}
             showRoute={bookingPhase === "form" || bookingPhase === "estimated" || bookingPhase === "searching" || bookingPhase === "active"}
             showSearch={activeTab === "booking" && bookingPhase === "form"}
+            assignedDriverLocation={tracking.driverLocation ? { lat: tracking.driverLocation.lat, lng: tracking.driverLocation.lng, timestamp: tracking.driverLocation.timestamp } : null}
+            showRideProgress={bookingPhase === "active" || bookingPhase === "searching"}
           />
 
           {/* Floating active ride info when active */}
@@ -3903,6 +3973,51 @@ export default function PassengerView() {
               </div>
             </motion.div>
           )}
+
+          {/* Live Ride Tracker (real-time) */}
+          {bookingPhase === "active" && (() => {
+            const currentRide = useAppStore.getState().currentRide
+            return currentRide && currentRide.driver && (
+              <LiveRideTracker
+                driverName={currentRide.driver.name || "Chauffeur"}
+                vehicleType={currentRide.vehicle?.type || "standard"}
+                vehiclePlate={currentRide.vehicle?.plate || ""}
+                driverRating={currentRide.driver.rating || 5}
+                driverPhone={currentRide.driver.phone}
+                status={tracking.currentRideStatus === 'in_progress' ? 'in_progress' : tracking.currentRideStatus === 'accepted' ? 'accepted' : currentRide.status === 'in_progress' ? 'in_progress' : 'accepted'}
+                etaSeconds={tracking.rideEta?.etaSeconds ?? (currentRide.duration ? currentRide.duration * 60 : 120)}
+                distanceRemaining={tracking.rideEta?.distanceRemaining ?? (currentRide.distance ? currentRide.distance : 2)}
+                pickupAddress={currentRide.pickupAddress}
+                dropoffAddress={currentRide.dropoffAddress}
+                onCancelRide={() => {
+                  if (tracking.isConnected && currentRide.id) {
+                    tracking.cancelRide({ rideId: currentRide.id })
+                  }
+                  useAppStore.getState().setCurrentRide(null)
+                  setBookingPhase("form")
+                  setFareResult(null)
+                  toast.info("Course annulee")
+                }}
+                onCallDriver={() => {
+                  if (currentRide?.driver?.phone) {
+                    window.open(`tel:${currentRide.driver.phone}`, '_self')
+                  } else {
+                    toast.info("Numero non disponible")
+                  }
+                }}
+                onShareTrip={() => {
+                  if (navigator.share && currentRide) {
+                    navigator.share({
+                      title: 'MOVA - Partager ma course',
+                      text: `Je suis en course avec MOVA. Depart: ${currentRide.pickupAddress}, Destination: ${currentRide.dropoffAddress}`,
+                    }).catch(() => {})
+                  } else {
+                    toast.info("Partage non supporte sur cet appareil")
+                  }
+                }}
+              />
+            )
+          })()}
 
           {/* Sheet for mobile */}
           {(activeTab === "booking" && bookingPhase !== "active") && (
@@ -4004,11 +4119,14 @@ export default function PassengerView() {
           <MapSection
             pickup={mapPickup}
             dropoff={mapDropoff}
+            drivers={realtimeDrivers}
             onLocationSelect={handleMapLocationSelect}
             onRouteInfo={handleRouteInfo}
             interactive={activeTab === "booking" && (bookingPhase === "form" || bookingPhase === "estimated")}
             showRoute={bookingPhase === "form" || bookingPhase === "estimated" || bookingPhase === "searching" || bookingPhase === "active"}
             showSearch={activeTab === "booking" && bookingPhase === "form"}
+            assignedDriverLocation={tracking.driverLocation ? { lat: tracking.driverLocation.lat, lng: tracking.driverLocation.lng, timestamp: tracking.driverLocation.timestamp } : null}
+            showRideProgress={bookingPhase === "active" || bookingPhase === "searching"}
           />
 
           {/* Floating ETA when active */}
@@ -4032,6 +4150,51 @@ export default function PassengerView() {
               </div>
             </motion.div>
           )}
+
+          {/* Live Ride Tracker (real-time) */}
+          {bookingPhase === "active" && (() => {
+            const currentRide = useAppStore.getState().currentRide
+            return currentRide && currentRide.driver && (
+              <LiveRideTracker
+                driverName={currentRide.driver.name || "Chauffeur"}
+                vehicleType={currentRide.vehicle?.type || "standard"}
+                vehiclePlate={currentRide.vehicle?.plate || ""}
+                driverRating={currentRide.driver.rating || 5}
+                driverPhone={currentRide.driver.phone}
+                status={tracking.currentRideStatus === 'in_progress' ? 'in_progress' : tracking.currentRideStatus === 'accepted' ? 'accepted' : currentRide.status === 'in_progress' ? 'in_progress' : 'accepted'}
+                etaSeconds={tracking.rideEta?.etaSeconds ?? (currentRide.duration ? currentRide.duration * 60 : 120)}
+                distanceRemaining={tracking.rideEta?.distanceRemaining ?? (currentRide.distance ? currentRide.distance : 2)}
+                pickupAddress={currentRide.pickupAddress}
+                dropoffAddress={currentRide.dropoffAddress}
+                onCancelRide={() => {
+                  if (tracking.isConnected && currentRide.id) {
+                    tracking.cancelRide({ rideId: currentRide.id })
+                  }
+                  useAppStore.getState().setCurrentRide(null)
+                  setBookingPhase("form")
+                  setFareResult(null)
+                  toast.info("Course annulee")
+                }}
+                onCallDriver={() => {
+                  if (currentRide?.driver?.phone) {
+                    window.open(`tel:${currentRide.driver.phone}`, '_self')
+                  } else {
+                    toast.info("Numero non disponible")
+                  }
+                }}
+                onShareTrip={() => {
+                  if (navigator.share && currentRide) {
+                    navigator.share({
+                      title: 'MOVA - Partager ma course',
+                      text: `Je suis en course avec MOVA. Depart: ${currentRide.pickupAddress}, Destination: ${currentRide.dropoffAddress}`,
+                    }).catch(() => {})
+                  } else {
+                    toast.info("Partage non supporte sur cet appareil")
+                  }
+                }}
+              />
+            )
+          })()}
         </div>
 
         {/* Right: Panel */}

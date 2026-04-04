@@ -9,6 +9,8 @@ export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url)
     const userId = searchParams.get('userId')
+    const limitParam = searchParams.get('limit')
+    const offsetParam = searchParams.get('offset')
 
     if (!userId) {
       return NextResponse.json(
@@ -17,10 +19,19 @@ export async function GET(request: NextRequest) {
       )
     }
 
-    const notifications = await db.appNotification.findMany({
-      where: { userId },
-      orderBy: { createdAt: 'desc' },
-    })
+    // Pagination (BUG-010 fix)
+    const limit = Math.min(Math.max(Number(limitParam) || 50, 10), 100)
+    const offset = Math.max(Number(offsetParam) || 0, 0)
+
+    const [notifications, total] = await Promise.all([
+      db.appNotification.findMany({
+        where: { userId },
+        orderBy: { createdAt: 'desc' },
+        take: limit,
+        skip: offset,
+      }),
+      db.appNotification.count({ where: { userId } }),
+    ])
 
     return NextResponse.json({
       success: true,
@@ -35,7 +46,8 @@ export async function GET(request: NextRequest) {
           createdAt: n.createdAt.toISOString(),
         })),
         unreadCount: notifications.filter((n) => !n.read).length,
-        totalCount: notifications.length,
+        totalCount: total,
+        pagination: { limit, offset, hasMore: offset + limit < total },
       },
     })
   } catch (error: unknown) {

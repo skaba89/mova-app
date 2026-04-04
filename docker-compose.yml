@@ -1,4 +1,49 @@
 services:
+  mova-db:
+    image: postgres:16-alpine
+    container_name: mova-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: mova
+      POSTGRES_PASSWORD: mova_prod_password_2025
+      POSTGRES_DB: mova_db
+    volumes:
+      - mova-pg-data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mova -d mova_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  redis:
+    image: redis:7-alpine
+    container_name: mova-redis
+    restart: unless-stopped
+    command: redis-server --maxmemory 128mb --maxmemory-policy allkeys-lru --appendonly yes
+    volumes:
+      - mova-redis-data:/data
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
   mova-app:
     build:
       context: .
@@ -7,12 +52,20 @@ services:
     ports:
       - "3000:3000"
     environment:
-      - DATABASE_URL=file:/app/db/custom.db
+      - DATABASE_URL=postgresql://mova:mova_prod_password_2025@mova-db:5432/mova_db?schema=public
+      - REDIS_URL=redis://redis:6379
       - NODE_ENV=production
       - NEXT_TELEMETRY_DISABLED=1
+      - SENTRY_DSN=${SENTRY_DSN:-}
+      - SENTRY_ENVIRONMENT=${SENTRY_ENVIRONMENT:-production}
+      - LOG_LEVEL=${LOG_LEVEL:-info}
     volumes:
-      - mova-db:/app/db
       - mova-uploads:/app/public/uploads
+    depends_on:
+      mova-db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:3000/"]
@@ -20,6 +73,11 @@ services:
       timeout: 10s
       retries: 3
       start_period: 40s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   mova-tracking:
     build:
@@ -31,7 +89,13 @@ services:
     restart: unless-stopped
     depends_on:
       - mova-app
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
 volumes:
-  mova-db:
+  mova-pg-data:
   mova-uploads:
+  mova-redis-data:

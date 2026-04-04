@@ -190,7 +190,7 @@ export async function POST(request: NextRequest) {
     }
 
     const ride = await db.ride.create({
-      data: rideData,
+      data: rideData as any,
       include: {
         passenger: {
           select: { id: true, name: true, phone: true, avatar: true, rating: true },

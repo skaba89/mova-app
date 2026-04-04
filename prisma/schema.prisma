@@ -3,7 +3,7 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
@@ -116,8 +116,8 @@ model Ride {
   dropoffLng      Float
   dropoffZone     String
 
-  estimatedFare   Float
-  actualFare      Float?
+  estimatedFare   Decimal   @db.Decimal(10, 2)
+  actualFare      Decimal?  @db.Decimal(10, 2)
   distance        Float?    // in km
   duration        Int?      // in minutes
 
@@ -152,7 +152,7 @@ model Payment {
   id            String   @id @default(cuid())
   rideId        String
   userId        String
-  amount        Float
+  amount        Decimal   @db.Decimal(10, 2)
   method        String   @default("cash") // cash, mobile_money, card, wallet
   status        String   @default("pending") // pending, completed, failed, refunded
   reference     String?
@@ -186,7 +186,7 @@ model Zone {
 model Wallet {
   id          String   @id @default(cuid())
   userId      String   @unique
-  balance     Float    @default(0)
+  balance     Decimal   @default(0) @db.Decimal(10, 2)
   currency    String   @default("GNF")
   isActive    Boolean  @default(true)  // FIX: renamed from isBlocked, inverted logic
   createdAt   DateTime @default(now())
@@ -201,8 +201,8 @@ model WalletTransaction {
   id          String   @id @default(cuid())
   walletId    String
   type        String   // credit, debit, topup, withdrawal, transfer_out, transfer_in, cashback, referral_bonus
-  amount      Float
-  balance     Float    @default(0) // balance after transaction
+  amount      Decimal   @db.Decimal(10, 2)
+  balance     Decimal   @default(0) @db.Decimal(10, 2) // balance after transaction
   method      String?  // mobile_money, card, cash, system
   provider    String?  // Orange Money, MTN
   reference   String?  // external reference
@@ -224,9 +224,9 @@ model Promotion {
   title         String
   description   String?
   discountType  String    @default("percentage") // FIX: renamed from type — percentage, fixed, free_ride
-  discountValue Float     // FIX: renamed from value — 50 means 50% or 5000 GNF
-  minAmount     Float?    // FIX: renamed from minOrder — minimum order amount
-  maxDiscount   Float?    // maximum discount cap
+  discountValue Decimal   @db.Decimal(10, 2) // FIX: renamed from value — 50 means 50% or 5000 GNF
+  minAmount     Decimal?  @db.Decimal(10, 2) // FIX: renamed from minOrder — minimum order amount
+  maxDiscount   Decimal?  @db.Decimal(10, 2) // maximum discount cap
   usageLimit    Int?      // total usage limit
   usageCount    Int       @default(0) // FIX: renamed from usedCount
   perUserLimit  Int       @default(1)
@@ -246,7 +246,7 @@ model Redemption {
   userId      String
   rideId      String?
   code        String?  // FIX: added — promo code used for this redemption
-  savings     Float    // amount saved
+  savings     Decimal   @db.Decimal(10, 2) // amount saved
   createdAt   DateTime @default(now())
   promotion   Promotion @relation(fields: [promotionId], references: [id])
   user        User      @relation("UserRedemptions", fields: [userId], references: [id])
@@ -262,7 +262,7 @@ model Referral {
   referrerId    String
   referredId    String    @unique
   code          String
-  bonusAmount   Float     @default(0) // FIX: renamed from reward
+  bonusAmount   Decimal   @default(0) @db.Decimal(10, 2) // FIX: renamed from reward
   isPaid        Boolean   @default(false) // FIX: added — replaces status string
   status        String    @default("pending") // pending, completed
   completedAt   DateTime?
@@ -282,9 +282,9 @@ model Subscription {
   userId      String
   plan        String   // essential, premium, business
   status      String   @default("active") // active, cancelled, expired
-  price       Float
+  price       Decimal   @db.Decimal(10, 2)
   ridesLeft   Int      @default(0)
-  cashbackRate Float   @default(0)
+  cashbackRate Decimal  @default(0) @db.Decimal(10, 2)
   startsAt    DateTime
   expiresAt   DateTime
   createdAt   DateTime @default(now())
@@ -309,7 +309,7 @@ model Booking {
   dropoffLng      Float
   dropoffZone     String
   scheduledFor    DateTime
-  estimatedFare   Float
+  estimatedFare   Decimal   @db.Decimal(10, 2)
   notes           String?
   status          String    @default("scheduled") // scheduled, confirmed, in_progress, completed, cancelled
   rideId          String?   // when converted to active ride
@@ -349,11 +349,11 @@ model Delivery {
 
   packageType     String    @default("standard") // standard, fragile, oversized
   packageSize     String    @default("medium") // small, medium, large, extra
-  weight          Float?
-  declaredValue   Float?
+  weight          Decimal?  @db.Decimal(10, 2)
+  declaredValue   Decimal?  @db.Decimal(10, 2)
 
-  estimatedPrice  Float
-  actualPrice     Float?
+  estimatedPrice  Decimal   @db.Decimal(10, 2)
+  actualPrice     Decimal?  @db.Decimal(10, 2)
   distance        Float?
   duration        Int?
 
@@ -381,7 +381,7 @@ model DeliveryPayment {
   id            String   @id @default(cuid())
   deliveryId    String
   userId        String
-  amount        Float
+  amount        Decimal   @db.Decimal(10, 2)
   method        String   @default("cash")
   status        String   @default("pending")
   createdAt     DateTime @default(now())
@@ -403,7 +403,7 @@ model BusinessAccount {
   phone         String
   logo          String?
   plan          String   @default("starter") // starter, pro, enterprise
-  monthlyBudget Float?
+  monthlyBudget Decimal?  @db.Decimal(10, 2)
   isActive      Boolean  @default(true) // FIX: added — computed from status
   status        String   @default("active") // active, suspended, closed
   createdAt     DateTime @default(now())
@@ -421,7 +421,7 @@ model BusinessEmployee {
   department      String?
   position        String?
   costCenterId    String?  // FIX: added — relation to BusinessCostCenter
-  monthlyLimit    Float    @default(100000)
+  monthlyLimit    Decimal    @default(100000) @db.Decimal(10, 2)
   isActive        Boolean  @default(true)
   createdAt       DateTime @default(now())
   business        BusinessAccount @relation(fields: [businessId], references: [id])
@@ -436,8 +436,8 @@ model BusinessCostCenter {
   id          String   @id @default(cuid())
   businessId  String
   name        String
-  budget      Float
-  spent       Float    @default(0) // FIX: renamed from used — matches API
+  budget      Decimal   @db.Decimal(10, 2)
+  spent       Decimal   @default(0) @db.Decimal(10, 2) // FIX: renamed from used — matches API
   manager     String?
   isActive    Boolean  @default(true)
   createdAt   DateTime @default(now())
@@ -476,7 +476,7 @@ model Listing {
   id          String   @id @default(cuid())
   title       String
   description String?
-  price       Float
+  price       Decimal   @db.Decimal(10, 2)
   currency    String   @default("GNF")
   category    String   // "electronics", "fashion", "immobilier", "services", "alimentation", "emplois", "vehicules", "maison"
   condition   String?  @default("occasion")  // "neuf", "occasion", "reconditionné"

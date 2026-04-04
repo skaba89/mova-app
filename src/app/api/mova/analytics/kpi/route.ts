@@ -145,7 +145,7 @@ export async function GET(request: NextRequest) {
 
     // Average booking time: time between ride creation and start
     const recentAcceptedRides = await db.ride.findMany({
-      where: { status: 'completed', startedAt: { not: null }, createdAt: { not: null } },
+      where: { status: 'completed', startedAt: { not: null as never }, createdAt: { not: null as never } },
       select: { createdAt: true, startedAt: true },
       take: 100,
       orderBy: { createdAt: 'desc' },
@@ -172,7 +172,7 @@ export async function GET(request: NextRequest) {
 
     const ratingDistribution: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
     for (const ride of ridesWithRatings) {
-      const r = Math.round(ride.passengerRating);
+      const r = Math.round(ride.passengerRating || 0);
       if (r >= 1 && r <= 5) {
         ratingDistribution[r]++;
       }

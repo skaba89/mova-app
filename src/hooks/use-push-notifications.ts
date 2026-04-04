@@ -30,7 +30,11 @@ export interface UsePushNotificationsReturn {
 
 // ─── Demo VAPID key (base64url encoded, generated for demo purposes) ─────
 // In production, generate real VAPID keys with `web-push generate-vapid-keys`
+// This is only used as a fallback in development mode when the API is unreachable.
 const DEMO_VAPID_KEY = "BLG8H6vT2R-8aC2NkC8eJ0xR3jD1wQ6bT5gE4oM9pL7aK3sF8hN2jW6tY5uI1rE4wA6cB7dF0gH3iJ5kL8mN9oP0qR2sT4uV6wX8yZ0"
+
+// ─── Cached VAPID key ─────────────────────────────────────────────────────
+let cachedVapidKey: string | null = null
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array {
   const padding = "=".repeat((4 - (base64String.length % 4)) % 4)
@@ -163,13 +167,41 @@ export function usePushNotifications(): UsePushNotificationsReturn {
         registrationRef.current = registration
       }
 
-      // 3. Create push subscription
+      // 3. Fetch VAPID key from API (or use cached value)
+      let vapidKey = cachedVapidKey
+      if (!vapidKey) {
+        try {
+          const keyRes = await fetch('/api/mova/notifications/vapid-key')
+          const keyData = await keyRes.json()
+          if (keyData.success && keyData.data?.publicKey) {
+            vapidKey = keyData.data.publicKey
+            cachedVapidKey = vapidKey
+          } else if (process.env.NODE_ENV === 'development') {
+            vapidKey = DEMO_VAPID_KEY
+            cachedVapidKey = vapidKey
+            console.warn('[Push] VAPID key not configured on server, using demo key')
+          } else {
+            throw new Error('Cle VAPID non configuree')
+          }
+        } catch (fetchError) {
+          // Only fall back to demo key in development
+          if (process.env.NODE_ENV === 'development') {
+            vapidKey = DEMO_VAPID_KEY
+            cachedVapidKey = vapidKey
+            console.warn('[Push] Failed to fetch VAPID key, using demo key:', fetchError)
+          } else {
+            throw new Error('Impossible de recuperer la cle VAPID')
+          }
+        }
+      }
+
+      // 4. Create push subscription
       const subscription = await registration.pushManager.subscribe({
         userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(DEMO_VAPID_KEY),
+        applicationServerKey: urlBase64ToUint8Array(vapidKey),
       })
 
-      // 4. Send subscription to backend
+      // 5. Send subscription to backend
       const saved = await sendSubscriptionToBackend(subscription)
 
       if (saved) {

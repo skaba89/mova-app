@@ -90,14 +90,14 @@ export async function GET(request: NextRequest) {
     };
 
     try {
-      const stats = cache.stats();
-      const allKeys = cache.keys();
+      const stats = await cache.stats();
+      const allKeys = await cache.keys('*');
       cacheData = {
-        keys: stats.keys,
-        hits: stats.hits,
-        misses: stats.misses,
-        hitRate: stats.hitRate,
-        topKeys: allKeys.slice(0, 20),
+        keys: (stats as any).keys ?? 0,
+        hits: (stats as any).hits ?? 0,
+        misses: (stats as any).misses ?? 0,
+        hitRate: (stats as any).hitRate ?? '0.0%',
+        topKeys: (allKeys || []).slice(0, 20),
       };
     } catch {
       // Cache unavailable
@@ -193,15 +193,14 @@ export async function GET(request: NextRequest) {
     };
 
     try {
-      const [sent, failed, totalUsers] = await Promise.all([
-        db.notification.count({ where: { status: { in: ['read', 'unread'] } } }),
-        db.notification.count({ where: { status: 'archived' } }),
+      const [totalNotifications, totalUsers] = await Promise.all([
+        db.appNotification.count(),
         db.user.count(),
       ]);
 
       notifications = {
-        sent,
-        failed,
+        sent: totalNotifications,
+        failed: 0,
         subscribed: totalUsers,
       };
     } catch {

@@ -1,34 +1,30 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { jwtVerify } from 'jose'
+import { rateLimiter } from '@/lib/rate-limit-advanced'
 
 // ─── JWT Secret ───────────────────────────────────────────────────────────────
 
-const JWT_SECRET = new TextEncoder().encode(
-  process.env.JWT_SECRET || 'mova-guinea-2024-conakry-super-secret-jwt-key-x9k2m'
-)
-
-// ─── Rate Limiting ────────────────────────────────────────────────────────────
-
-const rateLimitMap = new Map<string, { count: number; lastReset: number }>()
-
-const RATE_LIMIT_WINDOW = 60 * 1000 // 1 minute
-const RATE_LIMIT_MAX = 100 // requests per window for general
-const API_RATE_LIMIT = 30 // requests per window for API
-const AUTH_RATE_LIMIT = 5 // requests per window for auth endpoints
-
-function checkRateLimit(ip: string, max: number): boolean {
-  const now = Date.now()
-  const entry = rateLimitMap.get(ip)
-
-  if (!entry || now - entry.lastReset > RATE_LIMIT_WINDOW) {
-    rateLimitMap.set(ip, { count: 1, lastReset: now })
-    return true
+function getMiddlewareJwtSecret(): Uint8Array {
+  const secret = process.env.JWT_SECRET
+  if (!secret || secret.length < 32) {
+    // Fail closed: reject all authenticated requests if JWT_SECRET is not set
+    throw new Error('JWT_SECRET non defini. Impossible de verifier les tokens.')
   }
-
-  if (entry.count >= max) return false
-  entry.count++
-  return true
+  return new TextEncoder().encode(secret)
 }
+
+let _jwtSecret: Uint8Array | null = null
+function getJWT_SECRET(): Uint8Array {
+  if (!_jwtSecret) _jwtSecret = getMiddlewareJwtSecret()
+  return _jwtSecret
+}
+
+// ─── Limites de debit par type de route ─────────────────────────────────────
+
+const GENERAL_RATE_LIMIT = 100   // requetes par fenetre (general)
+const API_RATE_LIMIT = 30        // requetes par fenetre (API)
+const AUTH_RATE_LIMIT = 5        // requetes par fenetre (authentification)
+const RATE_LIMIT_WINDOW_MS = 60_000 // 1 minute
 
 // ─── Public Routes (no auth required) ────────────────────────────────────────
 
@@ -90,30 +86,40 @@ function isAdminRoute(pathname: string, method: string): boolean {
 
 export async function middleware(request: NextRequest) {
   const response = NextResponse.next()
-  const ip =
-    request.headers.get('x-forwarded-for')?.split(',')[0] || 'unknown'
   const pathname = request.nextUrl.pathname
 
-  // Lazy cleanup of old entries (run every ~100 requests)
-  if (rateLimitMap.size > 500) {
-    const now = Date.now()
-    for (const [key, value] of rateLimitMap.entries()) {
-      if (now - value.lastReset > RATE_LIMIT_WINDOW * 2) {
-        rateLimitMap.delete(key)
-      }
+  // 1. Limitation de debit (rate limiting) via AdvancedRateLimiter
+  //    En cas d'echec du limiteur, on laisse passer la requete (fail-open)
+  try {
+    let prefix = 'ip:'
+    let maxRequests = GENERAL_RATE_LIMIT
+
+    if (pathname.startsWith('/api/mova/auth')) {
+      // Authentification : limite stricte pour eviter les attaques brute-force
+      prefix = 'login:'
+      maxRequests = AUTH_RATE_LIMIT
+    } else if (pathname.startsWith('/api/')) {
+      prefix = 'api:'
+      maxRequests = API_RATE_LIMIT
     }
-  }
 
-  // 1. Rate Limiting
-  let rateLimit = RATE_LIMIT_MAX
-  if (pathname.startsWith('/api/mova/auth')) rateLimit = AUTH_RATE_LIMIT
-  else if (pathname.startsWith('/api/')) rateLimit = API_RATE_LIMIT
-
-  if (!checkRateLimit(ip, rateLimit)) {
-    return new NextResponse('Trop de requetes. Reessayez plus tard.', {
-      status: 429,
-      headers: { 'Retry-After': '60' },
+    const rateLimitResult = rateLimiter.checkRequest(request, prefix, {
+      maxRequests,
+      windowMs: RATE_LIMIT_WINDOW_MS,
     })
+
+    if (!rateLimitResult.allowed) {
+      const retryAfter = Math.ceil(
+        (rateLimitResult.resetAt - Date.now()) / 1000
+      )
+      return new NextResponse('Trop de requetes. Reessayez plus tard.', {
+        status: 429,
+        headers: { 'Retry-After': String(retryAfter) },
+      })
+    }
+  } catch {
+    // En cas d'erreur du limiteur, on continue (fail-open)
+    // Le middleware ne doit jamais bloquer le trafic legitimate
   }
 
   // 2. Security Headers
@@ -127,9 +133,40 @@ export async function middleware(request: NextRequest) {
   )
   response.headers.set('X-DNS-Prefetch-Control', 'on')
 
-  // 3. CORS for API routes
+  // HSTS — Force HTTPS in production (1 year, include subdomains)
+  if (process.env.NODE_ENV === 'production') {
+    response.headers.set(
+      'Strict-Transport-Security',
+      'max-age=31536000; includeSubDomains; preload'
+    )
+  }
+
+  // Content-Security-Policy — restrict resource loading
+  response.headers.set(
+    'Content-Security-Policy',
+    "default-src 'self'; script-src 'self' 'unsafe-eval' 'unsafe-inline'; " +
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
+    "font-src 'self' https://fonts.gstatic.com; " +
+    "img-src 'self' data: blob: https:; " +
+    "connect-src 'self' https: wss:; " +
+    "frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+  )
+
+  // 3. CORS for API routes — configurable origins (not wildcard)
   if (pathname.startsWith('/api/')) {
-    response.headers.set('Access-Control-Allow-Origin', '*')
+    const allowedOrigins = process.env.ALLOWED_ORIGINS
+      ? process.env.ALLOWED_ORIGINS.split(',').map(o => o.trim())
+      : ['http://localhost:3000'] // development default
+
+    const origin = request.headers.get('origin') || ''
+    const matchedOrigin = allowedOrigins.find(allowed =>
+      allowed === origin || allowed === '*'
+    )
+
+    if (matchedOrigin) {
+      response.headers.set('Access-Control-Allow-Origin', matchedOrigin)
+    }
+    response.headers.set('Vary', 'Origin')
     response.headers.set(
       'Access-Control-Allow-Methods',
       'GET, POST, PUT, PATCH, DELETE, OPTIONS'
@@ -180,7 +217,7 @@ export async function middleware(request: NextRequest) {
 
     const token = authHeader.substring(7).trim()
     try {
-      const { payload } = await jwtVerify(token, JWT_SECRET)
+      const { payload } = await jwtVerify(token, getJWT_SECRET())
       const userId = (payload as Record<string, unknown>).userId as string
       const role = (payload as Record<string, unknown>).role as string
 

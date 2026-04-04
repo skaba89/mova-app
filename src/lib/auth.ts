@@ -1,10 +1,15 @@
 import { SignJWT, jwtVerify } from 'jose'
 import bcrypt from 'bcryptjs'
 
-function getJwtSecret() {
-  return new TextEncoder().encode(
-    process.env.JWT_SECRET || 'mova-guinea-2024-conakry-super-secret-jwt-key-x9k2m'
-  )
+function getJwtSecret(): Uint8Array {
+  const secret = process.env.JWT_SECRET
+  if (!secret || secret.length < 32) {
+    throw new Error(
+      'JWT_SECRET non defini ou trop court (minimum 32 caracteres). ' +
+      'Definissez JWT_SECRET dans votre fichier .env'
+    )
+  }
+  return new TextEncoder().encode(secret)
 }
 
 export interface JWTPayload {

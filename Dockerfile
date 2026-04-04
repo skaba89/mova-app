@@ -15,7 +15,7 @@ RUN bunx prisma generate
 # Build Next.js app
 FROM prisma AS builder
 COPY . .
-ENV DATABASE_URL="file:/app/db/custom.db"
+ENV DATABASE_URL="postgresql://mova:mova_prod_password_2025@mova-db:5432/mova_db?schema=public"
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN bun run build
 # Copy static assets and public for standalone
@@ -23,6 +23,11 @@ RUN cp -r .next/static .next/standalone/.next/ && cp -r public .next/standalone/
 
 # ── Production Stage ──
 FROM oven/bun:1
+
+# Create non-root user for security
+RUN addgroup --system --gid 1001 nodejs && \
+    adduser --system --uid 1001 nextjs
+
 WORKDIR /app
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
@@ -43,13 +48,17 @@ COPY --from=builder /app/bun.lock ./bun.lock
 # Install all deps needed for prisma push + tsx seed (include devDeps for tsx)
 RUN bun install --frozen-lockfile
 
-# Create db directory
-RUN mkdir -p /app/db
 RUN chmod +x /app/entrypoint.sh
+
+# Ensure files are readable by non-root user
+RUN chown -R nextjs:nodejs /app
+
+# Switch to non-root user
+USER nextjs
 
 EXPOSE 3000
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
-  CMD wget -qO- http://localhost:3000/ || exit 1
+  CMD wget -qO- http://localhost:3000/api/mova/health || exit 1
 
 ENTRYPOINT ["/app/entrypoint.sh"]

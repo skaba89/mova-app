@@ -99,6 +99,47 @@ export interface RideAcceptedData {
   message: string
 }
 
+export interface RideRestoredData {
+  rideId: string
+  status: string
+  driverId?: string
+  driverName?: string
+  driverLat?: number
+  driverLng?: number
+  vehicleType?: string
+  vehiclePlate?: string
+  passengerId?: string
+  passengerName?: string
+}
+
+export interface DriverPosition {
+  driverId: string
+  lat: number
+  lng: number
+  heading: number
+  timestamp: number
+}
+
+export interface RideEta {
+  etaSeconds: number
+  distanceRemaining: number
+}
+
+export interface DriverPositionsEvent {
+  zone: string
+  drivers: Array<{
+    driverId: string
+    name: string
+    lat: number
+    lng: number
+    heading: number
+    vehicleType: string
+    rating: number
+    isOnline: boolean
+  }>
+  timestamp: number
+}
+
 export type ConnectionStatus = "connecting" | "connected" | "disconnected" | "error"
 
 // ─── Callback types for event listeners ──────────────────────────────────────
@@ -108,6 +149,7 @@ export interface TrackingEventListeners {
   onRideAssigned?: (data: RideAssignedData) => void
   onRideRequested?: (data: RideRequestedData) => void
   onRideAccepted?: (data: RideAcceptedData) => void
+  onRideRestored?: (data: RideRestoredData) => void
   onRideStatusUpdate?: (data: RideStatusUpdate) => void
   onRideCompleted?: (data: RideCompletedData) => void
   onRideCancelled?: (data: { rideId: string; message: string }) => void
@@ -117,6 +159,8 @@ export interface TrackingEventListeners {
   onDriverStatusChanged?: (data: { isOnline: boolean; message: string }) => void
   onDriverJoined?: (data: { success: boolean; driverId: string; zone: string; message: string }) => void
   onPassengerJoined?: (data: { success: boolean; passengerId: string; message: string }) => void
+  onDriverPositions?: (data: DriverPositionsEvent) => void
+  onRideEta?: (data: { rideId: string; etaSeconds: number; distanceRemaining: number }) => void
   onError?: (data: { message: string }) => void
   onServiceShutdown?: (data: { message: string }) => void
 }
@@ -130,6 +174,14 @@ export interface UseTrackingReturn {
   isConnected: boolean
   /** The socket ID (if connected) */
   socketId: string | null
+  /** The assigned driver's live location (passenger view) */
+  driverLocation: { lat: number; lng: number; timestamp: number } | null
+  /** Current ride status from tracking service (more responsive than ride.status) */
+  currentRideStatus: string | null
+  /** Real-time ETA and distance remaining for active ride */
+  rideEta: RideEta | null
+  /** Real-time driver positions in subscribed zones (Map<driverId, DriverPosition>) */
+  driverPositions: Map<string, DriverPosition>
 
   // ── Driver Methods ────────────────────────────────────────────────────
 
@@ -176,6 +228,12 @@ export interface UseTrackingReturn {
   /** Request nearby drivers for a zone */
   getNearbyDrivers: (data: { zone: string; lat?: number; lng?: number }) => void
 
+  /** Subscribe to real-time driver position updates for a zone */
+  subscribeToZone: (data: { passengerId: string; zone: string; lat?: number; lng?: number }) => void
+
+  /** Unsubscribe from zone driver updates */
+  unsubscribeFromZone: (data: { passengerId: string; zone: string }) => void
+
   // ── Ride Methods ──────────────────────────────────────────────────────
 
   /** Accept a ride (driver) */
@@ -200,6 +258,12 @@ export interface UseTrackingReturn {
 
   /** Manually reconnect */
   reconnect: () => void
+
+  /** Latest warning message (e.g. driver position stale) */
+  lastWarning: string | null
+
+  /** Clear the current warning */
+  clearWarning: () => void
 }
 
 // ─── The Hook ────────────────────────────────────────────────────────────────
@@ -211,6 +275,10 @@ export function useTracking(): UseTrackingReturn {
     connectionStatus: ctx.connectionStatus as ConnectionStatus,
     isConnected: ctx.isConnected,
     socketId: ctx.socketId,
+    driverLocation: ctx.driverLocation ?? null,
+    currentRideStatus: ctx.currentRideStatus ?? null,
+    rideEta: ctx.rideEta ?? null,
+    driverPositions: ctx.driverPositions ?? new Map(),
 
     // Driver
     joinAsDriver: (data) => ctx.joinAsDriver(data),
@@ -223,6 +291,10 @@ export function useTracking(): UseTrackingReturn {
     requestRide: (data) => ctx.requestRide(data),
     cancelRide: (data) => ctx.cancelRide(data),
     getNearbyDrivers: (data) => ctx.getNearbyDrivers(data),
+
+    // New methods
+    subscribeToZone: (data) => ctx.subscribeToZone(data),
+    unsubscribeFromZone: (data) => ctx.unsubscribeFromZone(data),
 
     // Ride
     acceptRide: (data) => ctx.acceptRide(data),
@@ -242,5 +314,8 @@ export function useTracking(): UseTrackingReturn {
     off: () => ctx.off(),
     disconnect: () => ctx.disconnect(),
     reconnect: () => ctx.reconnect(),
+
+    lastWarning: ctx.lastWarning ?? null,
+    clearWarning: () => ctx.clearWarning(),
   }
 }

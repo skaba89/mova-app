@@ -84,7 +84,9 @@ interface AppState {
   // Auth
   user: User | null
   isAuthenticated: boolean
+  token: string | null
   setUser: (user: User | null) => void
+  setToken: (token: string | null) => void
   loginAs: (role: "passenger" | "driver" | "livreur" | "admin") => void
   logout: () => void
 
@@ -217,11 +219,14 @@ export const useAppStore = create<AppState>((set) => ({
   // Auth
   user: null,
   isAuthenticated: false,
+  token: null,
   setUser: (user) => set({ user, isAuthenticated: !!user }),
+  setToken: (token) => set({ token }),
   loginAs: (role) => set({ isAuthenticated: true, user: { id: "demo", name: role === "admin" ? "Admin MOVA" : role === "driver" ? "Mamadou Diallo" : "Abdoulaye Camara", email: `${role}@mova.gn`, phone: "+224621000000", role, isOnline: true, rating: 4.8, totalRides: 50, zone: "Kaloum" } }),
   logout: () => set({
     user: null,
     isAuthenticated: false,
+    token: null,
     currentView: "landing",
     previousView: "landing",
     history: [],

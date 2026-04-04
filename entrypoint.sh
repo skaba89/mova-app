@@ -9,19 +9,27 @@ echo "========================================"
 echo "  MOVA - Super-App Mobilite Africaine"
 echo "========================================"
 
-# Ensure db directory exists
-mkdir -p /app/db
+# Wait for PostgreSQL to be ready
+echo "[entrypoint] Waiting for PostgreSQL..."
+until DATABASE_URL="$DATABASE_URL" bunx prisma db execute --stdin <<EOF 2>/dev/null
+SELECT 1;
+EOF
+do
+  echo "[entrypoint] PostgreSQL is not ready yet. Retrying in 2s..."
+  sleep 2
+done
+echo "[entrypoint] PostgreSQL is ready!"
 
-# Initialize database if it doesn't exist
-if [ ! -f "/app/db/custom.db" ]; then
-  echo "[entrypoint] First run: initializing database..."
-  DATABASE_URL="file:/app/db/custom.db" bunx prisma db push --skip-generate
-  echo "[entrypoint] Seeding database with demo data..."
-  DATABASE_URL="file:/app/db/custom.db" bunx tsx /app/prisma/seed.ts
-  echo "[entrypoint] Database ready!"
-else
-  echo "[entrypoint] Database found, starting app..."
-fi
+# Initialize database schema if needed (push creates/updates tables)
+echo "[entrypoint] Syncing database schema..."
+DATABASE_URL="$DATABASE_URL" bunx prisma db push --skip-generate --accept-data-loss 2>/dev/null || \
+DATABASE_URL="$DATABASE_URL" bunx prisma db push --skip-generate
+echo "[entrypoint] Schema synced!"
+
+# Seed database (seed script handles idempotency via truncate)
+echo "[entrypoint] Seeding database with demo data..."
+DATABASE_URL="$DATABASE_URL" bunx tsx /app/prisma/seed.ts
+echo "[entrypoint] Database ready!"
 
 # Start the Next.js server on 0.0.0.0 for Docker compatibility
 echo "[entrypoint] Starting MOVA on port 3000..."

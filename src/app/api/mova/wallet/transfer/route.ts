@@ -59,19 +59,21 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (senderWallet.balance < amount) {
-      return NextResponse.json(
-        { success: false, error: 'Solde insuffisant pour effectuer ce transfert' },
-        { status: 400 }
-      );
-    }
-
     const reference = `TRF-${Date.now()}-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
 
-    // Perform transfer in a transaction
+    // Perform transfer in a transaction with atomic balance check (BUG-011 fix)
     const result = await db.$transaction(async (tx) => {
-      // Debit sender
-      const senderNewBalance = senderWallet.balance - amount;
+      // Re-read sender wallet inside transaction to prevent race condition
+      const freshSender = await tx.wallet.findUnique({ where: { id: senderWallet.id } });
+      if (!freshSender || !freshSender.isActive) {
+        throw new Error('Portefeuille de l\'expediteur introuvable ou desactive');
+      }
+      if (freshSender.balance < amount) {
+        throw new Error('Solde insuffisant pour effectuer ce transfert');
+      }
+
+      // Debit sender (using fresh balance)
+      const senderNewBalance = freshSender.balance - amount;
       const debitTx = await tx.walletTransaction.create({
         data: {
           walletId: senderWallet.id,
@@ -85,7 +87,7 @@ export async function POST(request: NextRequest) {
         },
       });
       await tx.wallet.update({
-        where: { id: senderWallet.id },
+        where: { id: freshSender.id },
         data: { balance: { decrement: amount } },
       });
 

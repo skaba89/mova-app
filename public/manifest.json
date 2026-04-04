@@ -10,7 +10,7 @@
   "scope": "/",
   "lang": "fr",
   "dir": "ltr",
-  "categories": ["transport", "lifestyle", "business"],
+  "categories": ["transport", "lifestyle", "business", "utilities", "social"],
   "icons": [
     {
       "src": "/icons/icon-192x192.png",
@@ -25,19 +25,74 @@
       "purpose": "any maskable"
     }
   ],
-  "screenshots": [],
+  "screenshots": [
+    {
+      "src": "/screenshots/narrow.png",
+      "sizes": "540x720",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "MOVA - Ecran principal"
+    },
+    {
+      "src": "/screenshots/wide.png",
+      "sizes": "1080x1920",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "MOVA - Vue complete"
+    }
+  ],
   "shortcuts": [
     {
       "name": "Reserver une course",
       "short_name": "Course",
       "url": "/?action=ride",
-      "description": "Reserver un VTC"
+      "description": "Reserver un VTC",
+      "icons": [
+        {
+          "src": "/icons/icon-192x192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Portefeuille",
+      "short_name": "Portefeuille",
+      "url": "/?action=wallet",
+      "description": "Gerer votre portefeuille et paiements",
+      "icons": [
+        {
+          "src": "/icons/icon-192x192.png",
+          "sizes": "192x192"
+        }
+      ]
     },
     {
       "name": "Livraison",
       "short_name": "Livrer",
       "url": "/?action=delivery",
-      "description": "Envoyer un colis"
+      "description": "Envoyer un colis",
+      "icons": [
+        {
+          "src": "/icons/icon-192x192.png",
+          "sizes": "192x192"
+        }
+      ]
     }
-  ]
+  ],
+  "protocol_handlers": [
+    {
+      "protocol": "tel",
+      "url": "/?action=call&phone=%s"
+    }
+  ],
+  "share_target": {
+    "action": "/?action=share",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  }
 }

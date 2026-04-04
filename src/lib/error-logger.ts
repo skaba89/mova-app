@@ -4,7 +4,7 @@
  * ═══════════════════════════════════════════════════════════════════════════
  *
  * A structured in-memory error logging utility with FIFO eviction,
- * auto-cleanup of old entries, and a Sentry-compatible interface pattern.
+ * auto-cleanup of old entries, Sentry integration, and file logging.
  *
  * Features:
  * - logError(error, context?): string (errorId)
@@ -16,22 +16,26 @@
  * - getStats(): { errors, warnings, info, lastError }
  * - clear(): void
  *
+ * Integrations:
+ * - Sentry: automatic error/warning forwarding when @sentry/nextjs is available
+ * - File logging: JSON log lines appended to LOG_FILE if configured
+ * - Log level filtering: via LOG_LEVEL env var (error < warn < info < debug)
+ *
  * Constraints:
  * - Max 1000 entries in memory (FIFO eviction)
  * - Auto-cleanup of entries older than 24h
- * - Ready for Sentry integration (same interface pattern)
+ * - Sentry SDK is optional (graceful degradation)
  *
  * @example
  * ```ts
  * import { errorLogger } from '@/lib/error-logger';
  *
- * // Log an error
+ * // Log an error (also sent to Sentry if available)
  * const errorId = errorLogger.logError(new Error('Payment failed'), {
  *   path: '/api/mova/wallet/topup',
  *   method: 'POST',
  *   userId: 'user:123',
  * });
- * console.log(`Logged error: ${errorId}`);
  *
  * // Log a warning
  * errorLogger.logWarning('Rate limit approaching for user:456', {
@@ -41,96 +45,128 @@
  *
  * // Log info
  * errorLogger.logInfo('User logged in', { userId: 'user:123' });
- *
- * // Get recent errors
- * const recentErrors = errorLogger.getErrors(10);
- *
- * // Get stats
- * const stats = errorLogger.getStats();
- * console.log(`Total errors: ${stats.errors}, Last error: ${stats.lastError}`);
  * ```
- *
- * No external dependencies — pure Node.js APIs.
  */
+
+// ─── Sentry (optionnel) ────────────────────────────────────────────────
+// Import dynamique de Sentry — dégradation gracieuse si non installé
+let Sentry: any
+try {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  Sentry = require('@sentry/nextjs')
+} catch {
+  // Sentry non installé — pas de problème
+  Sentry = undefined
+}
+
+// ─── Niveaux de log ────────────────────────────────────────────────────
+
+/** Niveaux de log avec ordre de priorité (0 = le plus élevé) */
+const LOG_LEVEL_PRIORITY: Record<string, number> = {
+  error: 0,
+  warn: 1,
+  info: 2,
+  debug: 3,
+}
+
+/** Niveau minimum configuré (défaut : 'error' en production, 'debug' en dev) */
+const configuredLogLevel = (() => {
+  const envLevel = process.env.LOG_LEVEL?.toLowerCase()
+  if (envLevel && envLevel in LOG_LEVEL_PRIORITY) return envLevel
+  return process.env.NODE_ENV === 'production' ? 'error' : 'debug'
+})()
+
+/**
+ * Vérifie si un niveau de log donné passe le filtre configuré.
+ * error(0) < warn(1) < info(2) < debug(3)
+ */
+function shouldLog(level: string): boolean {
+  const levelPriority = LOG_LEVEL_PRIORITY[level] ?? 0
+  const configPriority = LOG_LEVEL_PRIORITY[configuredLogLevel] ?? 0
+  return levelPriority <= configPriority
+}
 
 // ─── Types ─────────────────────────────────────────────────────────────
 
-export type LogLevel = 'error' | 'warning' | 'info';
+export type LogLevel = 'error' | 'warning' | 'info'
+
+/** Interface de base commune à toutes les entrées de log */
+interface BaseLogEntry {
+  /** Unique identifier */
+  id: string
+  /** Human-readable message */
+  message: string
+  /** Additional structured context */
+  context?: Record<string, unknown>
+  /** ISO timestamp */
+  timestamp: string
+  /** Request path (if applicable) */
+  path?: string
+  /** HTTP method (if applicable) */
+  method?: string
+  /** User identifier (if applicable) */
+  userId?: string
+}
 
 /** A structured log entry with full context */
-export interface LogEntry {
-  /** Unique identifier */
-  id: string;
+export interface LogEntry extends BaseLogEntry {
   /** Log level */
-  level: 'warning' | 'info';
-  /** Human-readable message */
-  message: string;
-  /** Additional structured context */
-  context?: Record<string, unknown>;
-  /** ISO timestamp */
-  timestamp: string;
-  /** Request path (if applicable) */
-  path?: string;
-  /** HTTP method (if applicable) */
-  method?: string;
-  /** User identifier (if applicable) */
-  userId?: string;
+  level: 'warning' | 'info'
 }
 
 /** An error log entry with stack trace */
-export interface ErrorEntry extends LogEntry {
-  level: 'error';
-  /** Original error message */
-  message: string;
+export interface ErrorEntry extends BaseLogEntry {
+  /** Log level — toujours 'error' pour les erreurs */
+  level: 'error'
   /** Stack trace (if available) */
-  stack?: string;
+  stack?: string
 }
 
 /** Logger statistics */
 export interface ErrorLoggerStats {
   /** Total number of error entries */
-  errors: number;
+  errors: number
   /** Total number of warning entries */
-  warnings: number;
+  warnings: number
   /** Total number of info entries */
-  info: number;
+  info: number
   /** Timestamp of the last error, or null if no errors logged */
-  lastError: string | null;
+  lastError: string | null
 }
 
 /** Context for log entries */
 export interface LogContext {
   /** Additional structured key-value pairs */
-  [key: string]: unknown;
+  [key: string]: unknown
   /** Request path */
-  path?: string;
+  path?: string
   /** HTTP method */
-  method?: string;
+  method?: string
   /** User identifier */
-  userId?: string;
+  userId?: string
 }
 
 // ─── Constants ─────────────────────────────────────────────────────────
 
 /** Maximum number of log entries in memory */
-const MAX_ENTRIES = 1000;
+const MAX_ENTRIES = 1000
 
 /** Maximum age of log entries in milliseconds (24 hours) */
-const MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const MAX_AGE_MS = 24 * 60 * 60 * 1000
 
 /** Auto-cleanup interval in milliseconds (5 minutes) */
-const CLEANUP_INTERVAL_MS = 5 * 60 * 1000;
+const CLEANUP_INTERVAL_MS = 5 * 60 * 1000
 
 // ─── Internal State ────────────────────────────────────────────────────
 
 /** In-memory log storage (all levels) */
-const entries: Array<LogEntry | ErrorEntry> = [];
+const entries: Array<LogEntry | ErrorEntry> = []
 
 /** Counter for generating unique IDs */
-let entryCounter = 0;
+let entryCounter = 0
 
 /** Reference to the auto-cleanup interval timer */
-let cleanupTimer: ReturnType<typeof setInterval> | null = null;
+let cleanupTimer: ReturnType<typeof setInterval> | null = null
 
 // ─── Helpers ───────────────────────────────────────────────────────────
 
@@ -139,8 +175,8 @@ let cleanupTimer: ReturnType<typeof setInterval> | null = null;
  * Format: "log-{timestamp}-{counter}"
  */
 function generateId(): string {
-  entryCounter++;
-  return `log-${Date.now()}-${entryCounter}`;
+  entryCounter++
+  return `log-${Date.now()}-${entryCounter}`
 }
 
 /**
@@ -148,14 +184,14 @@ function generateId(): string {
  * Scans and removes entries older than MAX_AGE_MS.
  */
 function ensureCleanup(): void {
-  if (cleanupTimer) return;
+  if (cleanupTimer) return
 
   cleanupTimer = setInterval(() => {
-    cleanupOldEntries();
-  }, CLEANUP_INTERVAL_MS);
+    cleanupOldEntries()
+  }, CLEANUP_INTERVAL_MS)
 
   if (cleanupTimer.unref) {
-    cleanupTimer.unref();
+    cleanupTimer.unref()
   }
 }
 
@@ -163,9 +199,9 @@ function ensureCleanup(): void {
  * Remove entries older than MAX_AGE_MS.
  */
 function cleanupOldEntries(): void {
-  const cutoff = Date.now() - MAX_AGE_MS;
+  const cutoff = Date.now() - MAX_AGE_MS
   while (entries.length > 0 && new Date(entries[0].timestamp).getTime() < cutoff) {
-    entries.shift();
+    entries.shift()
   }
 }
 
@@ -175,30 +211,83 @@ function cleanupOldEntries(): void {
  */
 function enforceMaxEntries(): void {
   while (entries.length >= MAX_ENTRIES) {
-    entries.shift();
+    entries.shift()
   }
 }
 
 /**
  * Extract context fields from a LogContext object.
  */
-function extractContextFields(ctx?: LogContext): Pick<LogEntry, 'path' | 'method' | 'userId'> {
-  if (!ctx) return {};
-  const { path, method, userId, ...rest } = ctx;
+function extractContextFields(ctx?: LogContext): Pick<BaseLogEntry, 'path' | 'method' | 'userId'> {
+  if (!ctx) return {}
+  const { path, method, userId } = ctx
   return {
     path: typeof path === 'string' ? path : undefined,
     method: typeof method === 'string' ? method : undefined,
     userId: typeof userId === 'string' ? userId : undefined,
-  };
+  }
 }
 
 /**
  * Build the context object (remaining fields after extracting known fields).
  */
 function buildContext(ctx?: LogContext): Record<string, unknown> | undefined {
-  if (!ctx) return undefined;
-  const { path: _p, method: _m, userId: _u, ...rest } = ctx;
-  return Object.keys(rest).length > 0 ? rest : undefined;
+  if (!ctx) return undefined
+  const { path: _p, method: _m, userId: _u, ...rest } = ctx
+  return Object.keys(rest).length > 0 ? rest : undefined
+}
+
+/**
+ * Append a JSON log line to a file if LOG_FILE is configured.
+ * Écriture synchrone non-bloquante dans la mesure du possible.
+ */
+function appendToFile(entry: Record<string, unknown>): void {
+  const logFile = process.env.LOG_FILE
+  if (!logFile) return
+
+  try {
+    const line = JSON.stringify(entry) + '\n'
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const fs = require('fs')
+    fs.appendFileSync(logFile, line, 'utf8')
+  } catch {
+    // Échec silencieux de l'écriture fichier — ne pas interrompre le flux
+    if (process.env.NODE_ENV === 'development') {
+      console.warn(`[ErrorLogger] Impossible d'écrire dans le fichier de log: ${process.env.LOG_FILE}`)
+    }
+  }
+}
+
+/**
+ * Forward an error to Sentry if available.
+ */
+function sendToSentryException(error: unknown, context?: Record<string, unknown>): void {
+  if (!Sentry) return
+  try {
+    const sentryContext: Record<string, unknown> = {
+      logger: true,
+      ...context,
+    }
+    Sentry.captureException(error, { extra: sentryContext })
+  } catch {
+    // Échec silencieux de l'envoi Sentry
+  }
+}
+
+/**
+ * Forward a warning/info message to Sentry if available.
+ */
+function sendToSentryMessage(message: string, level: 'warning' | 'info', context?: Record<string, unknown>): void {
+  if (!Sentry) return
+  try {
+    const sentryLevel = level === 'warning' ? 'warning' : 'info'
+    Sentry.captureMessage(message, {
+      level: sentryLevel,
+      extra: { logger: true, ...context },
+    })
+  } catch {
+    // Échec silencieux de l'envoi Sentry
+  }
 }
 
 // ─── Error Logger API ─────────────────────────────────────────────────
@@ -211,6 +300,7 @@ export const errorLogger = {
   /**
    * Log an error with optional context.
    * Returns a unique error ID for reference.
+   * Also sends to Sentry and LOG_FILE if configured.
    *
    * @param error - The error to log (Error instance, string, or unknown)
    * @param context - Optional context with path, method, userId, and extra fields
@@ -223,20 +313,23 @@ export const errorLogger = {
    * ```
    */
   logError(error: unknown, context?: LogContext): string {
-    ensureCleanup();
-    enforceMaxEntries();
+    ensureCleanup()
+    enforceMaxEntries()
 
-    const id = generateId();
-    const fields = extractContextFields(context);
-    const ctx = buildContext(context);
+    // Filtre de niveau
+    if (!shouldLog('error')) return generateId()
+
+    const id = generateId()
+    const fields = extractContextFields(context)
+    const ctx = buildContext(context)
 
     const message = error instanceof Error
       ? error.message
       : typeof error === 'string'
         ? error
-        : String(error);
+        : String(error)
 
-    const stack = error instanceof Error ? error.stack : undefined;
+    const stack = error instanceof Error ? error.stack : undefined
 
     const entry: ErrorEntry = {
       id,
@@ -246,25 +339,45 @@ export const errorLogger = {
       context: ctx,
       timestamp: new Date().toISOString(),
       ...fields,
-    };
+    }
 
-    entries.push(entry);
+    entries.push(entry)
 
-    // Log to console in development
+    // Journal console en développement
     if (process.env.NODE_ENV === 'development') {
       console.error(`[ErrorLogger] ${entry.id}: ${entry.message}`, {
         path: entry.path,
         method: entry.method,
         userId: entry.userId,
         context: entry.context,
-      });
+      })
     }
 
-    return id;
+    // Envoi à Sentry (optionnel)
+    const sentryContext: Record<string, unknown> = {}
+    if (fields.path) sentryContext.path = fields.path
+    if (fields.method) sentryContext.method = fields.method
+    if (fields.userId) sentryContext.userId = fields.userId
+    if (ctx) Object.assign(sentryContext, ctx)
+    sendToSentryException(error, sentryContext)
+
+    // Écriture fichier (optionnel)
+    appendToFile({
+      id: entry.id,
+      level: 'error',
+      message: entry.message,
+      stack: entry.stack,
+      timestamp: entry.timestamp,
+      ...fields,
+      ...(ctx ? { context: ctx } : {}),
+    })
+
+    return id
   },
 
   /**
    * Log a warning message with optional context.
+   * Also sends to Sentry and LOG_FILE if configured.
    *
    * @param message - Warning message
    * @param context - Optional context with path, method, userId, and extra fields
@@ -275,12 +388,15 @@ export const errorLogger = {
    * ```
    */
   logWarning(message: string, context?: LogContext): void {
-    ensureCleanup();
-    enforceMaxEntries();
+    ensureCleanup()
+    enforceMaxEntries()
 
-    const id = generateId();
-    const fields = extractContextFields(context);
-    const ctx = buildContext(context);
+    // Filtre de niveau
+    if (!shouldLog('warn')) return
+
+    const id = generateId()
+    const fields = extractContextFields(context)
+    const ctx = buildContext(context)
 
     const entry: LogEntry = {
       id,
@@ -289,17 +405,36 @@ export const errorLogger = {
       context: ctx,
       timestamp: new Date().toISOString(),
       ...fields,
-    };
+    }
 
-    entries.push(entry);
+    entries.push(entry)
 
     if (process.env.NODE_ENV === 'development') {
-      console.warn(`[ErrorLogger] ${entry.id}: ${entry.message}`);
+      console.warn(`[ErrorLogger] ${entry.id}: ${entry.message}`)
     }
+
+    // Envoi à Sentry (optionnel)
+    const sentryContext: Record<string, unknown> = {}
+    if (fields.path) sentryContext.path = fields.path
+    if (fields.method) sentryContext.method = fields.method
+    if (fields.userId) sentryContext.userId = fields.userId
+    if (ctx) Object.assign(sentryContext, ctx)
+    sendToSentryMessage(message, 'warning', sentryContext)
+
+    // Écriture fichier (optionnel)
+    appendToFile({
+      id: entry.id,
+      level: 'warning',
+      message: entry.message,
+      timestamp: entry.timestamp,
+      ...fields,
+      ...(ctx ? { context: ctx } : {}),
+    })
   },
 
   /**
    * Log an informational message with optional context.
+   * Also writes to LOG_FILE if configured.
    *
    * @param message - Info message
    * @param context - Optional context with path, method, userId, and extra fields
@@ -310,12 +445,15 @@ export const errorLogger = {
    * ```
    */
   logInfo(message: string, context?: LogContext): void {
-    ensureCleanup();
-    enforceMaxEntries();
+    ensureCleanup()
+    enforceMaxEntries()
 
-    const id = generateId();
-    const fields = extractContextFields(context);
-    const ctx = buildContext(context);
+    // Filtre de niveau
+    if (!shouldLog('info')) return
+
+    const id = generateId()
+    const fields = extractContextFields(context)
+    const ctx = buildContext(context)
 
     const entry: LogEntry = {
       id,
@@ -324,13 +462,23 @@ export const errorLogger = {
       context: ctx,
       timestamp: new Date().toISOString(),
       ...fields,
-    };
+    }
 
-    entries.push(entry);
+    entries.push(entry)
 
     if (process.env.NODE_ENV === 'development') {
-      console.info(`[ErrorLogger] ${entry.id}: ${entry.message}`);
+      console.info(`[ErrorLogger] ${entry.id}: ${entry.message}`)
     }
+
+    // Écriture fichier (optionnel)
+    appendToFile({
+      id: entry.id,
+      level: 'info',
+      message: entry.message,
+      timestamp: entry.timestamp,
+      ...fields,
+      ...(ctx ? { context: ctx } : {}),
+    })
   },
 
   /**
@@ -348,11 +496,11 @@ export const errorLogger = {
    * ```
    */
   getErrors(limit: number = 50): ErrorEntry[] {
-    cleanupOldEntries();
+    cleanupOldEntries()
     return entries
       .filter((e): e is ErrorEntry => e.level === 'error')
       .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
-      .slice(0, limit);
+      .slice(0, limit)
   },
 
   /**
@@ -362,11 +510,11 @@ export const errorLogger = {
    * @returns Array of warning entries
    */
   getWarnings(limit: number = 50): LogEntry[] {
-    cleanupOldEntries();
+    cleanupOldEntries()
     return entries
       .filter((e) => e.level === 'warning')
       .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
-      .slice(0, limit);
+      .slice(0, limit) as LogEntry[]
   },
 
   /**
@@ -376,11 +524,11 @@ export const errorLogger = {
    * @returns Array of info entries
    */
   getInfo(limit: number = 50): LogEntry[] {
-    cleanupOldEntries();
+    cleanupOldEntries()
     return entries
       .filter((e) => e.level === 'info')
       .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
-      .slice(0, limit);
+      .slice(0, limit) as LogEntry[]
   },
 
   /**
@@ -391,11 +539,11 @@ export const errorLogger = {
    * @returns Array of matching entries
    */
   getByLevel(level: LogLevel, limit: number = 50): Array<LogEntry | ErrorEntry> {
-    cleanupOldEntries();
+    cleanupOldEntries()
     return entries
       .filter((e) => e.level === level)
       .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
-      .slice(0, limit);
+      .slice(0, limit)
   },
 
   /**
@@ -413,31 +561,31 @@ export const errorLogger = {
    * ```
    */
   getStats(): ErrorLoggerStats {
-    cleanupOldEntries();
+    cleanupOldEntries()
 
-    let errors = 0;
-    let warnings = 0;
-    let info = 0;
-    let lastError: string | null = null;
+    let errors = 0
+    let warnings = 0
+    let info = 0
+    let lastError: string | null = null
 
     for (const entry of entries) {
       switch (entry.level) {
         case 'error':
-          errors++;
+          errors++
           if (!lastError || entry.timestamp > lastError) {
-            lastError = entry.timestamp;
+            lastError = entry.timestamp
           }
-          break;
+          break
         case 'warning':
-          warnings++;
-          break;
+          warnings++
+          break
         case 'info':
-          info++;
-          break;
+          info++
+          break
       }
     }
 
-    return { errors, warnings, info, lastError };
+    return { errors, warnings, info, lastError }
   },
 
   /**
@@ -451,11 +599,7 @@ export const errorLogger = {
    * ```
    */
   clear(): void {
-    entries.length = 0;
-    entryCounter = 0;
+    entries.length = 0
+    entryCounter = 0
   },
-};
-
-// ─── Type Exports ──────────────────────────────────────────────────────
-
-export type { LogContext };
+}

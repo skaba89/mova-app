@@ -41,6 +41,12 @@ interface MovaMapProps {
   showLocate?: boolean
   showLayerToggle?: boolean
   showScale?: boolean
+  /** Assigned driver position during active ride (real-time) */
+  assignedDriverLocation?: { lat: number; lng: number; heading?: number; timestamp?: number } | null
+  /** Ride ETA and distance remaining */
+  rideEta?: { etaSeconds: number; distanceRemaining: number } | null
+  /** Whether to show the live ride progress */
+  showRideProgress?: boolean
 }
 
 interface ZoneData {
@@ -583,6 +589,80 @@ function ScaleControl() {
   return null
 }
 
+// ─── Smooth Driver Marker ─────────────────────────────────────────────────────
+
+/** Animated driver marker with heading direction indicator */
+function SmoothDriverMarker({
+  position,
+  heading = 0,
+  isAssigned = false,
+  name,
+}: {
+  position: [number, number]
+  heading?: number
+  isAssigned?: boolean
+  name?: string
+}) {
+  const icon = useMemo(() => {
+    if (isAssigned) {
+      // Larger, more prominent marker for the assigned driver
+      return L.divIcon({
+        className: 'mova-marker-assigned-driver',
+        html: `
+          <div style="position:relative;width:48px;height:48px;">
+            <div style="position:absolute;inset:0;border-radius:50%;background:rgba(5,150,105,0.2);animation:mova-marker-pulse 2s ease-out infinite;"></div>
+            <div style="position:absolute;inset:0;border-radius:50%;background:rgba(5,150,105,0.1);animation:mova-marker-pulse 2s ease-out infinite 0.5s;"></div>
+            <div style="position:absolute;inset:4px;border-radius:50%;background:#059669;border:3px solid white;box-shadow:0 2px 16px rgba(5,150,105,0.6);display:flex;align-items:center;justify-content:center;transform:rotate(${heading}deg);">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9L18 10l-2.7-3.6A1 1 0 0 0 14.5 6h-5a1 1 0 0 0-.8.4L6 10l-2.5 1.1C2.7 11.3 2 12.1 2 13v3c0 .6.4 1 1 1h2"/>
+                <circle cx="7" cy="17" r="2"/>
+                <path d="M9 17h6"/>
+                <circle cx="17" cy="17" r="2"/>
+              </svg>
+            </div>
+            <div style="position:absolute;bottom:-8px;left:50%;transform:translateX(-50%);background:#059669;color:white;font-size:9px;font-weight:700;padding:2px 8px;border-radius:6px;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.2);">VOTRE CHAUFFEUR</div>
+          </div>
+        `,
+        iconSize: [48, 62],
+        iconAnchor: [24, 24],
+      })
+    }
+    return L.divIcon({
+      className: 'mova-marker-driver-smooth',
+      html: `
+        <div style="position:relative;width:32px;height:32px;">
+          <div style="position:absolute;inset:2px;border-radius:50%;background:rgba(5,150,105,0.12);"></div>
+          <div style="position:absolute;inset:5px;border-radius:50%;background:#059669;border:2px solid white;box-shadow:0 2px 8px rgba(5,150,105,0.4);display:flex;align-items:center;justify-content:center;transform:rotate(${heading}deg);">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9L18 10l-2.7-3.6A1 1 0 0 0 14.5 6h-5a1 1 0 0 0-.8.4L6 10l-2.5 1.1C2.7 11.3 2 12.1 2 13v3c0 .6.4 1 1 1h2"/>
+              <circle cx="7" cy="17" r="2"/>
+              <path d="M9 17h6"/>
+              <circle cx="17" cy="17" r="2"/>
+            </svg>
+          </div>
+        </div>
+      `,
+      iconSize: [32, 32],
+      iconAnchor: [16, 16],
+    })
+  }, [heading, isAssigned])
+
+  return (
+    <Marker position={position} icon={icon}>
+      {name && (
+        <Tooltip
+          permanent={false}
+          direction="top"
+          offset={[0, -20]}
+          className="mova-marker-tooltip"
+        >
+          {name}
+        </Tooltip>
+      )}
+    </Marker>
+  )
+}
+
 // ─── Main Map Component ────────────────────────────────────────────────────────
 
 export function MovaMap({
@@ -599,6 +679,9 @@ export function MovaMap({
   showLocate = true,
   showLayerToggle = true,
   showScale = true,
+  assignedDriverLocation,
+  rideEta,
+  showRideProgress = false,
 }: MovaMapProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<L.Map | null>(null)
@@ -626,7 +709,8 @@ export function MovaMap({
       }
 
       .mova-marker-pickup, .mova-marker-dropoff,
-      .mova-marker-driver, .mova-marker-selected {
+      .mova-marker-driver, .mova-marker-selected,
+      .mova-marker-assigned-driver, .mova-marker-driver-smooth {
         background: transparent !important;
         border: none !important;
       }
@@ -889,6 +973,15 @@ export function MovaMap({
           />
         ))}
 
+        {/* Assigned driver marker (real-time during active ride) */}
+        {assignedDriverLocation && (
+          <SmoothDriverMarker
+            position={[assignedDriverLocation.lat, assignedDriverLocation.lng]}
+            heading={assignedDriverLocation.heading ?? 0}
+            isAssigned={true}
+          />
+        )}
+
         {/* Zoom control */}
         <ZoomControl position="topright" />
 
@@ -1004,6 +1097,32 @@ export function MovaMap({
                 <p className="text-xs text-muted-foreground">Duree</p>
                 <p className="font-bold text-foreground">{Math.ceil(routeInfo.duration / 60)} min</p>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Ride ETA Overlay ── */}
+      {showRideProgress && rideEta && rideEta.etaSeconds > 0 && (
+        <div className="absolute top-3 left-1/2 -translate-x-1/2 z-[1000] mt-8">
+          <div className="mova-glass rounded-xl px-4 py-2 shadow-lg flex items-center gap-3">
+            <div className="w-8 h-8 rounded-lg bg-emerald-100 dark:bg-emerald-900/40 flex items-center justify-center">
+              <Navigation className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Arrivée dans</p>
+              <p className="font-bold text-sm text-foreground">
+                {rideEta.etaSeconds < 60 
+                  ? `${rideEta.etaSeconds}s` 
+                  : `${Math.ceil(rideEta.etaSeconds / 60)} min`}
+              </p>
+            </div>
+            <div className="w-px h-6 bg-border" />
+            <div>
+              <p className="text-xs text-muted-foreground">Restant</p>
+              <p className="font-bold text-sm text-foreground">
+                {(rideEta.distanceRemaining / 1000).toFixed(1)} km
+              </p>
             </div>
           </div>
         </div>

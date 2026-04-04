@@ -1,5 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { generateOTP, storeOTP, isValidPhone, normalizePhone } from '@/lib/otp'
+import {
+  generateOTP,
+  storeOTP,
+  isValidPhone,
+  normalizePhone,
+  checkRateLimit,
+  isDemoMode,
+  getLastOtpRequest,
+} from '@/lib/otp'
+import { sendSMS } from '@/lib/sms'
 import { z } from 'zod/v4'
 
 export const runtime = 'nodejs'
@@ -8,6 +17,9 @@ const otpRequestSchema = z.object({
   phone: z.string().min(1, 'Numero de telephone requis'),
   purpose: z.enum(['login', 'register', 'reset', 'verify']).default('login'),
 })
+
+/** Délai minimum entre deux demandes OTP (60 secondes) */
+const OTP_COOLDOWN_MS = 60_000
 
 export async function POST(request: NextRequest) {
   try {
@@ -26,19 +38,95 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    // ─── Vérification du rate limiting ─────────────────────────────────────
+    const rateCheck = checkRateLimit(normalized)
+    if (!rateCheck.allowed) {
+      console.warn(
+        `[OTP] Rate limit atteint pour ${normalized}. retryAfter: ${rateCheck.retryAfter}s`
+      )
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Trop de demandes. Réessayez dans ${rateCheck.retryAfter} secondes.`,
+          retryAfter: rateCheck.retryAfter,
+        },
+        { status: 429 }
+      )
+    }
+
+    // ─── Vérification du cooldown ──────────────────────────────────────────
+    const lastRequest = getLastOtpRequest(normalized)
+    if (lastRequest) {
+      const elapsed = Date.now() - lastRequest
+      const cooldownRemaining = Math.ceil((OTP_COOLDOWN_MS - elapsed) / 1000)
+      if (elapsed < OTP_COOLDOWN_MS) {
+        console.warn(
+          `[OTP] Cooldown actif pour ${normalized}. Attendez ${cooldownRemaining}s`
+        )
+        return NextResponse.json(
+          {
+            success: false,
+            error: `Veuillez attendre ${cooldownRemaining} secondes avant de redemander un code.`,
+            retryAfter: cooldownRemaining,
+          },
+          { status: 429 }
+        )
+      }
+    }
+
+    // ─── Génération et stockage du code OTP ───────────────────────────────
     const code = generateOTP()
     const entry = storeOTP(normalized, code, purpose)
 
-    // In production, send via SMS provider (Orange/MTN)
-    // For demo, return the code directly
+    // ─── Envoi du SMS ─────────────────────────────────────────────────────
+    const demo = isDemoMode()
+
+    if (!demo) {
+      // Mode production : envoyer le SMS réellement
+      console.log(`[OTP] Envoi SMS OTP au ${normalized} (mode production)`)
+      const smsResult = await sendSMS(normalized, code)
+
+      if (!smsResult.success) {
+        console.error(
+          `[OTP] Échec d'envoi SMS au ${normalized}: ${smsResult.error}`
+        )
+        return NextResponse.json(
+          {
+            success: false,
+            error: "Impossible d'envoyer le code par SMS. Veuillez réessayer.",
+          },
+          { status: 502 }
+        )
+      }
+
+      console.log(
+        `[OTP] SMS envoyé avec succès au ${normalized} (ID: ${smsResult.messageId})`
+      )
+    } else {
+      // Mode démonstration : afficher le code dans les logs
+      console.log(`[OTP] Mode démo — code OTP pour ${normalized}: ${code}`)
+    }
+
+    // ─── Réponse ──────────────────────────────────────────────────────────
+    const responseData: {
+      message: string
+      code?: string
+      expiresIn: number
+      demo?: boolean
+    } = {
+      message: `Code OTP envoye au ${normalized}`,
+      expiresIn: 300,
+    }
+
+    // Inclure le code uniquement en mode démonstration
+    if (demo) {
+      responseData.code = entry.code
+      responseData.demo = true
+    }
+
     return NextResponse.json({
       success: true,
-      data: {
-        message: `Code OTP envoye au ${normalized}`,
-        // Demo: include code in response
-        code: entry.code,
-        expiresIn: 300,
-      },
+      data: responseData,
     })
   } catch (error: unknown) {
     if (error instanceof z.ZodError) {

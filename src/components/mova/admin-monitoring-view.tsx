@@ -182,7 +182,7 @@ function getStatusBadge(status: string): { label: string; className: string } {
 // ──────────────────────────────────────────────
 
 export default function AdminMonitoringView() {
-  const { goBack, user, token } = useAppStore()
+  const { goBack, user } = useAppStore()
 
   // Data state
   const [healthData, setHealthData] = useState<HealthData | null>(null)
@@ -208,7 +208,6 @@ export default function AdminMonitoringView() {
   const fetchHealth = useCallback(async () => {
     try {
       const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-      if (token) headers['Authorization'] = `Bearer ${token}`
       if (user?.role) headers['x-user-role'] = user.role
 
       const res = await fetch('/api/mova/health', { headers })
@@ -219,12 +218,12 @@ export default function AdminMonitoringView() {
     } catch {
       // Silently fail for health — it's non-critical
     }
-  }, [token, user?.role])
+  }, [user?.role])
 
   const fetchMonitoring = useCallback(async () => {
     try {
       const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-      if (token) headers['Authorization'] = `Bearer ${token}`
+      
       if (user?.role) headers['x-user-role'] = user.role
 
       const res = await fetch('/api/mova/admin/monitoring', { headers })
@@ -241,7 +240,7 @@ export default function AdminMonitoringView() {
     } finally {
       setIsLoading(false)
     }
-  }, [token, user?.role])
+  }, [user?.role])
 
   // ── Initial load + polling ──
 
@@ -274,7 +273,7 @@ export default function AdminMonitoringView() {
   const handleRetryAllFailed = async () => {
     try {
       const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-      if (token) headers['Authorization'] = `Bearer ${token}`
+      
       if (user?.role) headers['x-user-role'] = user.role
 
       const res = await fetch('/api/mova/admin/monitoring/retry-failed', {

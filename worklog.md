@@ -5421,3 +5421,293 @@ Improve the MOVA marketplace view with better UX: category-specific image placeh
 - `bun run lint`: 0 errors, 0 warnings
 - Dev server compiles successfully
 - All existing API integration preserved
+
+---
+## Task ID: 3-4 - infrastructure-hardening
+### Work Task
+Consolidate middleware rate limiting to use AdvancedRateLimiter, improve Dockerfile with non-root user, update .env.example with Phase 3 vars, and create .dockerignore.
+
+### Work Summary
+
+**1. Middleware Rate Limiting Consolidation (`src/middleware.ts`):**
+- Removed all inline rate limiting code: `rateLimitMap` Map, `RATE_LIMIT_WINDOW`/`RATE_LIMIT_MAX`/`API_RATE_LIMIT`/`AUTH_RATE_LIMIT` constants, `checkRateLimit()` function, and the lazy cleanup interval logic
+- Added import of `rateLimiter` singleton from `@/lib/rate-limit-advanced`
+- Replaced inline rate limiting with `rateLimiter.checkRequest(request, prefix, options)`:
+  - Auth routes (`/api/mova/auth`): prefix `'login:'`, max 5 requests/60s (brute-force protection)
+  - API routes (`/api/`): prefix `'api:'`, max 30 requests/60s
+  - General: prefix `'ip:'`, max 100 requests/60s
+- Wrapped rate limiting in try/catch (fail-open): if the rate limiter throws, the request passes through
+- Dynamic `Retry-After` header calculated from `rateLimitResult.resetAt`
+- ALL other middleware functionality preserved: security headers (X-Content-Type-Options, X-Frame-Options, HSTS, CSP), CORS, JWT auth, cache-control, public/admin route detection, OPTIONS handling
+- File reduced from 265 to 260 lines
+
+**2. Dockerfile Improvements (`Dockerfile`):**
+- Added non-root user for security: `addgroup --system --gid 1001 nodejs` and `adduser --system --uid 1001 nextjs`
+- Added `USER nextjs` before final ENTRYPOINT
+- Added `chown -R nextjs:nodejs /app` to ensure proper file permissions
+- Changed healthcheck URL from `/` to `/api/mova/health` (application-specific health endpoint)
+- Multi-stage build structure preserved (base, deps, prisma, builder, production)
+
+**3. .env.example Phase 3 Variables (`.env.example`):**
+- Added Phase 3 section with clear header comment
+- Redis: `REDIS_URL`, `REDIS_PREFIX`
+- Database pool: `DB_POOL_SIZE`, `DB_POOL_TIMEOUT`
+- Sentry error monitoring: `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `NEXT_PUBLIC_SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_ENVIRONMENT`
+- Logging: `LOG_LEVEL`, `LOG_FILE`
+- Rate limiting global override: `RATE_LIMIT_MAX`, `RATE_LIMIT_WINDOW_MS`
+
+**4. .dockerignore Created (`.dockerignore`):**
+- Excluded: node_modules, .next, .git, .gitignore, .env variants, __tests__, coverage, *.md, LICENSE, .vscode, .idea
+
+**Verification:**
+- `npm run lint`: 0 new errors (2 pre-existing in mtn-momo.ts and orange-money.ts)
+- Dev server: Running on port 3000, no compilation errors
+- All French comments preserved, TypeScript compatible
+---
+## Task ID: 4-2c - i18n-beta-keys-settings-fix-og-image
+### Work Task
+Add i18n beta onboarding keys to all three language objects (fr, pul, sus), fix settings-view language selector to match actual i18n locales, and add og:image + Twitter card meta tags to layout.tsx.
+
+### Work Summary
+
+**1. i18n.ts — Added 18 beta onboarding keys to all 3 locales (fr, pul, sus):**
+- File: `src/lib/mova/i18n.ts`
+- Keys added: beta.welcome_title, beta.welcome_subtitle, beta.features_title, beta.code_title, beta.code_placeholder, beta.code_hint, beta.code_request, beta.code_invalid, beta.code_valid, beta.profile_title, beta.profile_name, beta.profile_phone, beta.profile_zone, beta.profile_terms, beta.profile_submit, beta.profile_name_placeholder, beta.profile_phone_placeholder
+- French translations match the specification exactly
+- Pular (Fulani/Fula) translations use authentic Guinean Fula language patterns with proper diacritics (ɓ, ɗ, ƴ, ɲ)
+- Susu translations use common Susu language patterns spoken in Guinea
+
+**2. settings-view.tsx — Fixed language selector:**
+- File: `src/components/mova/settings-view.tsx`
+- Removed `en` (English) and `ar` (Arabic) options from language selector
+- Updated to match actual i18n locales: `fr` (Francais), `pul` (Pular), `sus` (Susu)
+- Connected `setLocale()` from Zustand store so language selection actually triggers i18n system
+- Added `locale` and `setLocale` to destructured `useAppStore()` call
+- Language change now persists via both localStorage (`mova_settings`) and Zustand store (`mova-locale`)
+
+**3. layout.tsx — Added OpenGraph and Twitter card meta tags:**
+- File: `src/app/layout.tsx`
+- Added `og:image` (mova-logo.png), `og:image:width` (512), `og:image:height` (512), `og:image:alt`
+- Added `twitter:card` (summary), `twitter:title`, `twitter:description`, `twitter:image`
+
+**Verification:**
+- `npm run lint`: 0 new errors (2 pre-existing errors in unrelated provider files)
+- Dev server: Running successfully on port 3000
+- All existing functionality preserved
+
+---
+## Task ID: LIVE-RIDE-TRACKER - live-ride-tracker
+### Work Task
+Create a real-time ride tracking overlay component (`/src/components/mova/live-ride-tracker.tsx`) for the MOVA ride-hailing app. The component displays driver info, real-time ETA countdown, distance remaining, ride status, and action buttons in a glass morphism bottom overlay.
+
+### Work Summary
+Created `/src/components/mova/live-ride-tracker.tsx` (~416 lines) with the following architecture:
+
+**Export:**
+- `LiveRideTracker` (default) — Real-time ride tracking overlay component
+
+**Props Interface:**
+- `driverName: string`, `vehicleType: string`, `vehiclePlate: string`, `driverRating: number`
+- `driverPhone?: string`, `status: 'accepted' | 'in_progress' | 'arriving'`
+- `etaSeconds: number`, `distanceRemaining: number`
+- `pickupAddress?: string`, `dropoffAddress?: string`
+- `onCancelRide?: () => void`, `onCallDriver?: () => void`, `onShareTrip?: () => void`
+
+**Features:**
+1. **Two-state UI**: Compact (default) shows driver avatar, name, ETA, status badge. Expanded (tap) shows full details with addresses and action buttons.
+2. **Real-time countdown timer**: useEffect + setInterval ticking every second. Formats as "X min" (>60s), "X sec" (<60s), "Arrivee imminente" (<30s), "Arrive" (0).
+3. **Status labels (French)**:
+   - `accepted`: "En route vers vous" with Car icon, blue color
+   - `in_progress`: "Course en cours" with Navigation icon, emerald color
+   - `arriving`: "Arrivee imminente" with Route icon, amber color
+4. **Glass morphism styling**: backdrop-blur-xl, semi-transparent background, border
+5. **Fixed positioning**: Bottom of screen on mobile (z-50), centered max-w-md on desktop with bottom margin
+6. **Expand/collapse animation**: framer-motion AnimatePresence with opacity + height transition
+7. **Pulsing status dot**: Animated pulse on driver avatar indicating live tracking
+8. **ETA + Distance stats grid**: Two cards showing remaining time (color-coded) and distance
+9. **Pickup/Dropoff addresses**: Visual route with green/red dots and dashed connector line
+10. **Action buttons**: Appeler (emerald outline), Partager (outline), Annuler (destructive)
+11. **Progress bar**: Animated width bar at bottom reflecting ride progress (30%/60%/100% by status)
+12. **Dark mode**: Full dark: variants on all color classes
+
+**Technical Details:**
+- `'use client'` directive for client component
+- shadcn/ui: Button, Badge, Avatar, AvatarFallback, Separator
+- framer-motion: motion, AnimatePresence for animations
+- Lucide icons: Car, Navigation, Phone, Share2, X, ChevronUp, Clock, MapPin, Star, Route
+- useCallback for stable handler references
+- useRef for interval cleanup
+- Responsive: pointer-events-none wrapper with pointer-events-auto inner for map overlay compatibility
+- Zero ESLint errors
+
+**Verification:** `npx eslint src/components/mova/live-ride-tracker.tsx` passes with zero errors/warnings.
+
+---
+Task ID: REALTIME-1 - Real-time Ride & Driver Tracking
+Agent: Multi-agent (6 parallel full-stack-developer agents)
+Task: Implement true real-time ride tracking and driver position updates for MOVA
+
+Work Log:
+- **Tracking Service (mini-services/tracking-service/index.ts)** — Major upgrade:
+  - Added passenger zone subscription system (passenger:subscribe-zone / unsubscribe-zone)
+  - Added periodic driver position broadcast every 3 seconds (replaces 15s polling)
+  - Added heading/bearing calculation between GPS positions (0-360°)
+  - Enhanced ride:track event with ETA (distanceRemaining + etaSeconds at 30 km/h avg)
+  - Added DriverInfo.heading and lastLocationUpdate fields
+  - Stats logging now includes subscribed passenger counts per zone
+  - Cleanup on disconnect removes passengers from zone subscriptions
+
+- **Tracking Provider (src/components/mova/tracking-provider.tsx)** — Enhanced:
+  - Added driverPositions Map state for all nearby drivers
+  - Added rideEta state for real-time ETA tracking
+  - Added driver:positions event listener (bulk updates from server)
+  - Added ride:eta event listener (standalone ETA updates)
+  - Added subscribeToZone() and unsubscribeFromZone() methods
+  - Auto zone subscription on joinAsPassenger (defaults to Kaloum)
+  - Enhanced handleRideTrack to parse heading, etaSeconds, distanceRemaining
+
+- **use-smooth-position.ts (NEW)** — Created interpolation hook:
+  - requestAnimationFrame-based 60fps smooth animation
+  - 3 easing functions: linear, ease-out, ease-in-out
+  - Geographic heading calculation (bearing 0-360°)
+  - Smart first-position handling (immediate snap, no animation from 0,0)
+  - Proper cleanup on unmount
+
+- **live-ride-tracker.tsx (NEW)** — Created live ride overlay component:
+  - Two-state UI: Compact (bottom bar) and Expanded (full details on tap)
+  - Real-time ETA countdown (Arrivee imminente / X sec / X min)
+  - Status badges: En route vers vous / Course en cours / Arrivee imminente
+  - Glass morphism (backdrop-blur-xl)
+  - Driver actions: Appeler, Partager, Annuler
+  - Framer Motion animations, responsive design
+  - Dark mode compatible
+
+- **mova-map.tsx** — Enhanced with real-time features:
+  - New props: assignedDriverLocation, rideEta, showRideProgress
+  - SmoothDriverMarker component with heading direction indicator
+  - Assigned driver marker (larger, pulsing, "VOTRE CHAUFFEUR" label)
+  - Ride ETA overlay (Arrivee dans X min + X km restant)
+  - CSS for new marker types
+
+- **driver-view.tsx** — GPS broadcast optimized:
+  - Reduced GPS broadcast from 5000ms to 1500ms (1.5 seconds)
+  - Removed nearby drivers polling (replaced by WebSocket push)
+  - Tighter GPS accuracy: maximumAge 10000→2000, timeout 15000→10000
+
+- **passenger-view.tsx** — Live tracker integration:
+  - Added LiveRideTracker component during active ride phase
+  - Passed assignedDriverLocation from tracking.driverLocation to map
+  - Show ride progress overlay during active/searching phases
+  - Wired up cancel, call driver, and share trip actions
+
+- **use-tracking.ts** — New types and methods:
+  - Added DriverPosition, RideEta, DriverPositionsEvent interfaces
+  - Added onDriverPositions and onRideEta event listeners
+  - Added subscribeToZone() and unsubscribeFromZone() methods
+  - Exposed driverLocation from context
+
+Stage Summary:
+- 8 files modified/created for real-time tracking
+- 0 new TypeScript errors (all 65 errors are pre-existing)
+- GPS broadcast: 5s → 1.5s (3.3x faster)
+- Nearby drivers: 15s polling → 3s WebSocket push (5x faster)
+- Smooth marker interpolation at 60fps
+- Real-time ETA and distance during active rides
+- Live ride tracker overlay for passengers
+
+---
+## Task ID: ARRIVING-STATUS - frontend-tracking-enhancements
+### Work Task
+Update frontend components to handle the new "arriving" status emitted by the enhanced tracking service: live-ride-tracker UI enhancements, tracking-provider event handlers for ride:restored and driver:stale, and use-tracking hook type additions.
+
+### Work Summary
+
+**Files Modified:**
+
+1. **`src/components/mova/live-ride-tracker.tsx`** (2 edits):
+   - Changed arriving status progress bar from 100% to 90% (lines 402-403)
+   - Added pulsing ring indicator around ETA display when status is "arriving" (lines 240-248): uses `animate-ping` with `bg-amber-400/30 dark:bg-amber-500/20` for attention-drawing effect, with relative positioning and `-m-1.5` margin for proper sizing
+
+2. **`src/components/mova/tracking-provider.tsx`** (8 edits):
+   - Added `lastWarning: string | null` to `TrackingContextValue` interface
+   - Added `clearWarning: () => void` to `TrackingContextValue` interface
+   - Added `onRideRestored: "ride:restored"` and `onDriverStale: "driver:stale"` to `EVENT_MAP`
+   - Added `lastWarning` state (`useState<string | null>(null)`)
+   - Added `ride:restored` socket event handler: restores currentRideId, currentRideStatus, assignedDriver (with all driver/passenger fields), and driverLocation from payload
+   - Added `driver:stale` socket event handler: sets `lastWarning` with server message or French default "Le conducteur n'a pas envoye de position recemment. Veuillez patienter."
+   - Added `clearWarning` callback
+   - Exposed `lastWarning` and `clearWarning` in context value and fallback
+
+3. **`src/hooks/use-tracking.ts`** (4 edits):
+   - Added `RideRestoredData` interface with fields: rideId, status, driverId?, driverName?, driverLat?, driverLng?, vehicleType?, vehiclePlate?, passengerId?, passengerName?
+   - Added `onRideRestored?: (data: RideRestoredData) => void` to `TrackingEventListeners`
+   - Added `lastWarning: string | null` and `clearWarning: () => void` to `UseTrackingReturn`
+   - Exposed `lastWarning` and `clearWarning` in the hook return object
+
+**Verification:**
+- `npm run lint`: 0 errors in modified files (2 pre-existing errors in unrelated mtn-momo.ts and orange-money.ts)
+- Dev server running: Ready in 979ms, no compilation issues
+- All existing functionality preserved
+
+---
+## Task ID: SOCKET-AUTH - socket-auth-middleware
+### Work Task
+Add JWT authentication middleware to the MOVA tracking service to secure Socket.IO connections, preventing unauthenticated access.
+
+### Work Summary
+
+**Files Created:**
+1. `mini-services/tracking-service/auth.ts` (105 lines) — Self-contained JWT auth module
+
+**Files Modified:**
+2. `mini-services/tracking-service/index.ts` — Added auth middleware + secured join handlers
+3. `mini-services/tracking-service/package.json` — Added `jose` dependency
+4. `src/components/mova/tracking-provider.tsx` — Sends JWT token + role in socket handshake
+
+**1. auth.ts (new file):**
+- `AuthPayload` interface: `{ userId, role, phone?, name? }`
+- `verifySocketToken(token)`: Uses `jose.jwtVerify` with HS256 algorithm and `JWT_SECRET` env var. Extracts userId/role/phone/name from JWT payload. Validates role is one of: passenger, driver, admin. Returns null on any failure.
+- `isDemoMode()`: Checks `DEMO_MODE=true` env var
+- `createDemoAuthPayload(socketId, role)`: Generates synthetic identity for demo mode (`demo-{role}-{socketId}`)
+
+**2. index.ts changes:**
+- Added import of `verifySocketToken`, `isDemoMode`, `createDemoAuthPayload`, `AuthPayload` from `./auth`
+- Added `io.use()` middleware (lines 1844-1895) BEFORE `io.on('connection', ...)`:
+  - DEMO_MODE bypass: if no token and DEMO_MODE=true, creates synthetic auth payload
+  - Rejects connections without token (non-demo): "Authentication required"
+  - Verifies JWT token: "Invalid or expired token" on failure
+  - Validates claimed role matches token role: "Role mismatch" if they differ
+  - Stores `socket.data.auth = payload` for downstream handlers
+  - Structured logging for all auth events
+- Updated `handleDriverJoin()`:
+  - Reads `socket.data.auth` to get authenticated user info
+  - Role validation: rejects non-driver roles from joining as driver
+  - Uses `auth.userId` as driverId (no longer trusts client-provided driverId)
+  - Falls back to `auth.name` for display name
+  - Updated required fields validation (removed driverId requirement)
+- Updated `handlePassengerJoin()`:
+  - Reads `socket.data.auth` to get authenticated user info
+  - Role validation: rejects non-passenger roles from joining as passenger
+  - Uses `auth.userId` as passengerId (no longer trusts client-provided passengerId)
+  - Falls back to `auth.name` for display name
+  - Removed passengerId required field check (now comes from auth)
+- Enhanced `io.on('connection', ...)` handler to log auth identity
+
+**3. package.json:**
+- Added `"jose": "^6.0.11"` to dependencies (installed via `bun install`)
+
+**4. tracking-provider.tsx changes:**
+- Added `token` and `user` selectors from `useAppStore`
+- Socket connection now sends `auth: { token, role }` in handshake config
+- useEffect dependency array updated to include `token` and `user` for reconnection when auth changes
+
+**Security improvements:**
+- No more unauthenticated connections (except DEMO_MODE for development)
+- Driver/passenger identity comes from verified JWT, not client-provided IDs
+- Role-based access control: drivers can't impersonate passengers and vice versa
+- Token expiration is enforced by jose's jwtVerify
+
+**Backward compatibility:**
+- DEMO_MODE=true bypasses auth entirely (existing dev workflow preserved)
+- All existing event handlers continue to work
+- Frontend gracefully handles auth errors via existing `connect_error` handler

@@ -45,7 +45,7 @@ import {
 } from 'lucide-react'
 
 export default function SettingsView() {
-  const { goBack, logout } = useAppStore()
+  const { goBack, logout, locale, setLocale } = useAppStore()
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const [deleteConfirmText, setDeleteConfirmText] = useState('')
   const [showTerms, setShowTerms] = useState(false)
@@ -152,8 +152,8 @@ export default function SettingsView() {
 
   const languageNames: Record<string, string> = {
     fr: 'Francais',
-    en: 'English',
-    ar: 'العربية',
+    pul: 'Pular',
+    sus: 'Susu',
   }
 
   return (
@@ -371,6 +371,7 @@ export default function SettingsView() {
             <CardContent className="space-y-2">
               <Select value={language} onValueChange={(val) => {
                 setLanguage(val)
+                setLocale(val as 'fr' | 'pul' | 'sus')
                 toast.success(`Langue changee : ${languageNames[val]}`)
               }}>
                 <SelectTrigger className="w-full">
@@ -378,8 +379,8 @@ export default function SettingsView() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="fr">Francais</SelectItem>
-                  <SelectItem value="en">English</SelectItem>
-                  <SelectItem value="ar">العربية</SelectItem>
+                  <SelectItem value="pul">Pular</SelectItem>
+                  <SelectItem value="sus">Susu</SelectItem>
                 </SelectContent>
               </Select>
             </CardContent>

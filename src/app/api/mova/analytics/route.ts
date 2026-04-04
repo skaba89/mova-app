@@ -1,11 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { Prisma } from '@prisma/client';
 
 export const runtime = 'nodejs';
 
 export async function GET(_request: NextRequest) {
   try {
+    // Date range: last 7 days for revenue charts (BUG-009 fix)
+    const sevenDaysAgo = new Date();
+    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+    sevenDaysAgo.setHours(0, 0, 0, 0);
+
     // Run all queries in parallel for performance
     const [
       totalRides,
@@ -14,8 +18,9 @@ export async function GET(_request: NextRequest) {
       totalRevenueResult,
       averageRatingResult,
       recentRides,
-      allPayments,
+      paymentsByDay,
       ridesByStatusData,
+      ridesByZoneData,
     ] = await Promise.all([
       // Total rides
       db.ride.count(),
@@ -48,10 +53,11 @@ export async function GET(_request: NextRequest) {
         orderBy: { createdAt: 'desc' },
       }),
 
-      // All completed payments for revenue chart
-      db.payment.findMany({
-        where: { status: 'completed' },
-        select: { amount: true, createdAt: true },
+      // Revenue per day for last 7 days using groupBy (BUG-009 fix)
+      db.payment.groupBy({
+        by: ['createdAt'],
+        where: { status: 'completed', createdAt: { gte: sevenDaysAgo } },
+        _sum: { amount: true },
       }),
 
       // Rides grouped by status
@@ -59,21 +65,20 @@ export async function GET(_request: NextRequest) {
         by: ['status'],
         _count: { status: true },
       }),
+
+      // Rides by zone using groupBy (PERF fix)
+      db.ride.groupBy({
+        by: ['pickupZone'],
+        _count: { pickupZone: true },
+      }),
     ]);
 
-    // Revenue by day (last 7 days)
-    const sevenDaysAgo = new Date();
-    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
-
-    const recentPayments = allPayments.filter(
-      (p) => p.createdAt >= sevenDaysAgo
-    );
-
+    // Revenue by day - aggregate already filtered at DB level
     const revenueByDayMap = new Map<string, number>();
-    recentPayments.forEach((payment) => {
-      const day = payment.createdAt.toISOString().split('T')[0];
+    paymentsByDay.forEach((item) => {
+      const day = item.createdAt.toISOString().split('T')[0];
       const current = revenueByDayMap.get(day) || 0;
-      revenueByDayMap.set(day, current + payment.amount);
+      revenueByDayMap.set(day, current + (item._sum.amount || 0));
     });
 
     // Fill in missing days
@@ -95,22 +100,12 @@ export async function GET(_request: NextRequest) {
     }));
 
     // Rides by zone
-    const allRides = await db.ride.findMany({
-      select: { pickupZone: true },
-    });
-
-    const zoneCountMap = new Map<string, number>();
-    allRides.forEach((ride) => {
-      const zone = ride.pickupZone || 'Autre';
-      zoneCountMap.set(zone, (zoneCountMap.get(zone) || 0) + 1);
-    });
-
-    const ridesByZone = Array.from(zoneCountMap.entries()).map(
-      ([zone, count]) => ({
-        zone,
-        count,
-      })
-    );
+    const ridesByZone = ridesByZoneData
+      .filter((item) => item.pickupZone)
+      .map((item) => ({
+        zone: item.pickupZone,
+        count: item._count.pickupZone,
+      }));
 
     return NextResponse.json({
       success: true,
@@ -132,9 +127,9 @@ export async function GET(_request: NextRequest) {
     });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Erreur serveur';
-    console.error('Analytics error:', error instanceof Error ? error.message : error);
+    console.error('Analytics error:', message);
     return NextResponse.json(
-      { success: false, error: 'Erreur lors de la récupération des statistiques' },
+      { success: false, error: 'Erreur lors de la recuperation des statistiques' },
       { status: 500 }
     );
   }

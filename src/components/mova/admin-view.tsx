@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, useRef } from "react"
+import { useEffect, useState, useRef, useMemo, useCallback } from "react"
 import { useTheme } from "next-themes"
 import { useAppStore, type Ride, type Zone } from "@/lib/mova/store"
 import { useAnalytics, useRides, useDrivers, useZones, useIncidents, useDeliveries, useReportIncident, useBookings, useUpdateDriver, useUpdateIncident, useUpdateZone } from "@/lib/mova/api-hooks"
@@ -18,6 +18,7 @@ import {
   IncidentSeverityChart,
 } from "@/components/mova/admin-charts"
 import { DynamicMovaMap } from "@/components/mova/mova-map"
+import AdminTrackingDashboard from "@/components/mova/admin-tracking-dashboard"
 
 // shadcn/ui
 import { Button } from "@/components/ui/button"
@@ -109,6 +110,7 @@ import {
   Calendar,
   Moon,
   Sun,
+  Radio,
 } from "lucide-react"
 
 // ──────────────────────────────────────────────
@@ -318,6 +320,7 @@ const incidentSeverityChartData = []
 
 const navItems = [
   { id: "dashboard", label: "Tableau de bord", icon: LayoutDashboard },
+  { id: "tracking", label: "Suivi temps reel", icon: Radio },
   { id: "rides", label: "Courses", icon: Car },
   { id: "users", label: "Utilisateurs", icon: Users },
   { id: "drivers", label: "Chauffeurs", icon: Shield },
@@ -743,7 +746,7 @@ function DashboardSection() {
         <Card className="hover:shadow-md transition-shadow">
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-semibold">Revenus sur 7 jours</CardTitle>
-            <CardDescription>Total : {formatCompactGNF(weeklyRevenueData.reduce((s, d) => s + d.amount, 0))}</CardDescription>
+            <CardDescription>Total : {formatCompactGNF(weeklyRevenueData.reduce((s, d) => s + (d as any).amount || 0, 0))}</CardDescription>
           </CardHeader>
           <CardContent className="p-4 pt-0">
             <RevenueChart data={weeklyRevenueData} />
@@ -3180,6 +3183,7 @@ function SettingsSection() {
 
 const sectionLabels: Record<NavItem, string> = {
   dashboard: "Tableau de bord",
+  tracking: "Suivi en temps reel",
   rides: "Gestion des courses",
   users: "Gestion des utilisateurs",
   drivers: "Gestion des chauffeurs",
@@ -3610,6 +3614,7 @@ export default function AdminView() {
               <h2 className="text-xl font-bold">{sectionLabels[activeTab]}</h2>
               <p className="text-sm text-muted-foreground">
                 {activeTab === "dashboard" && "Vue d'ensemble de l'activite MOVA en temps reel"}
+                {activeTab === "tracking" && "Suivi en direct des chauffeurs, passagers et courses via le service de tracking"}
                 {activeTab === "rides" && "Gerer et suivre toutes les courses de la plate-forme"}
                 {activeTab === "users" && "Gerer les comptes passagers et leur activite"}
                 {activeTab === "drivers" && "Gerer les chauffeurs, approbations et performances"}
@@ -3624,6 +3629,7 @@ export default function AdminView() {
 
             {/* Sections */}
             {activeTab === "dashboard" && <DashboardSection />}
+            {activeTab === "tracking" && <AdminTrackingDashboard />}
             {activeTab === "rides" && <RidesSection />}
             {activeTab === "users" && <UsersSection />}
             {activeTab === "drivers" && <DriversSection />}

@@ -27,18 +27,14 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Password validation: supports bcrypt hashes AND plain-text (seed compatibility)
-    let passwordValid = false
-    if (!user.password) {
-      // Demo users with empty password accept 'mova2024'
-      passwordValid = password === 'mova2024'
-    } else if (user.password.startsWith('$2')) {
-      // bcrypt hash
-      passwordValid = await comparePassword(password, user.password)
-    } else {
-      // Plain text (seed data compatibility)
-      passwordValid = password === user.password
+    // Password validation: bcrypt only (SEC-02 fix)
+    if (!user.password || !user.password.startsWith('$2')) {
+      return NextResponse.json(
+        { success: false, error: 'Compte non configure. Reinitialisez votre mot de passe.' },
+        { status: 401 }
+      )
     }
+    const passwordValid = await comparePassword(password, user.password)
 
     if (!passwordValid) {
       return NextResponse.json(

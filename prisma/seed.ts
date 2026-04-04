@@ -1,33 +1,34 @@
 /**
  * MOVA — Comprehensive Database Seed Script
- * Populates SQLite database with realistic Conakry, Guinea data.
+ * Populates PostgreSQL database with realistic Conakry, Guinea data.
  *
  * Run: npx tsx prisma/seed.ts
  */
 
 import { db } from '../src/lib/db'
+import bcrypt from 'bcryptjs'
 
 /* ═══════════════════════════════════════════════════════════════════════════════
-   HELPER: deterministically reset DB
+   HELPER: deterministically reset DB (PostgreSQL)
    ═══════════════════════════════════════════════════════════════════════════════ */
 async function resetDatabase() {
-  // Disable foreign keys to allow truncation in any order
-  await db.$executeRawUnsafe(`PRAGMA foreign_keys = OFF`)
+  // Disable foreign key checks, truncate all tables, re-enable
+  await db.$executeRawUnsafe(`SET session_replication_role = 'replica'`)
 
   const tablenames = await db.$queryRaw<
-    Array<{ name: string }>
-  >`SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'`
+    Array<{ tablename: string }>
+  >`SELECT tablename FROM pg_tables WHERE schemaname = 'public'`
 
-  for (const { name } of tablenames) {
+  for (const { tablename } of tablenames) {
     try {
-      await db.$executeRawUnsafe(`DELETE FROM "${name}"`)
+      await db.$executeRawUnsafe(`TRUNCATE TABLE "${tablename}" CASCADE`)
     } catch {
-      // skip tables that error on delete (sqlite_sequence etc.)
+      // skip tables that error on truncate
     }
   }
 
-  // Re-enable foreign keys
-  await db.$executeRawUnsafe(`PRAGMA foreign_keys = ON`)
+  // Re-enable foreign key checks
+  await db.$executeRawUnsafe(`SET session_replication_role = 'origin'`)
   console.log('[seed] Database cleared')
 }
 
@@ -309,11 +310,12 @@ async function main() {
   // Reset DB
   await resetDatabase()
 
-  // --- 1. USERS ---
+  // --- 1. USERS (SEC-02 fix: hash passwords with bcrypt) ---
   console.log('\n[1/13] Creating users...')
   const userMap = new Map<string, string>()
   for (const u of users) {
-    const created = await db.user.create({ data: u })
+    const hashedPassword = await bcrypt.hash(u.password, 10)
+    const created = await db.user.create({ data: { ...u, password: hashedPassword } })
     userMap.set(u.phone, created.id)
     console.log(`  + ${u.name} (${u.role})`)
   }

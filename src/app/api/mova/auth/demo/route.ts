@@ -25,6 +25,14 @@ const DEMO_USERS = {
 } as const
 
 export async function POST(request: NextRequest) {
+  // DEMO_MODE must be explicitly enabled via environment variable
+  if (process.env.DEMO_MODE !== 'true') {
+    return NextResponse.json(
+      { success: false, error: 'Le mode démo est désactivé.' },
+      { status: 403 }
+    )
+  }
+
   try {
     const body = await request.json()
     const { role } = demoSchema.parse(body)
@@ -49,19 +57,24 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Verify demo password (supports plain text seed data and bcrypt hashes)
+    // Verify demo password properly (no bypass)
     let passwordValid = false
     if (!user.password) {
-      passwordValid = (demoCreds.password as string) === 'mova2024'
+      // No password set — only allow with a known demo seed password
+      passwordValid = false
     } else if (user.password.startsWith('$2')) {
+      // bcrypt hash
       passwordValid = await comparePassword(demoCreds.password, user.password)
     } else {
+      // Plaintext (legacy seed data) — still match
       passwordValid = demoCreds.password === user.password
     }
 
-    // Accept anyway for demo mode — seed might have different password
     if (!passwordValid) {
-      console.warn(`Demo login: password mismatch for ${demoCreds.email}, proceeding anyway`)
+      return NextResponse.json(
+        { success: false, error: 'Mot de passe demo incorrect. Verifiez le seed.' },
+        { status: 401 }
+      )
     }
 
     // Sign JWT
@@ -80,6 +93,7 @@ export async function POST(request: NextRequest) {
         token,
         user: safeUser,
       },
+      isDemo: true, // Flag for client to know this is a demo session
     })
   } catch (error: unknown) {
     if (error instanceof z.ZodError) {

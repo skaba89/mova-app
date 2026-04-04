@@ -18,33 +18,53 @@ export default function PwaInstall() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null)
   const [showBanner, setShowBanner] = useState(false)
   const [dismissed, setDismissed] = useState(false)
+  const [isInstalled, setIsInstalled] = useState(false)
 
   useEffect(() => {
-    // Check if user previously dismissed the banner (external system: localStorage)
+    // Vérifier si l'utilisateur a déjà installé la PWA
+    const wasInstalled = localStorage.getItem('mova_pwa_installed')
+    if (wasInstalled) {
+      queueMicrotask(() => setIsInstalled(true))
+      return
+    }
+
+    // Vérifier si l'utilisateur a déjà fermé la bannière
     const wasDismissed = localStorage.getItem('mova_pwa_dismissed')
     if (wasDismissed) {
       queueMicrotask(() => setDismissed(true))
       return
     }
 
-    // Subscribe for beforeinstallprompt events from the browser
+    // Abonnement à l'événement beforeinstallprompt du navigateur
     const handler = (e: Event) => {
       e.preventDefault()
       setDeferredPrompt(e as BeforeInstallPromptEvent)
-      // Show the custom banner after a brief delay
+      // Afficher la bannière personnalisée après un court délai
       setTimeout(() => setShowBanner(true), 3000)
     }
 
+    // Écouter l'événement appinstalled pour nettoyer l'état
+    const installedHandler = () => {
+      setIsInstalled(true)
+      setShowBanner(false)
+      setDeferredPrompt(null)
+      localStorage.setItem('mova_pwa_installed', 'true')
+      // Supprimer l'écouteur beforeinstallprompt car l'app est installée
+      window.removeEventListener('beforeinstallprompt', handler)
+    }
+
     window.addEventListener('beforeinstallprompt', handler)
+    window.addEventListener('appinstalled', installedHandler)
 
     return () => {
       window.removeEventListener('beforeinstallprompt', handler)
+      window.removeEventListener('appinstalled', installedHandler)
     }
   }, [])
 
-  // Auto-prompt after 30 seconds if still not installed and not dismissed
+  // Invitation automatique après 30s si non installé et non fermé
   useEffect(() => {
-    if (dismissed || !deferredPrompt) return
+    if (dismissed || !deferredPrompt || isInstalled) return
 
     const timer = setTimeout(() => {
       if (!localStorage.getItem('mova_pwa_installed')) {
@@ -53,7 +73,7 @@ export default function PwaInstall() {
     }, 30000)
 
     return () => clearTimeout(timer)
-  }, [deferredPrompt, dismissed])
+  }, [deferredPrompt, dismissed, isInstalled])
 
   const handleInstall = useCallback(async () => {
     if (!deferredPrompt) return
@@ -79,8 +99,8 @@ export default function PwaInstall() {
     localStorage.setItem('mova_pwa_dismissed', 'true')
   }, [])
 
-  // Don't render if: no prompt available, dismissed, or already installed
-  if (!deferredPrompt || dismissed || !showBanner) return null
+  // Ne pas afficher si: pas de prompt, fermé, déjà installé ou bannière masquée
+  if (!deferredPrompt || dismissed || isInstalled || !showBanner) return null
 
   return (
     <div className="fixed bottom-4 left-4 right-4 z-50 mx-auto max-w-md animate-[mova-slide-up_0.3s_ease-out] md:bottom-6 md:left-1/2 md:right-auto md:-translate-x-1/2">

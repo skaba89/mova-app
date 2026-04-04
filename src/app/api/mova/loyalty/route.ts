@@ -222,7 +222,7 @@ export async function POST(request: NextRequest) {
 
     // Create streak bonus transaction if applicable (every 5 consecutive days)
     let streakBonusPoints = 0;
-    let streakTx = null;
+    let streakTx: { id: string; createdAt: Date; type: string; description: string; points: number; profileId: string } | null = null;
     if (action === 'ride_completed' && streak > 0 && streak % 5 === 0) {
       streakBonusPoints = ACTION_POINTS.streak_bonus;
       streakTx = await db.loyaltyTransaction.create({

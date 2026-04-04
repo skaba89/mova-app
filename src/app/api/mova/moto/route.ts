@@ -175,11 +175,11 @@ export async function POST(request: NextRequest) {
 
     const distanceKm = distance
       ? parseFloat(distance)
-      : fareEstimate.distance || getDistance(pickupZone, dropoffZone);
+      : (fareEstimate as any).distance || getDistance(pickupZone, dropoffZone);
 
     const durationMin = duration
       ? parseInt(duration, 10)
-      : fareEstimate.duration || getDuration(distanceKm);
+      : (fareEstimate as any).duration || getDuration(distanceKm);
 
     // Build ride data — use userId from headers
     const rideData: Record<string, unknown> = {
@@ -213,7 +213,7 @@ export async function POST(request: NextRequest) {
     }
 
     const ride = await db.ride.create({
-      data: rideData,
+      data: rideData as any,
       include: {
         passenger: {
           select: { id: true, name: true, phone: true, avatar: true, rating: true },

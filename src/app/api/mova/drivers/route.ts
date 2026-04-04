@@ -28,19 +28,19 @@ export async function GET(request: NextRequest) {
         vehicles: {
           where: { isActive: true },
         },
-        ridesAsDriver: {
-          where: { status: 'completed' },
-          select: { id: true },
+        _count: {
+          select: {
+            ridesAsDriver: { where: { status: 'completed' } },
+          },
         },
       },
       orderBy: { rating: 'desc' },
     });
 
-    // Add computed ride count
+    // Use _count instead of loading all ride records (BUG-008 fix)
     const enrichedDrivers = drivers.map((driver) => ({
       ...driver,
-      completedRides: driver.ridesAsDriver.length,
-      ridesAsDriver: undefined,
+      completedRides: driver._count.ridesAsDriver,
     }));
 
     return NextResponse.json({ success: true, data: enrichedDrivers });

@@ -581,7 +581,7 @@ export default function DeliveryView() {
     }
 
     // Add to local list and persist
-    const updatedMerchants = [...merchants, newMerchant]
+    const updatedMerchants = [...merchants, newMerchant as MerchantItem]
     setMerchants(updatedMerchants)
     try {
       localStorage.setItem("mova_merchants", JSON.stringify(updatedMerchants))
@@ -1565,7 +1565,7 @@ export default function DeliveryView() {
               <div className="space-y-3">
                 <h3 className="font-semibold text-sm text-muted-foreground">Commerçants prévus</h3>
                 {merchants.map((merchant, i) => {
-                  const m = merchant as Record<string, unknown>
+                  const m = merchant as unknown as Record<string, unknown>
                   const MIcon = typeof m.icon === 'function' ? (m.icon as React.ElementType) : Store
                   const mName = String(m.name ?? "")
                   const mDesc = String(m.description ?? m.type ?? "")

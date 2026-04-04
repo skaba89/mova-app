@@ -50,6 +50,14 @@ export default function RootLayout({
         <link rel="manifest" href="/manifest.json" />
         <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
         <link rel="apple-touch-icon" href="/icons/icon.svg" />
+        <meta property="og:image" content="/mova-logo.png" />
+        <meta property="og:image:width" content="512" />
+        <meta property="og:image:height" content="512" />
+        <meta property="og:image:alt" content="MOVA - Super-App Mobilite Africaine" />
+        <meta name="twitter:card" content="summary" />
+        <meta name="twitter:title" content="MOVA — Super-App Mobilite Africaine" />
+        <meta name="twitter:description" content="VTC, livraison, paiement mobile et plus — tout dans une seule app a Conakry, Guinee" />
+        <meta name="twitter:image" content="/mova-logo.png" />
       </head>
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased bg-background text-foreground`}
