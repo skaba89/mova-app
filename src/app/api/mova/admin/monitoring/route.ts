@@ -166,21 +166,25 @@ export async function GET(request: NextRequest) {
     // We look for keys matching pattern 'resp:*' if they exist
     let slowEndpoints: Array<{ path: string; method: string; avgMs: number; calls: number }> = [];
     try {
-      const responseTimeKeys = cache.keys('resp:*');
-      slowEndpoints = responseTimeKeys
-        .map((key) => {
-          const data = cache.get<{ path: string; method: string; totalMs: number; calls: number }>(key);
-          if (!data || data.calls === 0) return null;
-          return {
-            path: data.path,
-            method: data.method,
-            avgMs: Math.round((data.totalMs / data.calls) * 100) / 100,
-            calls: data.calls,
-          };
-        })
-        .filter((e): e is NonNullable<typeof e> => e !== null)
-        .sort((a, b) => b.avgMs - a.avgMs)
-        .slice(0, 10);
+      const responseTimeKeys = await cache.keys('resp:*');
+      if (responseTimeKeys && responseTimeKeys.length > 0) {
+        const entries = await Promise.all(
+          responseTimeKeys.map(async (key) => {
+            const data = await cache.get<{ path: string; method: string; totalMs: number; calls: number }>(key);
+            if (!data || data.calls === 0) return null;
+            return {
+              path: data.path,
+              method: data.method,
+              avgMs: Math.round((data.totalMs / data.calls) * 100) / 100,
+              calls: data.calls,
+            };
+          })
+        );
+        slowEndpoints = entries
+          .filter((e): e is NonNullable<typeof e> => e !== null)
+          .sort((a, b) => b.avgMs - a.avgMs)
+          .slice(0, 10);
+      }
     } catch {
       // No response time tracking data
     }
