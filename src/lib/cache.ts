@@ -600,6 +600,11 @@ export class CacheManager {
     memStore.delete(this.ns(key));
   }
 
+  /** Synchronous keys — operates on in-memory store only */
+  keysSync(pattern?: string): string[] {
+    return this.keysInMemory(pattern);
+  }
+
   private incrInMemory(key: string): number {
     ensureCleanup();
     const nsKey = this.ns(key);

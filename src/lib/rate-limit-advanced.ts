@@ -445,9 +445,9 @@ export const rateLimiter = {
    */
   getStats(): RateLimitAdvancedStats {
     // Get all window keys
-    const windowKeys = cache.keys(`${WINDOW_PREFIX}*`);
+    const windowKeys = cache.keysSync(`${WINDOW_PREFIX}*`);
     // Get all block keys
-    const blockKeys = cache.keys(`${BLOCK_PREFIX}*`);
+    const blockKeys = cache.keysSync(`${BLOCK_PREFIX}*`);
 
     // Collect violators from window entries
     const violators: Array<{ identifier: string; violations: number; banCount: number }> = [];
@@ -499,9 +499,9 @@ export const rateLimiter = {
   resetAll(): void {
     // Clear all rate limiter cache keys
     const allKeys = [
-      ...cache.keys(`${WINDOW_PREFIX}*`),
-      ...cache.keys(`${BLOCK_PREFIX}*`),
-      ...cache.keys(`${VIOLATION_PREFIX}*`),
+      ...cache.keysSync(`${WINDOW_PREFIX}*`),
+      ...cache.keysSync(`${BLOCK_PREFIX}*`),
+      ...cache.keysSync(`${VIOLATION_PREFIX}*`),
     ];
 
     for (const key of allKeys) {
