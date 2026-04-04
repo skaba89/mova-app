@@ -36,18 +36,19 @@ function buildDatasourceUrl(baseUrl?: string): string | undefined {
 
 export const db =
   globalForPrisma.prisma ??
-  new PrismaClient({
-    log: ENABLE_QUERY_LOG ? ['query'] : [],
-    ...(process.env.NODE_ENV === 'production'
-      ? { datasourceUrl: buildDatasourceUrl() }
-      : {
-          datasources: {
-            db: {
-              url: process.env.DATABASE_URL,
-            },
+  (process.env.NODE_ENV === 'production'
+    ? new PrismaClient({
+        log: ENABLE_QUERY_LOG ? ['query'] : [],
+        datasourceUrl: buildDatasourceUrl(),
+      })
+    : new PrismaClient({
+        log: ENABLE_QUERY_LOG ? ['query'] : [],
+        datasources: {
+          db: {
+            url: process.env.DATABASE_URL,
           },
-        }),
-  })
+        },
+      }))
 
 if (process.env.NODE_ENV !== 'production') globalForPrisma.prisma = db
 
