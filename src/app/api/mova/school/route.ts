@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { db } from '@/lib/db';
 
 export const runtime = 'nodejs';
 
@@ -216,30 +217,81 @@ export async function POST(request: NextRequest) {
     // Determine default pickup time based on schedule
     const defaultPickupTime = sched === 'morning' ? '06:30' : sched === 'afternoon' ? '15:00' : '06:30';
 
-    // Generate a demo booking
-    const booking = {
-      id: `st-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-      childName,
-      school,
-      commune,
-      gradeLevel: gradeLevel || 'non-specifie',
-      schedule: sched,
-      pickupTime: pickupTime || defaultPickupTime,
-      serviceType: pkgType,
-      parentName,
-      parentPhone,
-      paymentMethod: pMethod,
-      price,
-      status: 'active',
-      startsAt: startsAt.toISOString(),
-      expiresAt: expiresAt.toISOString(),
-      createdAt: new Date().toISOString(),
-      bookingRef: `MOVA-SC-${Math.random().toString(36).substring(2, 8).toUpperCase()}`,
-    };
+    // Find or create parent user by phone
+    let user = await db.user.findUnique({ where: { phone: parentPhone } });
+    if (!user) {
+      user = await db.user.create({
+        data: {
+          name: parentName,
+          email: `${parentPhone}@mova-school.local`,
+          phone: parentPhone,
+          role: 'passenger',
+        },
+      });
+    }
+
+    const bookingRef = `MOVA-SC-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+    const finalPickupTime = pickupTime || defaultPickupTime;
+
+    // Persist school subscription as a Booking record with SCHOOL: prefix in notes
+    const booking = await db.booking.create({
+      data: {
+        passengerId: user.id,
+        vehicleType: 'school_bus',
+        pickupAddress: `Domicile - ${commune}`,
+        pickupLat: 0,
+        pickupLng: 0,
+        pickupZone: commune,
+        dropoffAddress: `${school} - ${commune}`,
+        dropoffLat: 0,
+        dropoffLng: 0,
+        dropoffZone: commune,
+        scheduledFor: startsAt,
+        estimatedFare: price,
+        notes: `SCHOOL:${JSON.stringify({
+          bookingRef,
+          childName,
+          school,
+          commune,
+          gradeLevel: gradeLevel || 'non-specifie',
+          schedule: sched,
+          pickupTime: finalPickupTime,
+          serviceType: pkgType,
+          parentName,
+          parentPhone,
+          paymentMethod: pMethod,
+          expiresAt: expiresAt.toISOString(),
+        })}`,
+        status: 'scheduled',
+      },
+      include: {
+        passenger: {
+          select: { id: true, name: true, phone: true },
+        },
+      },
+    });
 
     return NextResponse.json({
       success: true,
-      data: booking,
+      data: {
+        ...booking,
+        bookingRef,
+        childName,
+        school,
+        commune,
+        gradeLevel: gradeLevel || 'non-specifie',
+        schedule: sched,
+        pickupTime: finalPickupTime,
+        serviceType: pkgType,
+        parentName,
+        parentPhone,
+        paymentMethod: pMethod,
+        price,
+        status: 'active',
+        startsAt: startsAt.toISOString(),
+        expiresAt: expiresAt.toISOString(),
+      },
+      message: 'Inscription scolaire creee avec succes',
     }, { status: 201 });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Erreur serveur';

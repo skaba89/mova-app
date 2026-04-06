@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { db } from '@/lib/db';
 
 export const runtime = 'nodejs';
 
@@ -210,29 +211,70 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Generate a demo booking
-    const booking = {
-      id: `ic-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-      departureCity,
-      arrivalCity,
-      distance,
-      estimatedDuration: duration,
-      scheduledDate: scheduled.toISOString(),
-      vehicleType: vType,
-      seats: numSeats,
-      passengerName,
-      passengerPhone,
-      estimatedFare: fare,
-      totalFare: fare * numSeats,
-      paymentMethod: pMethod,
-      status: 'confirmed',
-      createdAt: new Date().toISOString(),
-      bookingRef: `MOVA-IC-${Math.random().toString(36).substring(2, 8).toUpperCase()}`,
-    };
+    // Find or create passenger user by phone
+    let user = await db.user.findUnique({ where: { phone: passengerPhone } });
+    if (!user) {
+      user = await db.user.create({
+        data: {
+          name: passengerName,
+          email: `${passengerPhone}@mova-intercity.local`,
+          phone: passengerPhone,
+          role: 'passenger',
+        },
+      });
+    }
+
+    const bookingRef = `MOVA-IC-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+
+    // Persist booking to database
+    const booking = await db.booking.create({
+      data: {
+        passengerId: user.id,
+        vehicleType: vType,
+        pickupAddress: departureCity,
+        pickupLat: 0,
+        pickupLng: 0,
+        pickupZone: departureCity,
+        dropoffAddress: arrivalCity,
+        dropoffLat: 0,
+        dropoffLng: 0,
+        dropoffZone: arrivalCity,
+        scheduledFor: scheduled,
+        estimatedFare: fare,
+        notes: JSON.stringify({
+          type: 'intercity',
+          bookingRef,
+          passengerName,
+          passengerPhone,
+          distance,
+          estimatedDuration: duration,
+          seats: numSeats,
+          totalFare: fare * numSeats,
+          paymentMethod: pMethod,
+        }),
+        status: 'confirmed',
+      },
+      include: {
+        passenger: {
+          select: { id: true, name: true, phone: true },
+        },
+      },
+    });
 
     return NextResponse.json({
       success: true,
-      data: booking,
+      data: {
+        ...booking,
+        bookingRef,
+        departureCity,
+        arrivalCity,
+        distance,
+        estimatedDuration: duration,
+        seats: numSeats,
+        totalFare: fare * numSeats,
+        paymentMethod: pMethod,
+      },
+      message: 'Reservation interurbaine creee avec succes',
     }, { status: 201 });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Erreur serveur';

@@ -97,6 +97,7 @@ import {
   ArrowUpRight,
   ArrowDownRight,
   CircleDot,
+  ArrowLeft,
   Wrench,
   CreditCard,
   ToggleLeft,
@@ -3204,6 +3205,7 @@ export default function AdminView() {
     user,
     logout,
     setIsLoading,
+    goBack,
   } = useAppStore()
 
   const [activeTab, setActiveTab] = useState<NavItem>("dashboard")
@@ -3472,6 +3474,14 @@ export default function AdminView() {
       <main className="flex-1 overflow-hidden flex flex-col">
         {/* Top bar */}
         <header className="flex items-center gap-4 border-b bg-card px-4 md:px-6 py-3">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-9 w-9 shrink-0"
+            onClick={goBack}
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </Button>
           <Button variant="ghost" size="icon" className="min-h-[44px] min-w-[44px] lg:hidden" onClick={() => setMobileOpen(true)}>
             <Menu className="h-5 w-5" />
           </Button>

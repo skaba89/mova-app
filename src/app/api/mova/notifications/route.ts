@@ -23,7 +23,7 @@ export async function GET(request: NextRequest) {
     const limit = Math.min(Math.max(Number(limitParam) || 50, 10), 100)
     const offset = Math.max(Number(offsetParam) || 0, 0)
 
-    const [notifications, total] = await Promise.all([
+    const [notifications, total, totalUnread] = await Promise.all([
       db.appNotification.findMany({
         where: { userId },
         orderBy: { createdAt: 'desc' },
@@ -31,6 +31,7 @@ export async function GET(request: NextRequest) {
         skip: offset,
       }),
       db.appNotification.count({ where: { userId } }),
+      db.appNotification.count({ where: { userId, read: false } }),
     ])
 
     return NextResponse.json({
@@ -45,7 +46,7 @@ export async function GET(request: NextRequest) {
           read: n.read,
           createdAt: n.createdAt.toISOString(),
         })),
-        unreadCount: notifications.filter((n) => !n.read).length,
+        unreadCount: totalUnread,
         totalCount: total,
         pagination: { limit, offset, hasMore: offset + limit < total },
       },

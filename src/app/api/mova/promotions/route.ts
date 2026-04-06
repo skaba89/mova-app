@@ -61,7 +61,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { code, userId } = body;
+    const { code, userId, amount } = body;
 
     if (!code || !userId) {
       return NextResponse.json(
@@ -117,8 +117,9 @@ export async function POST(request: NextRequest) {
     }
 
     // Calculate savings based on discount type
+    const rideAmount = amount ? Number(amount) : Number(promotion.minAmount || 0);
     let savings: number = promotion.discountType === 'percentage'
-      ? (Number(promotion.discountValue) / 100) * Number(promotion.minAmount || 0)
+      ? (Number(promotion.discountValue) / 100) * rideAmount
       : Number(promotion.discountValue);
 
     if (promotion.maxDiscount && savings > Number(promotion.maxDiscount)) {

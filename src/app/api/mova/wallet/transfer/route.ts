@@ -1,5 +1,6 @@
 export const runtime = 'nodejs';
 
+import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { validateRequest } from '@/lib/mova/auth-middleware';
@@ -10,17 +11,20 @@ export async function POST(request: NextRequest) {
     const auth = await validateRequest(request);
     if (!auth.success) return auth.response;
 
-    const body = await request.json();
-    const { fromUserId, toUserId, amount } = body;
+    // C4 fix: always use authenticated user ID, never trust body.fromUserId
+    const authenticatedUserId = auth.user.id;
 
-    if (!fromUserId || !toUserId || !amount) {
+    const body = await request.json();
+    const { toUserId, amount } = body;
+
+    if (!toUserId || !amount) {
       return NextResponse.json(
-        { success: false, error: 'L\'expéditeur, le destinataire et le montant sont requis' },
+        { success: false, error: 'Le destinataire et le montant sont requis' },
         { status: 400 }
       );
     }
 
-    if (fromUserId === toUserId) {
+    if (authenticatedUserId === toUserId) {
       return NextResponse.json(
         { success: false, error: 'Vous ne pouvez pas effectuer un transfert vers votre propre portefeuille' },
         { status: 400 }
@@ -36,7 +40,7 @@ export async function POST(request: NextRequest) {
 
     // Find or create both wallets
     const [senderWallet, recipientWallet] = await Promise.all([
-      db.wallet.findUnique({ where: { userId: fromUserId } }),
+      db.wallet.findUnique({ where: { userId: authenticatedUserId } }),
       db.wallet.findUnique({ where: { userId: toUserId } }),
     ]);
 
@@ -59,7 +63,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const reference = `TRF-${Date.now()}-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+    const reference = `TRF-${Date.now()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
 
     // Perform transfer in a transaction with atomic balance check (BUG-011 fix)
     const result = await db.$transaction(async (tx) => {
@@ -103,7 +107,7 @@ export async function POST(request: NextRequest) {
           type: 'transfer_in',
           amount,
           balance: recipientNewBalance,
-          description: `Transfert de l'utilisateur ${fromUserId.substring(0, 8)}`,
+          description: `Transfert de l'utilisateur ${authenticatedUserId.substring(0, 8)}`,
           method: 'transfer',
           reference: `${reference}-IN`,
           status: 'completed',
@@ -119,7 +123,7 @@ export async function POST(request: NextRequest) {
 
     // Fetch sender user name for description
     const senderUser = await db.user.findUnique({
-      where: { id: fromUserId },
+      where: { id: authenticatedUserId },
       select: { name: true },
     });
 
@@ -128,16 +132,22 @@ export async function POST(request: NextRequest) {
       select: { name: true },
     });
 
+    // M2 fix: fetch fresh wallet balances after transaction instead of using pre-transaction snapshot
+    const [freshSenderWallet, freshRecipientWallet] = await Promise.all([
+      db.wallet.findUnique({ where: { userId: authenticatedUserId } }),
+      db.wallet.findUnique({ where: { userId: toUserId } }),
+    ]);
+
     return NextResponse.json({
       success: true,
       data: {
         reference,
         amount,
-        currency: senderWallet.currency,
+        currency: freshSenderWallet?.currency ?? senderWallet.currency,
         sender: {
-          userId: fromUserId,
+          userId: authenticatedUserId,
           name: senderUser?.name,
-          newBalance: Number(senderWallet.balance) - amount,
+          newBalance: freshSenderWallet ? Number(freshSenderWallet.balance) : 0,
         },
         recipient: {
           userId: toUserId,
