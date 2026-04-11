@@ -538,7 +538,7 @@ export const orangeMoneyProvider = {
     }
 
     // Vérification HMAC-SHA256
-    const crypto = require('crypto')
+    import crypto from 'crypto'
     const expectedSignature = crypto
       .createHmac('sha256', process.env.WEBHOOK_SECRET)
       .update(payload)
