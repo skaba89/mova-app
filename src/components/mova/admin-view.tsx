@@ -112,6 +112,10 @@ import {
   Moon,
   Sun,
   Radio,
+  Timer,
+  TrendingUp,
+  Utensils,
+  Store,
 } from "lucide-react"
 
 // ──────────────────────────────────────────────
@@ -548,6 +552,8 @@ function DashboardSection() {
   const { data: analytics, isLoading: analyticsLoading, error: analyticsError, refetch: refetchAnalytics } = useAnalytics()
   const { data: zonesData } = useZones()
   const { data: onlineDriversData } = useDrivers({ online: true })
+  const { data: ridesResponse } = useRides({ limit: 200 })
+  const { data: deliveriesResponse } = useDeliveries()
 
   const stats = analytics?.stats
   const onlineDrivers = onlineDriversData ?? []
@@ -556,11 +562,146 @@ function DashboardSection() {
   const ridesByStatus = analytics?.ridesByStatus ?? []
   const ridesByZone = analytics?.ridesByZone ?? []
   const zones = zonesData ?? []
+  const allRides = ridesResponse?.rides ?? []
+  const allDeliveries = deliveriesResponse as unknown as { deliveries?: unknown[] } | null
+  const deliveryList = allDeliveries?.deliveries ?? []
 
-  // Map analytics ridesByStatus to chart format
-  const statusChartData = ridesByStatus.length === 0
-    ? ridesByStatusChartData
-    : ridesByStatus.map((r) => {
+  // ── Computed KPI values ──
+  const cancellationRate = useMemo(() => {
+    if (allRides.length === 0) return 0
+    const cancelled = allRides.filter(r => r.status === "cancelled").length
+    return Math.round((cancelled / allRides.length) * 100)
+  }, [allRides])
+
+  const averageDuration = useMemo(() => {
+    const completed = allRides.filter(r => r.status === "completed" && r.duration != null && r.duration > 0)
+    if (completed.length === 0) return 0
+    const total = completed.reduce((s, r) => s + (r.duration ?? 0), 0)
+    return Math.round(total / completed.length)
+  }, [allRides])
+
+  const clientSatisfaction = useMemo(() => {
+    const rated = allRides.filter(r => r.status === "completed" && r.driverRating != null && r.driverRating > 0)
+    if (rated.length === 0) return 0
+    const total = rated.reduce((s, r) => s + (r.driverRating ?? 0), 0)
+    return (total / rated.length).toFixed(1)
+  }, [allRides])
+
+  // ── Dispatch stats per zone ──
+  const [dispatchStats, setDispatchStats] = useState<Array<{ zone: string; supply: number; demand: number; ratio: number }>>([])
+
+  useEffect(() => {
+    const token = localStorage.getItem('mova_token')
+    if (!token) return
+    const fetchDispatch = async () => {
+      try {
+        const res = await fetch('/api/mova/dispatch', {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+        if (res.ok) {
+          const json = await res.json()
+          const zones = json.data?.zones ?? json.data ?? []
+          if (Array.isArray(zones) && zones.length > 0) {
+            setDispatchStats(zones.map((z: { zone?: string; name?: string; supply?: number; demand?: number; availableDrivers?: number; pendingRequests?: number }) => ({
+              zone: z.zone ?? z.name ?? "Inconnue",
+              supply: z.supply ?? z.availableDrivers ?? 0,
+              demand: z.demand ?? z.pendingRequests ?? 0,
+              ratio: (z.demand ?? z.pendingRequests ?? 0) > 0
+                ? (z.supply ?? z.availableDrivers ?? 0) / (z.demand ?? z.pendingRequests ?? 0)
+                : (z.supply ?? z.availableDrivers ?? 0) > 0 ? 2 : 0,
+            })))
+          }
+        }
+      } catch {
+        // fallback: compute from online drivers and rides
+        const zoneMap = new Map<string, { supply: number; demand: number }>()
+        for (const zone of zonesData ?? []) {
+          zoneMap.set(zone.name, { supply: 0, demand: 0 })
+        }
+        for (const d of (onlineDriversData ?? [])) {
+          const z = d.zone ?? "Inconnue"
+          const entry = zoneMap.get(z) ?? { supply: 0, demand: 0 }
+          entry.supply++
+          zoneMap.set(z, entry)
+        }
+        for (const r of allRides) {
+          if (r.status === "pending" || r.status === "in_progress") {
+            const z = r.pickupZone ?? "Inconnue"
+            const entry = zoneMap.get(z) ?? { supply: 0, demand: 0 }
+            entry.demand++
+            zoneMap.set(z, entry)
+          }
+        }
+        setDispatchStats(Array.from(zoneMap.entries()).map(([zone, { supply, demand }]) => ({
+          zone,
+          supply,
+          demand,
+          ratio: demand > 0 ? supply / demand : supply > 0 ? 2 : 0,
+        })))
+      }
+    }
+    fetchDispatch()
+    const interval = setInterval(fetchDispatch, 60000)
+    return () => clearInterval(interval)
+  }, [])
+
+  // ── Food orders stats ──
+  const [foodStats, setFoodStats] = useState<{
+    activeCount: number
+    byStatus: { status: string; count: number }[]
+    topRestaurants: { name: string; count: number }[]
+  }>({ activeCount: 0, byStatus: [], topRestaurants: [] })
+
+  useEffect(() => {
+    const token = localStorage.getItem('mova_token')
+    if (!token) return
+    const fetchFood = async () => {
+      try {
+        const res = await fetch('/api/mova/deliveries?type=food', {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+        if (res.ok) {
+          const json = await res.json()
+          const orders = json.data?.deliveries ?? json.data?.orders ?? []
+          const active = orders.filter((o: { status: string }) => !["completed", "cancelled", "failed"].includes(o.status)).length
+          const statusMap = new Map<string, number>()
+          for (const o of orders) {
+            const s = (o.status as string) ?? "unknown"
+            statusMap.set(s, (statusMap.get(s) ?? 0) + 1)
+          }
+          const restaurantMap = new Map<string, number>()
+          for (const o of orders) {
+            const name = (o as { restaurant?: string; merchant?: string; from?: string }).restaurant
+              ?? (o as { merchant?: string }).merchant
+              ?? (o as { from?: string }).from
+              ?? "Autre"
+            restaurantMap.set(name, (restaurantMap.get(name) ?? 0) + 1)
+          }
+          setFoodStats({
+            activeCount: active,
+            byStatus: Array.from(statusMap.entries())
+              .map(([status, count]) => ({ status, count }))
+              .sort((a, b) => b.count - a.count),
+            topRestaurants: Array.from(restaurantMap.entries())
+              .map(([name, count]) => ({ name, count }))
+              .sort((a, b) => b.count - a.count)
+              .slice(0, 5),
+          })
+        }
+      } catch {
+        // silent
+      }
+    }
+    fetchFood()
+  }, [])
+
+  // Map analytics ridesByStatus to chart format — compute from allRides if API returns empty
+  const statusChartData = ridesByStatus.length === 0 && allRides.length > 0
+    ? (() => {
+        const map = new Map<string, number>()
+        for (const r of allRides) {
+          map.set(r.status, (map.get(r.status) ?? 0) + 1)
+        }
         const colorMap: Record<string, string> = {
           completed: "#10b981", cancelled: "#ef4444", in_progress: "#f59e0b",
           pending: "#9ca3af", confirmed: "#f59e0b",
@@ -569,22 +710,63 @@ function DashboardSection() {
           completed: "Terminees", cancelled: "Annulees", in_progress: "En cours",
           pending: "En attente", confirmed: "Confirmees",
         }
-        return {
-          name: labelMap[r.status] ?? r.status,
-          value: r.count,
-          color: colorMap[r.status] ?? "#9ca3af",
+        return Array.from(map.entries()).map(([status, count]) => ({
+          name: labelMap[status] ?? status,
+          value: count,
+          color: colorMap[status] ?? "#9ca3af",
+        }))
+      })()
+    : ridesByStatus.length === 0
+      ? ridesByStatusChartData
+      : ridesByStatus.map((r) => {
+          const colorMap: Record<string, string> = {
+            completed: "#10b981", cancelled: "#ef4444", in_progress: "#f59e0b",
+            pending: "#9ca3af", confirmed: "#f59e0b",
+          }
+          const labelMap: Record<string, string> = {
+            completed: "Terminees", cancelled: "Annulees", in_progress: "En cours",
+            pending: "En attente", confirmed: "Confirmees",
+          }
+          return {
+            name: labelMap[r.status] ?? r.status,
+            value: r.count,
+            color: colorMap[r.status] ?? "#9ca3af",
+          }
+        })
+
+  // Map revenueByDay to weekly revenue chart format — compute from allRides if API returns empty
+  const weeklyRevenueData = revenueByDay.length === 0 && allRides.length > 0
+    ? (() => {
+        const dayMap = new Map<string, number>()
+        for (const r of allRides) {
+          if (r.status !== "completed") continue
+          const day = new Date(r.createdAt).toLocaleDateString("fr-FR", { weekday: "short", day: "numeric" })
+          dayMap.set(day, (dayMap.get(day) ?? 0) + (r.actualFare ?? r.estimatedFare ?? 0))
         }
-      })
+        return Array.from(dayMap.entries()).map(([date, revenue]) => ({
+          date,
+          revenus: revenue,
+          depenses: Math.round(revenue * 0.45),
+          amount: revenue,
+        }))
+      })()
+    : revenueByDay.length === 0
+      ? revenueWeeklyData
+      : revenueByDay.map((r) => ({ date: r.day, revenus: r.revenue, depenses: Math.round(r.revenue * 0.45) }))
 
-  // Map revenueByDay to weekly revenue chart format (RevenueChart expects { date, revenus, depenses })
-  const weeklyRevenueData = revenueByDay.length === 0
-    ? revenueWeeklyData
-    : revenueByDay.map((r) => ({ date: r.day, revenus: r.revenue, depenses: Math.round(r.revenue * 0.45) }))
-
-  // Map analytics ridesByZone to chart format
-  const zoneChartData = ridesByZone.length === 0
-    ? ridesByZoneChartData
-    : ridesByZone.map((r) => ({ zone: r.zone, count: r.count }))
+  // Map analytics ridesByZone to chart format — compute from allRides if API returns empty
+  const zoneChartData = ridesByZone.length === 0 && allRides.length > 0
+    ? (() => {
+        const map = new Map<string, number>()
+        for (const r of allRides) {
+          const z = r.pickupZone ?? "Autre"
+          map.set(z, (map.get(z) ?? 0) + 1)
+        }
+        return Array.from(map.entries()).map(([zone, count]) => ({ zone, count }))
+      })()
+    : ridesByZone.length === 0
+      ? ridesByZoneChartData
+      : ridesByZone.map((r) => ({ zone: r.zone, count: r.count }))
 
   const handleRetry = () => {
     refetchAnalytics()
@@ -712,7 +894,7 @@ function DashboardSection() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <KPICard
           title="Courses totales"
-          value={String(stats?.totalRides ?? 0)}
+          value={String(stats?.totalRides ?? allRides.length)}
           subtitle={`${stats?.totalPassengers ?? 0} passagers`}
           icon={Car}
           iconBg="bg-emerald-100"
@@ -727,18 +909,50 @@ function DashboardSection() {
         />
         <KPICard
           title="Chauffeurs en ligne"
-          value={String(stats?.activeDrivers ?? 0)}
+          value={String(stats?.activeDrivers ?? onlineDrivers.length)}
           icon={Users}
           iconBg="bg-emerald-100"
           iconColor="text-emerald-600"
         />
         <KPICard
           title="Note moyenne"
-          value={`${(stats?.averageRating ?? 0).toFixed(1)}/5`}
-          subtitle={`${stats?.totalRides ?? 0} courses`}
+          value={`${stats?.averageRating ?? clientSatisfaction ?? 0}/5`}
+          subtitle={`${stats?.totalRides ?? allRides.length} courses`}
           icon={Star}
           iconBg="bg-purple-100"
           iconColor="text-purple-600"
+        />
+      </div>
+
+      {/* New KPI Cards Row */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <KPICard
+          title="Taux d'annulation"
+          value={`${cancellationRate}%`}
+          subtitle={`${allRides.filter(r => r.status === "cancelled").length} courses annulees`}
+          icon={XCircle}
+          iconBg="bg-red-100"
+          iconColor="text-red-600"
+          trend={cancellationRate > 15 ? "down" : "up"}
+          trendValue={cancellationRate > 15 ? "Eleve" : "Normal"}
+        />
+        <KPICard
+          title="Temps moyen"
+          value={averageDuration > 0 ? `${averageDuration} min` : `0 min`}
+          subtitle="Duree moyenne par course"
+          icon={Timer}
+          iconBg="bg-blue-100"
+          iconColor="text-blue-600"
+        />
+        <KPICard
+          title="Satisfaction client"
+          value={`${clientSatisfaction || (stats?.averageRating ?? 0).toFixed(1)}/5`}
+          subtitle={`${allRides.filter(r => r.status === "completed" && r.driverRating && r.driverRating > 0).length} avis`}
+          icon={TrendingUp}
+          iconBg="bg-emerald-100"
+          iconColor="text-emerald-600"
+          trend={Number(clientSatisfaction) >= 4 ? "up" : undefined}
+          trendValue={Number(clientSatisfaction) >= 4 ? "Bon" : undefined}
         />
       </div>
 
@@ -855,6 +1069,135 @@ function DashboardSection() {
                 <span className="text-[11px] text-muted-foreground">Destination</span>
               </div>
             </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Dispatch Stats + Food Orders Row */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {/* Dispatch Stats — Supply/Demand per zone */}
+        <Card className="hover:shadow-md transition-shadow">
+          <CardHeader className="pb-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                  <Navigation className="h-4 w-4 text-emerald-500" />
+                  Dispatch par zone
+                </CardTitle>
+                <CardDescription>Offre / demande en temps reel</CardDescription>
+              </div>
+              <Badge variant="outline" className="text-[10px]">
+                {dispatchStats.length} zones
+              </Badge>
+            </div>
+          </CardHeader>
+          <CardContent className="p-4 pt-0">
+            {dispatchStats.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-8">
+                <Radio className="h-8 w-8 text-muted-foreground/40 mb-2" />
+                <p className="text-sm text-muted-foreground">Chargement des donnees dispatch...</p>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {dispatchStats.map((z) => {
+                  const badgeClass = z.ratio >= 1
+                    ? "bg-emerald-100 text-emerald-700 border-emerald-200"
+                    : z.ratio >= 0.5
+                      ? "bg-amber-100 text-amber-700 border-amber-200"
+                      : "bg-red-100 text-red-700 border-red-200"
+                  const dotClass = z.ratio >= 1 ? "bg-emerald-500" : z.ratio >= 0.5 ? "bg-amber-500" : "bg-red-500"
+                  const label = z.ratio >= 1 ? "Bonne offre" : z.ratio >= 0.5 ? "Offre limitee" : "Penurie"
+                  return (
+                    <div key={z.zone} className="flex items-center justify-between p-2.5 rounded-lg bg-muted/30 hover:bg-muted/50 transition-colors">
+                      <div className="flex items-center gap-3">
+                        <span className={cn("h-2.5 w-2.5 rounded-full shrink-0", dotClass)} />
+                        <span className="text-sm font-medium">{z.zone}</span>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className="text-xs text-muted-foreground">
+                          {z.supply} <span className="text-emerald-600 font-medium">dispo</span> / {z.demand} <span className="text-amber-600 font-medium">demande</span>
+                        </span>
+                        <Badge variant="secondary" className={cn("text-[10px] px-2 py-0.5 border", badgeClass)}>
+                          {label}
+                        </Badge>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Food Orders Section */}
+        <Card className="hover:shadow-md transition-shadow">
+          <CardHeader className="pb-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                  <Utensils className="h-4 w-4 text-orange-500" />
+                  Commandes Food
+                </CardTitle>
+                <CardDescription>Commandes de repas en cours</CardDescription>
+              </div>
+              {foodStats.activeCount > 0 && (
+                <Badge variant="secondary" className="bg-orange-100 text-orange-700">
+                  {foodStats.activeCount} active{foodStats.activeCount > 1 ? "s" : ""}
+                </Badge>
+              )}
+            </div>
+          </CardHeader>
+          <CardContent className="p-4 pt-0 space-y-4">
+            {/* Status breakdown */}
+            {foodStats.byStatus.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-8">
+                <Utensils className="h-8 w-8 text-muted-foreground/40 mb-2" />
+                <p className="text-sm text-muted-foreground">Aucune commande food active</p>
+                <p className="text-xs text-muted-foreground mt-0.5">Les commandes apparaitront ici en temps reel</p>
+              </div>
+            ) : (
+              <>
+                <div className="flex flex-wrap gap-2">
+                  {foodStats.byStatus.map((s) => {
+                    const statusLabel: Record<string, string> = {
+                      pending: "En attente", confirmed: "Confirme", preparing: "En preparation",
+                      in_progress: "En cours", delivered: "Livre", completed: "Termine",
+                      cancelled: "Annule", failed: "Echoue",
+                    }
+                    const statusColor: Record<string, string> = {
+                      pending: "bg-gray-100 text-gray-700", confirmed: "bg-blue-100 text-blue-700",
+                      preparing: "bg-amber-100 text-amber-700", in_progress: "bg-amber-100 text-amber-700",
+                      delivered: "bg-emerald-100 text-emerald-700", completed: "bg-emerald-100 text-emerald-700",
+                      cancelled: "bg-red-100 text-red-700", failed: "bg-red-100 text-red-700",
+                    }
+                    return (
+                      <Badge key={s.status} variant="secondary" className={cn("text-xs", statusColor[s.status] ?? "bg-gray-100 text-gray-700")}>
+                        {statusLabel[s.status] ?? s.status}: {s.count}
+                      </Badge>
+                    )
+                  })}
+                </div>
+
+                {/* Top restaurants */}
+                {foodStats.topRestaurants.length > 0 && (
+                  <div>
+                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Top restaurants</p>
+                    <div className="space-y-1.5">
+                      {foodStats.topRestaurants.map((r, i) => (
+                        <div key={r.name} className="flex items-center justify-between py-1.5 px-2 rounded-md bg-muted/30">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-bold text-muted-foreground w-4">{i + 1}</span>
+                            <Store className="h-3.5 w-3.5 text-muted-foreground" />
+                            <span className="text-sm">{r.name}</span>
+                          </div>
+                          <span className="text-xs font-semibold text-muted-foreground">{r.count} cmd</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
           </CardContent>
         </Card>
       </div>

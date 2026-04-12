@@ -1,6 +1,6 @@
 import { create } from "zustand"
 
-export type View = "landing" | "passenger" | "driver" | "admin" | "auth" | "wallet" | "corporate" | "delivery" | "carpool" | "hub" | "moto" | "intercity" | "school" | "promotions" | "referral" | "profile" | "settings" | "support" | "beta" | "marketplace" | "carrental" | "transfer" | "navigation" | "food" | "restaurant" | "foodcart" | "foodtracking" | "driver-onboarding"
+export type View = "landing" | "passenger" | "driver" | "admin" | "auth" | "wallet" | "corporate" | "delivery" | "carpool" | "hub" | "moto" | "intercity" | "school" | "promotions" | "referral" | "profile" | "settings" | "support" | "beta" | "marketplace" | "carrental" | "transfer" | "navigation" | "food" | "restaurant" | "foodcart" | "foodtracking" | "driver-onboarding" | "rating" | "emergency"
 
 export type UserRole = "passenger" | "driver" | "livreur" | "admin" | "merchant" | "support_agent"
 

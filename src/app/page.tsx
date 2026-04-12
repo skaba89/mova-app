@@ -35,7 +35,9 @@ const FoodView = lazy(() => import('@/components/mova/food-view'))
 const RestaurantView = lazy(() => import('@/components/mova/restaurant-view'))
 const FoodCartView = lazy(() => import('@/components/mova/foodcart-view'))
 const FoodTrackingView = lazy(() => import('@/components/mova/foodtracking-view'))
-const DriverOnboardingView = lazy(() => import('@/components/mova/driver-view'))
+const DriverOnboardingView = lazy(() => import('@/components/mova/driver-onboarding-view'))
+const RatingView = lazy(() => import('@/components/mova/rating-view'))
+const EmergencyView = lazy(() => import('@/components/mova/emergency-view'))
 
 function LoadingScreen() {
   return (
@@ -118,6 +120,8 @@ const viewComponents: Record<View, React.LazyExoticComponent<React.ComponentType
   foodcart: FoodCartView,
   foodtracking: FoodTrackingView,
   'driver-onboarding': DriverOnboardingView,
+  rating: RatingView,
+  emergency: EmergencyView,
 }
 
 export default function Home() {

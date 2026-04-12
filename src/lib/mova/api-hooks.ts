@@ -76,6 +76,12 @@ export const queryKeys = {
   business: (businessId: string) => ['business', businessId] as const,
   businessAnalytics: (businessId: string) => ['business', businessId, 'analytics'] as const,
   paymentStatus: (transactionId: string) => ['payments', 'mobile-money', transactionId] as const,
+  restaurants: (params?: any) => ['restaurants', params] as const,
+  restaurant: (id: string) => ['restaurants', id] as const,
+  foodOrders: (params?: any) => ['food-orders', params] as const,
+  foodOrder: (id: string) => ['food-orders', id] as const,
+  dispatch: (zone?: string) => ['dispatch', zone] as const,
+  driver: (id: string) => ['drivers', id] as const,
 } as const
 
 // ─── Helpers ───────────────────────────────────────────────────────────────────
@@ -867,5 +873,143 @@ export function useMobileMoneyPayment(
       qc.invalidateQueries({ queryKey: queryKeys.wallet(variables.userId) })
     },
     ...options,
+  })
+}
+
+// ─── NEW Phase 2 Hooks ─────────────────────────────────────────────────────
+
+/**
+ * Fetch restaurants list.
+ * GET /api/mova/restaurants?zone=&cuisine=&search=&isOpen=
+ */
+export function useRestaurants(params?: { zone?: string; cuisine?: string; search?: string; isOpen?: string }) {
+  const qs = buildQueryString(params as Record<string, unknown>)
+  return useQuery({
+    queryKey: queryKeys.restaurants(params),
+    queryFn: () => apiGet<any[]>(`/api/mova/restaurants${qs}`),
+    staleTime: 2 * 60_000,
+  })
+}
+
+/**
+ * Fetch single restaurant with menu.
+ * GET /api/mova/restaurants/[id]
+ */
+export function useRestaurant(id: string) {
+  return useQuery({
+    queryKey: queryKeys.restaurant(id),
+    queryFn: () => apiGet<any>(`/api/mova/restaurants/${id}`),
+    enabled: !!id,
+  })
+}
+
+/**
+ * Fetch user's food orders.
+ * GET /api/mova/food-orders?status=
+ */
+export function useFoodOrders(params?: { status?: string }) {
+  const qs = buildQueryString(params as Record<string, unknown>)
+  return useQuery({
+    queryKey: queryKeys.foodOrders(params),
+    queryFn: () => apiGet<any[]>(`/api/mova/food-orders${qs}`),
+  })
+}
+
+/**
+ * Fetch single food order.
+ * GET /api/mova/food-orders/[id]
+ */
+export function useFoodOrder(id: string) {
+  return useQuery({
+    queryKey: queryKeys.foodOrder(id),
+    queryFn: () => apiGet<any>(`/api/mova/food-orders/${id}`),
+    enabled: !!id,
+    refetchInterval: (query) => {
+      const data = query.state.data
+      if (!data) return false
+      const terminalStatuses = ['delivered', 'cancelled', 'refunded', 'customer_absent']
+      return terminalStatuses.includes(data.status) ? false : 15_000
+    },
+  })
+}
+
+/**
+ * Create food order.
+ * POST /api/mova/food-orders
+ */
+export function useCreateFoodOrder(
+  options?: UseMutationOptions<any, Error, any, MutationContext>,
+) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (input: any) => apiPost<any>('/api/mova/food-orders', input),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['food-orders'] })
+    },
+    ...options,
+  })
+}
+
+/**
+ * Update food order status.
+ * PATCH /api/mova/food-orders/[id]
+ */
+export function useUpdateFoodOrder(
+  options?: UseMutationOptions<any, Error, { id: string; data: any }, MutationContext>,
+) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, data }: { id: string; data: any }) =>
+      apiPatch<any>(`/api/mova/food-orders/${id}`, data),
+    onSuccess: (_data, variables) => {
+      qc.invalidateQueries({ queryKey: ['food-orders', variables.id] })
+      qc.invalidateQueries({ queryKey: ['food-orders'] })
+    },
+    ...options,
+  })
+}
+
+/**
+ * Get dispatch stats for a zone.
+ * GET /api/mova/dispatch?zone=xxx
+ */
+export function useDispatchStats(zone?: string) {
+  const qs = zone ? `?zone=${zone}` : ''
+  return useQuery({
+    queryKey: queryKeys.dispatch(zone),
+    queryFn: () => apiGet<any>(`/api/mova/dispatch${qs}`),
+    staleTime: 30_000,
+    enabled: !!zone,
+  })
+}
+
+/**
+ * Submit feedback/rating.
+ * POST /api/mova/feedback
+ */
+export function useSubmitFeedback(
+  options?: UseMutationOptions<
+    any,
+    Error,
+    { userId: string; type: string; targetId: string; rating: number; comment?: string; categories?: string[] },
+    MutationContext
+  >,
+) {
+  return useMutation({
+    mutationFn: (input: { userId: string; type: string; targetId: string; rating: number; comment?: string; categories?: string[] }) =>
+      apiPost<any>('/api/mova/feedback', input),
+    ...options,
+  })
+}
+
+/**
+ * Get driver profile.
+ * GET /api/mova/drivers/[id]
+ */
+export function useDriverProfile(driverId: string) {
+  return useQuery({
+    queryKey: queryKeys.driver(driverId),
+    queryFn: () => apiGet<any>(`/api/mova/drivers/${driverId}`),
+    enabled: !!driverId,
   })
 }

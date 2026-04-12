@@ -12,6 +12,13 @@ import { Textarea } from '@/components/ui/textarea'
 import { Separator } from '@/components/ui/separator'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -42,6 +49,14 @@ import {
   Loader2,
   RefreshCw,
   AlertTriangle,
+  Eye,
+  X,
+  Paperclip,
+  Upload,
+  UserCheck,
+  Calendar,
+  Inbox,
+  MessageSquareHeart,
 } from 'lucide-react'
 
 // ─── Types ──────────────────────────────────────────────────────────────
@@ -57,6 +72,8 @@ interface SupportTicket {
   createdAt: string
   updatedAt: string
   response?: string
+  assignee?: string
+  replies?: { id: string; author: string; message: string; createdAt: string }[]
 }
 
 // ─── Constants ──────────────────────────────────────────────────────────
@@ -145,6 +162,26 @@ function statusColor(status: string) {
   }
 }
 
+function priorityLabel(priority: string) {
+  switch (priority) {
+    case 'low': return 'Basse'
+    case 'medium': return 'Moyenne'
+    case 'high': return 'Haute'
+    case 'urgent': return 'Urgente'
+    default: return priority
+  }
+}
+
+function priorityColor(priority: string) {
+  switch (priority) {
+    case 'low': return 'bg-gray-100 text-gray-600'
+    case 'medium': return 'bg-blue-100 text-blue-700'
+    case 'high': return 'bg-orange-100 text-orange-700'
+    case 'urgent': return 'bg-red-100 text-red-700'
+    default: return 'bg-gray-100 text-gray-600'
+  }
+}
+
 function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString('fr-FR', {
     day: 'numeric',
@@ -184,7 +221,13 @@ export default function SupportCenter() {
   const [subject, setSubject] = useState('')
   const [message, setMessage] = useState('')
   const [category, setCategory] = useState('')
+  const [priority, setPriority] = useState('medium')
   const [submitting, setSubmitting] = useState(false)
+  const [attachedFile, setAttachedFile] = useState<File | null>(null)
+  const [fileError, setFileError] = useState('')
+
+  // Ticket detail dialog state
+  const [selectedTicket, setSelectedTicket] = useState<SupportTicket | null>(null)
 
   // Action states
   const [resolvingId, setResolvingId] = useState<string | null>(null)
@@ -258,7 +301,7 @@ export default function SupportCenter() {
           subject,
           description: message,
           category,
-          priority: 'medium',
+          priority,
         }),
       })
 
@@ -269,6 +312,9 @@ export default function SupportCenter() {
         setSubject('')
         setMessage('')
         setCategory('')
+        setPriority('medium')
+        setAttachedFile(null)
+        setFileError('')
         toast.success('Message envoye ! Notre equipe vous repondra sous 24h.')
       } else {
         const json = await res.json().catch(() => null)
@@ -279,6 +325,28 @@ export default function SupportCenter() {
     } finally {
       setSubmitting(false)
     }
+  }
+
+  // ── File upload handler ──
+  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    setFileError('')
+    if (!file) {
+      setAttachedFile(null)
+      return
+    }
+    const allowedTypes = ['image/jpeg', 'image/png', 'application/pdf']
+    if (!allowedTypes.includes(file.type)) {
+      setFileError('Type non supporte. Utilisez JPG, PNG ou PDF.')
+      setAttachedFile(null)
+      return
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setFileError('Fichier trop volumineux. Maximum 5 Mo.')
+      setAttachedFile(null)
+      return
+    }
+    setAttachedFile(file)
   }
 
   // ── Mark ticket as resolved ──
@@ -446,16 +514,18 @@ export default function SupportCenter() {
 
               {/* Ticket list */}
               {!ticketsLoading && !ticketsError && tickets.length === 0 && (
-                <div className="flex flex-col items-center justify-center py-8 gap-3">
-                  <div className="w-12 h-12 rounded-full bg-muted/50 flex items-center justify-center">
-                    <HelpCircle className="h-6 w-6 text-muted-foreground/50" />
+                <div className="flex flex-col items-center justify-center py-10 gap-3">
+                  <div className="w-16 h-16 rounded-2xl bg-emerald-50 flex items-center justify-center">
+                    <Inbox className="h-8 w-8 text-emerald-400" />
                   </div>
-                  <p className="text-sm text-muted-foreground">
-                    Aucun ticket de support
-                  </p>
-                  <p className="text-xs text-muted-foreground/70">
-                    Utilisez le formulaire ci-dessous pour nous contacter.
-                  </p>
+                  <div className="text-center">
+                    <p className="text-sm font-medium text-foreground">
+                      Aucun ticket de support
+                    </p>
+                    <p className="text-xs text-muted-foreground mt-1 max-w-[240px]">
+                      Vous n'avez pas encore de ticket. Utilisez le formulaire ci-dessous pour decrire votre probleme et notre equipe vous repondra rapidement.
+                    </p>
+                  </div>
                 </div>
               )}
 
@@ -465,14 +535,23 @@ export default function SupportCenter() {
                     const isResolving = resolvingId === ticket.id
                     const isDeleting = deletingId === ticket.id
                     const canResolve = ticket.status === 'open' || ticket.status === 'in_progress'
+                    const hasResponse = ticket.status === 'resolved' || ticket.status === 'in_progress'
 
                     return (
                       <div
                         key={ticket.id}
-                        className="flex items-center justify-between p-3 rounded-lg bg-muted/50"
+                        className="flex items-center justify-between p-3 rounded-lg bg-muted/50 hover:bg-muted/70 transition-colors cursor-pointer"
+                        onClick={() => setSelectedTicket(ticket)}
                       >
                         <div className="flex-1 min-w-0 mr-3">
-                          <p className="text-sm font-medium truncate">{ticket.subject}</p>
+                          <div className="flex items-center gap-2">
+                            <p className="text-sm font-medium truncate">{ticket.subject}</p>
+                            {ticket.priority && ticket.priority !== 'medium' && (
+                              <Badge variant="secondary" className={`text-[10px] px-1.5 py-0 shrink-0 ${priorityColor(ticket.priority)}`}>
+                                {priorityLabel(ticket.priority)}
+                              </Badge>
+                            )}
+                          </div>
                           <div className="flex items-center gap-2 mt-1">
                             <span className="text-xs text-muted-foreground">
                               {timeAgo(ticket.createdAt)}
@@ -480,9 +559,15 @@ export default function SupportCenter() {
                             <span className="text-xs text-muted-foreground">
                               #{ticket.id}
                             </span>
+                            {hasResponse && (
+                              <Badge variant="secondary" className="text-[10px] px-1.5 py-0 bg-blue-50 text-blue-600">
+                                <MessageSquareHeart className="h-2.5 w-2.5 mr-0.5" />
+                                Repondu
+                              </Badge>
+                            )}
                           </div>
                         </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
+                        <div className="flex items-center gap-1.5 shrink-0" onClick={(e) => e.stopPropagation()}>
                           {canResolve && (
                             <Button
                               variant="ghost"
@@ -502,6 +587,15 @@ export default function SupportCenter() {
                           <Badge variant="secondary" className={statusColor(ticket.status)}>
                             {statusLabel(ticket.status)}
                           </Badge>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-8 w-8 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50"
+                            onClick={() => setSelectedTicket(ticket)}
+                            aria-label="Voir les details"
+                          >
+                            <Eye className="h-4 w-4" />
+                          </Button>
                           <Button
                             variant="ghost"
                             size="icon"
@@ -597,6 +691,21 @@ export default function SupportCenter() {
               </div>
 
               <div className="space-y-2">
+                <Label className="text-sm font-medium">Priorite</Label>
+                <Select value={priority} onValueChange={setPriority}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Choisir une priorite" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="low">Basse</SelectItem>
+                    <SelectItem value="medium">Moyenne</SelectItem>
+                    <SelectItem value="high">Haute</SelectItem>
+                    <SelectItem value="urgent">Urgente</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
                 <Label className="text-sm font-medium">Message</Label>
                 <Textarea
                   placeholder="Decrivez votre probleme en detail..."
@@ -605,6 +714,53 @@ export default function SupportCenter() {
                   rows={5}
                   className="resize-none"
                 />
+              </div>
+
+              {/* File attachment */}
+              <div className="space-y-2">
+                <Label className="text-sm font-medium">Piece jointe</Label>
+                <div className="flex items-center gap-3">
+                  <label
+                    htmlFor="support-file-upload"
+                    className="flex items-center gap-2 px-4 py-2 rounded-lg border border-dashed border-muted-foreground/30 hover:border-emerald-400 hover:bg-emerald-50/50 cursor-pointer transition-colors text-sm text-muted-foreground"
+                  >
+                    <Upload className="h-4 w-4" />
+                    <span>Joindre un fichier</span>
+                    <input
+                      id="support-file-upload"
+                      type="file"
+                      accept=".jpg,.jpeg,.png,.pdf"
+                      className="hidden"
+                      onChange={handleFileChange}
+                    />
+                  </label>
+                  <span className="text-[11px] text-muted-foreground">JPG, PNG, PDF — Max 5 Mo</span>
+                </div>
+                {fileError && (
+                  <p className="text-xs text-red-500 flex items-center gap-1">
+                    <AlertCircle className="h-3 w-3" />
+                    {fileError}
+                  </p>
+                )}
+                {attachedFile && (
+                  <div className="flex items-center gap-2 mt-1">
+                    <Badge variant="secondary" className="gap-1.5 px-2.5 py-1 text-xs bg-emerald-50 text-emerald-700">
+                      <Paperclip className="h-3 w-3" />
+                      {attachedFile.name}
+                      <span className="text-emerald-500 ml-1">
+                        ({(attachedFile.size / 1024).toFixed(0)} Ko)
+                      </span>
+                    </Badge>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-6 w-6 text-muted-foreground hover:text-red-500"
+                      onClick={() => { setAttachedFile(null); setFileError('') }}
+                    >
+                      <X className="h-3 w-3" />
+                    </Button>
+                  </div>
+                )}
               </div>
 
               <Button
@@ -659,6 +815,123 @@ export default function SupportCenter() {
           </Card>
         </div>
       </ScrollArea>
+
+      {/* Ticket Detail Dialog */}
+      <Dialog open={!!selectedTicket} onOpenChange={() => setSelectedTicket(null)}>
+        <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              {selectedTicket?.subject}
+            </DialogTitle>
+            <DialogDescription>
+              Ticket #{selectedTicket?.id}
+            </DialogDescription>
+          </DialogHeader>
+
+          {selectedTicket && (
+            <div className="space-y-5">
+              {/* Status & Priority row */}
+              <div className="flex items-center gap-2 flex-wrap">
+                <Badge variant="secondary" className={statusColor(selectedTicket.status)}>
+                  {statusLabel(selectedTicket.status)}
+                </Badge>
+                {selectedTicket.priority && (
+                  <Badge variant="secondary" className={priorityColor(selectedTicket.priority)}>
+                    Priorite: {priorityLabel(selectedTicket.priority)}
+                  </Badge>
+                )}
+              </div>
+
+              {/* Timestamps */}
+              <div className="grid grid-cols-2 gap-3">
+                <div className="flex items-center gap-2 text-sm">
+                  <Calendar className="h-4 w-4 text-muted-foreground" />
+                  <div>
+                    <p className="text-xs text-muted-foreground">Cree le</p>
+                    <p className="text-xs font-medium">{formatDate(selectedTicket.createdAt)}</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 text-sm">
+                  <Clock className="h-4 w-4 text-muted-foreground" />
+                  <div>
+                    <p className="text-xs text-muted-foreground">Mis a jour</p>
+                    <p className="text-xs font-medium">{formatDate(selectedTicket.updatedAt)}</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Assignee */}
+              {selectedTicket.assignee && (
+                <div className="flex items-center gap-2 text-sm">
+                  <UserCheck className="h-4 w-4 text-emerald-500" />
+                  <div>
+                    <p className="text-xs text-muted-foreground">Assigne a</p>
+                    <p className="text-xs font-medium">{selectedTicket.assignee}</p>
+                  </div>
+                </div>
+              )}
+
+              <Separator />
+
+              {/* Description */}
+              <div>
+                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">
+                  Description
+                </p>
+                <div className="rounded-lg bg-muted/50 p-3">
+                  <p className="text-sm whitespace-pre-wrap">{selectedTicket.description}</p>
+                </div>
+              </div>
+
+              {/* Response from support */}
+              {(selectedTicket.response || (selectedTicket.replies && selectedTicket.replies.length > 0)) && (
+                <div>
+                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">
+                    Reponse du support
+                  </p>
+                  <div className="rounded-lg bg-emerald-50 border border-emerald-100 p-3 space-y-3">
+                    {selectedTicket.response && (
+                      <div className="flex items-start gap-2">
+                        <div className="w-6 h-6 rounded-full bg-emerald-600 flex items-center justify-center shrink-0 mt-0.5">
+                          <Headphones className="h-3 w-3 text-white" />
+                        </div>
+                        <div>
+                          <p className="text-xs font-medium text-emerald-700">Support MOVA</p>
+                          <p className="text-sm mt-0.5 whitespace-pre-wrap">{selectedTicket.response}</p>
+                        </div>
+                      </div>
+                    )}
+                    {selectedTicket.replies?.map((reply) => (
+                      <div key={reply.id} className="flex items-start gap-2">
+                        <div className="w-6 h-6 rounded-full bg-emerald-600 flex items-center justify-center shrink-0 mt-0.5">
+                          <Headphones className="h-3 w-3 text-white" />
+                        </div>
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <p className="text-xs font-medium text-emerald-700">{reply.author}</p>
+                            <span className="text-[10px] text-muted-foreground">{timeAgo(reply.createdAt)}</span>
+                          </div>
+                          <p className="text-sm mt-0.5 whitespace-pre-wrap">{reply.message}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* No response yet */}
+              {!selectedTicket.response && (!selectedTicket.replies || selectedTicket.replies.length === 0) && (
+                <div className="rounded-lg bg-amber-50 border border-amber-100 p-3 flex items-center gap-2">
+                  <MessageCircle className="h-4 w-4 text-amber-500 shrink-0" />
+                  <p className="text-xs text-amber-700">
+                    En attente de reponse du support. Notre equipe traitera votre demande sous 24h.
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
