@@ -1,19 +1,29 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { validateRequest } from '@/lib/mova/auth-middleware';
 
 export const runtime = 'nodejs';
 
 export async function GET(request: NextRequest) {
   try {
+    const auth = await validateRequest(request);
+    if (!auth.success) return auth.response;
+
     const { searchParams } = request.nextUrl;
     const status = searchParams.get('status');
     const zone = searchParams.get('zone');
-    const passengerId = searchParams.get('passengerId');
-    const driverId = searchParams.get('driverId');
     const limit = parseInt(searchParams.get('limit') || '20', 10);
     const offset = parseInt(searchParams.get('offset') || '0', 10);
 
     const where: Record<string, unknown> = {};
+
+    // Role-based filtering: passenger sees own, driver sees assigned, admin sees all
+    if (auth.user.role === 'passenger') {
+      where.passengerId = auth.user.id;
+    } else if (auth.user.role === 'driver') {
+      where.driverId = auth.user.id;
+    }
+    // admin: no filter, sees all
 
     if (status) {
       where.status = status;
@@ -23,12 +33,6 @@ export async function GET(request: NextRequest) {
         { pickupZone: zone },
         { dropoffZone: zone },
       ];
-    }
-    if (passengerId) {
-      where.passengerId = passengerId;
-    }
-    if (driverId) {
-      where.driverId = driverId;
     }
 
     const [rides, total] = await Promise.all([
@@ -80,9 +84,12 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    const auth = await validateRequest(request);
+    if (!auth.success) return auth.response;
+    const userId = auth.user.id;
+
     const body = await request.json();
     const {
-      passengerId,
       pickupAddress,
       pickupLat,
       pickupLng,
@@ -94,7 +101,7 @@ export async function POST(request: NextRequest) {
       estimatedFare,
     } = body;
 
-    if (!passengerId || !pickupAddress || !dropoffAddress) {
+    if (!pickupAddress || !dropoffAddress) {
       return NextResponse.json(
         { success: false, error: 'Champs requis manquants' },
         { status: 400 }
@@ -103,7 +110,7 @@ export async function POST(request: NextRequest) {
 
     const ride = await db.ride.create({
       data: {
-        passengerId,
+        passengerId: userId,
         pickupAddress,
         pickupLat: parseFloat(pickupLat) || 0,
         pickupLng: parseFloat(pickupLng) || 0,

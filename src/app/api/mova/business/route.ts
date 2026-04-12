@@ -2,10 +2,13 @@ export const runtime = 'nodejs';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { validateRequest } from '@/lib/mova/auth-middleware';
 
 // GET /api/mova/business?businessId=xxx
 export async function GET(request: NextRequest) {
   try {
+    const auth = await validateRequest(request);
+    if (!auth.success) return auth.response;
     const { searchParams } = new URL(request.url);
     const businessId = searchParams.get('businessId');
 
@@ -98,6 +101,8 @@ export async function GET(request: NextRequest) {
 // POST /api/mova/business
 export async function POST(request: NextRequest) {
   try {
+    const auth = await validateRequest(request);
+    if (!auth.success) return auth.response;
     const body = await request.json();
     const { name, email, phone, plan } = body;
 

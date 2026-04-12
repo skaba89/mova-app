@@ -31,6 +31,11 @@ const MarketplaceView = lazy(() => import('@/components/mova/marketplace-view'))
 const CarRentalView = lazy(() => import('@/components/mova/car-rental-view'))
 const TransferView = lazy(() => import('@/components/mova/transfer-view'))
 const NavigationView = lazy(() => import('@/components/mova/navigation-view'))
+const FoodView = lazy(() => import('@/components/mova/food-view'))
+const RestaurantView = lazy(() => import('@/components/mova/restaurant-view'))
+const FoodCartView = lazy(() => import('@/components/mova/foodcart-view'))
+const FoodTrackingView = lazy(() => import('@/components/mova/foodtracking-view'))
+const DriverOnboardingView = lazy(() => import('@/components/mova/driver-view'))
 
 function LoadingScreen() {
   return (
@@ -108,6 +113,11 @@ const viewComponents: Record<View, React.LazyExoticComponent<React.ComponentType
   carrental: CarRentalView,
   transfer: TransferView,
   navigation: NavigationView,
+  food: FoodView,
+  restaurant: RestaurantView,
+  foodcart: FoodCartView,
+  foodtracking: FoodTrackingView,
+  'driver-onboarding': DriverOnboardingView,
 }
 
 export default function Home() {

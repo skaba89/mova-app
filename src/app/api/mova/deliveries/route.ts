@@ -2,6 +2,7 @@ export const runtime = 'nodejs';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { validateRequest } from '@/lib/mova/auth-middleware';
 
 // Generate a 4-digit OTP
 function generateOTP(): string {
@@ -76,20 +77,26 @@ function estimateDeliveryPrice(data: {
   return Math.round((basePrice * typeMult * sizeMult) + weightSurcharge + insurance);
 }
 
-// GET /api/mova/deliveries?senderId=xxx&status=in_transit
+// GET /api/mova/deliveries?status=in_transit
 export async function GET(request: NextRequest) {
   try {
+    const auth = await validateRequest(request);
+    if (!auth.success) return auth.response;
+
     const { searchParams } = new URL(request.url);
-    const senderId = searchParams.get('senderId');
-    const courierId = searchParams.get('courierId');
     const status = searchParams.get('status');
     const limit = parseInt(searchParams.get('limit') || '20', 10);
     const offset = parseInt(searchParams.get('offset') || '0', 10);
 
     const where: Record<string, unknown> = {};
 
-    if (senderId) where.senderId = senderId;
-    if (courierId) where.courierId = courierId;
+    // Role-based filtering: sender sees own, courier/driver sees assigned, admin sees all
+    if (auth.user.role === 'passenger') {
+      where.senderId = auth.user.id;
+    } else if (auth.user.role === 'driver') {
+      where.courierId = auth.user.id;
+    }
+
     if (status) where.status = status;
 
     const [deliveries, total] = await Promise.all([
@@ -140,9 +147,12 @@ export async function GET(request: NextRequest) {
 // POST /api/mova/deliveries
 export async function POST(request: NextRequest) {
   try {
+    const auth = await validateRequest(request);
+    if (!auth.success) return auth.response;
+    const userId = auth.user.id;
+
     const body = await request.json();
     const {
-      senderId,
       pickupName,
       pickupPhone,
       pickupAddress,
@@ -163,7 +173,7 @@ export async function POST(request: NextRequest) {
 
     // Validate required fields
     const requiredFields = [
-      'senderId', 'pickupName', 'pickupPhone', 'pickupAddress',
+      'pickupName', 'pickupPhone', 'pickupAddress',
       'pickupLat', 'pickupLng', 'pickupZone',
       'deliveryName', 'deliveryPhone', 'deliveryAddress',
       'deliveryLat', 'deliveryLng', 'deliveryZone',
@@ -218,7 +228,7 @@ export async function POST(request: NextRequest) {
     // Create delivery
     const delivery = await db.delivery.create({
       data: {
-        senderId,
+        senderId: userId,
         pickupName,
         pickupPhone,
         pickupAddress,

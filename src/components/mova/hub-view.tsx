@@ -19,7 +19,8 @@ import {
   Plane, Phone, Moon, Sun, Download,
   Tag, Copy, CopyCheck, Share2, Mail, MessageCircle,
   Route, Check, Loader2, X,
-  ShoppingBag, Timer, TrendingUp, Truck, Send, Navigation
+  ShoppingBag, Timer, TrendingUp, Truck, Send, Navigation,
+  UtensilsCrossed
 } from 'lucide-react'
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription
@@ -137,6 +138,7 @@ export default function HubView() {
 
   const services: ServiceItem[] = [
     { id: 'vtc', name: 'VTC / Course', icon: <Car className="h-6 w-6" />, color: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400', view: 'passenger', highDemand, waitMin: estimatedWaitMin },
+    { id: 'food', name: 'Restauration', icon: <UtensilsCrossed className="h-6 w-6" />, color: 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400', view: 'food', badge: 'Nouveau', badgeColor: 'bg-orange-100 text-orange-700', waitMin: estimatedWaitMin + 8 },
     { id: 'moto', name: 'Moto-Taxi', icon: <Bike className="h-6 w-6" />, color: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400', badge: 'Nouveau', badgeColor: 'bg-emerald-100 text-emerald-700', waitMin: estimatedWaitMin + 2, action: () => { setSelectedVehicleType('moto'); setView('passenger') } },
     { id: 'delivery', name: 'Livraison', icon: <Package className="h-6 w-6" />, color: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400', view: 'delivery', badge: 'Populaire', badgeColor: 'bg-emerald-100 text-emerald-700', highDemand: highDemand, waitMin: estimatedWaitMin + 5 },
     { id: 'carpool', name: 'Covoiturage', icon: <Users className="h-6 w-6" />, color: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400', view: 'carpool', badge: 'Nouveau', badgeColor: 'bg-emerald-100 text-emerald-700', waitMin: estimatedWaitMin + 10 },
@@ -160,7 +162,7 @@ export default function HubView() {
       return
     }
     if (service.view) {
-      setView(service.view as 'passenger' | 'driver' | 'admin' | 'wallet' | 'corporate' | 'delivery' | 'marketplace' | 'carpool' | 'intercity' | 'moto' | 'school' | 'carrental' | 'transfer' | 'navigation')
+      setView(service.view as 'passenger' | 'driver' | 'admin' | 'wallet' | 'corporate' | 'delivery' | 'marketplace' | 'carpool' | 'intercity' | 'moto' | 'school' | 'carrental' | 'transfer' | 'navigation' | 'food')
       return
     }
     if (service.action) {

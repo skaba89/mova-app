@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { validateRequest } from '@/lib/mova/auth-middleware';
 
 export const runtime = 'nodejs';
 
@@ -127,6 +128,8 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    const auth = await validateRequest(request);
+    if (!auth.success) return auth.response;
     const body = await request.json();
     const {
       departureCity,

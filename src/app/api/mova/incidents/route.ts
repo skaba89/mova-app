@@ -7,20 +7,26 @@ import { validateRequest } from '@/lib/mova/auth-middleware';
 // GET /api/mova/incidents?status=open&type=accident&limit=20
 export async function GET(request: NextRequest) {
   try {
+    const auth = await validateRequest(request);
+    if (!auth.success) return auth.response;
+
     const { searchParams } = new URL(request.url);
     const status = searchParams.get('status');
     const type = searchParams.get('type');
     const severity = searchParams.get('severity');
-    const reporterId = searchParams.get('reporterId');
     const limit = parseInt(searchParams.get('limit') || '20', 10);
     const offset = parseInt(searchParams.get('offset') || '0', 10);
 
     const where: Record<string, unknown> = {};
 
+    // Non-admin users can only see their own incidents
+    if (auth.user.role !== 'admin') {
+      where.reporterId = auth.user.id;
+    }
+
     if (status) where.status = status;
     if (type) where.type = type;
     if (severity) where.severity = severity;
-    if (reporterId) where.reporterId = reporterId;
 
     const [incidents, total] = await Promise.all([
       db.incident.findMany({
@@ -84,9 +90,10 @@ export async function POST(request: NextRequest) {
     if (!auth.success) return auth.response;
 
     const body = await request.json();
-    const { reporterId, rideId, deliveryId, reportedId, type, severity, description } = body;
+    const { rideId, deliveryId, reportedId, type, severity, description } = body;
+    const reporterId = auth.user.id;
 
-    if (!reporterId || !type || !description) {
+    if (!type || !description) {
       return NextResponse.json(
         { success: false, error: 'L\'identifiant du rapporteur, le type et la description sont requis' },
         { status: 400 }
@@ -150,7 +157,7 @@ export async function POST(request: NextRequest) {
     // Create incident
     const incident = await db.incident.create({
       data: {
-        reporterId,
+        reporterId: auth.user.id,
         rideId: rideId || null,
         deliveryId: deliveryId || null,
         reportedId: reportedId || null,
@@ -163,7 +170,7 @@ export async function POST(request: NextRequest) {
 
     // Get reporter info
     const reporter = await db.user.findUnique({
-      where: { id: reporterId },
+      where: { id: auth.user.id },
       select: { id: true, name: true, phone: true },
     });
 

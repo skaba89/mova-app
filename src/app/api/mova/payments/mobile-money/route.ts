@@ -2,6 +2,7 @@ export const runtime = 'nodejs';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { validateRequest } from '@/lib/mova/auth-middleware';
 
 // Shared payment status type
 type PaymentStatus = {
@@ -84,13 +85,17 @@ function schedulePaymentResolution(transactionId: string) {
 // POST /api/mova/payments/mobile-money
 export async function POST(request: NextRequest) {
   try {
+    const auth = await validateRequest(request);
+    if (!auth.success) return auth.response;
+    const userId = auth.user.id;
+
     const body = await request.json();
-    const { userId, amount, provider, phoneNumber, purpose } = body;
+    const { amount, provider, phoneNumber, purpose } = body;
 
     // Validate required fields
-    if (!userId || !amount || !provider || !phoneNumber || !purpose) {
+    if (!amount || !provider || !phoneNumber || !purpose) {
       return NextResponse.json(
-        { success: false, error: 'Tous les champs sont requis (userId, amount, provider, phoneNumber, purpose)' },
+        { success: false, error: 'Tous les champs sont requis (amount, provider, phoneNumber, purpose)' },
         { status: 400 }
       );
     }
@@ -221,6 +226,9 @@ export async function POST(request: NextRequest) {
 // GET /api/mova/payments/mobile-money?transactionId=xxx
 export async function GET(request: NextRequest) {
   try {
+    const auth = await validateRequest(request);
+    if (!auth.success) return auth.response;
+
     const { searchParams } = new URL(request.url);
     const transactionId = searchParams.get('transactionId');
 
@@ -237,6 +245,14 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(
         { success: false, error: 'Transaction non trouvee' },
         { status: 404 }
+      );
+    }
+
+    // Verify ownership: user can only check their own payment status
+    if (payment.userId !== auth.user.id && auth.user.role !== 'admin') {
+      return NextResponse.json(
+        { success: false, error: 'Accès refusé' },
+        { status: 403 }
       );
     }
 

@@ -2,6 +2,7 @@ export const runtime = 'nodejs';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { validateRequest } from '@/lib/mova/auth-middleware';
 
 // GET /api/mova/marketplace?category=&location=&search=&sort=&condition=&minPrice=&maxPrice=
 export async function GET(request: NextRequest) {
@@ -75,6 +76,10 @@ export async function GET(request: NextRequest) {
 // POST /api/mova/marketplace — Create listing
 export async function POST(request: NextRequest) {
   try {
+    const auth = await validateRequest(request);
+    if (!auth.success) return auth.response;
+    const userId = auth.user.id;
+
     const body = await request.json();
     const {
       title,
@@ -86,12 +91,11 @@ export async function POST(request: NextRequest) {
       location,
       lat,
       lng,
-      sellerId,
       sellerName,
       sellerPhone,
     } = body;
 
-    if (!title || !price || !category || !location || !sellerId || !sellerName || !sellerPhone) {
+    if (!title || !price || !category || !location || !sellerName || !sellerPhone) {
       return NextResponse.json(
         { success: false, error: 'Titre, prix, catégorie, localisation et informations vendeur sont requis' },
         { status: 400 }
@@ -126,7 +130,7 @@ export async function POST(request: NextRequest) {
         location,
         lat: lat ? Number(lat) : null,
         lng: lng ? Number(lng) : null,
-        sellerId,
+        sellerId: userId,
         sellerName,
         sellerPhone,
         sellerRating: 0,
@@ -151,6 +155,9 @@ export async function POST(request: NextRequest) {
 // DELETE /api/mova/marketplace — Delete listing
 export async function DELETE(request: NextRequest) {
   try {
+    const auth = await validateRequest(request);
+    if (!auth.success) return auth.response;
+
     const body = await request.json();
     const { id } = body;
 
@@ -169,6 +176,14 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json(
         { success: false, error: 'Annonce introuvable' },
         { status: 404 }
+      );
+    }
+
+    // Verify ownership
+    if (listing.sellerId !== auth.user.id && auth.user.role !== 'admin') {
+      return NextResponse.json(
+        { success: false, error: 'Accès refusé' },
+        { status: 403 }
       );
     }
 

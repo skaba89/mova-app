@@ -7,68 +7,371 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// ============ ENUMS ============
+
+enum UserRole {
+  passenger
+  driver
+  livreur
+  admin
+  merchant
+  support_agent
+}
+
+enum RideStatus {
+  quote_requested
+  quote_shown
+  driver_searching
+  driver_assigned
+  driver_arriving
+  driver_arrived
+  trip_started
+  trip_completed
+  payment_pending
+  payment_completed
+  cancelled_by_user
+  cancelled_by_driver
+  no_show
+  disputed
+}
+
+enum DeliveryStatus {
+  delivery_requested
+  quote_generated
+  courier_searching
+  courier_assigned
+  courier_arriving_pickup
+  parcel_picked_up
+  in_transit
+  arriving_destination
+  delivered
+  delivery_failed
+  returned_to_sender
+  cancelled
+  disputed
+}
+
+enum FoodOrderStatus {
+  cart
+  checkout
+  order_placed
+  merchant_review
+  merchant_accepted
+  preparing
+  ready_for_pickup
+  courier_assigned
+  picked_up
+  arriving
+  delivered
+  customer_absent
+  quality_claim
+  refunded
+  cancelled
+}
+
+enum PaymentMethod {
+  cash
+  mobile_money
+  card
+  wallet
+}
+
+enum PaymentStatus {
+  pending
+  completed
+  failed
+  refunded
+  partial_refund
+}
+
+enum VehicleType {
+  standard
+  premium
+  van
+  motorcycle
+  bicycle
+}
+
+enum IncidentType {
+  safety
+  accident
+  dispute
+  fraud
+  damage
+  lost_item
+  late_pickup
+  wrong_destination
+  other
+}
+
+enum IncidentSeverity {
+  low
+  medium
+  high
+  critical
+}
+
+enum IncidentStatus {
+  open
+  investigating
+  resolved
+  closed
+}
+
+enum LoyaltyTier {
+  bronze
+  silver
+  gold
+  platinum
+  diamond
+}
+
+enum PackageType {
+  standard
+  fragile
+  oversized
+}
+
+enum PackageSize {
+  small
+  medium
+  large
+  extra
+}
+
+enum NotificationType {
+  ride
+  delivery
+  food
+  system
+  promo
+  safety
+  payment
+}
+
+enum SupportCategory {
+  course
+  paiement
+  livraison
+  commande_food
+  compte
+  technique
+  autre
+}
+
+enum SupportStatus {
+  open
+  in_progress
+  resolved
+  closed
+}
+
+enum SupportPriority {
+  low
+  medium
+  high
+  urgent
+}
+
+enum BookingStatus {
+  scheduled
+  confirmed
+  in_progress
+  completed
+  cancelled
+}
+
+enum ListingStatus {
+  active
+  sold
+  expired
+  banned
+}
+
+enum BusinessPlan {
+  starter
+  pro
+  enterprise
+}
+
+enum BusinessStatus {
+  active
+  suspended
+  closed
+}
+
+enum SubscriptionPlan {
+  essential
+  premium
+  business
+}
+
+enum SubscriptionStatus {
+  active
+  cancelled
+  expired
+}
+
+enum PromoDiscountType {
+  percentage
+  fixed
+  free_ride
+  free_delivery
+}
+
+enum WalletTransactionType {
+  credit
+  debit
+  topup
+  withdrawal
+  transfer_out
+  transfer_in
+  cashback
+  referral_bonus
+  food_payment
+  delivery_payment
+}
+
+enum WalletTransactionStatus {
+  pending
+  completed
+  failed
+}
+
+enum ChatMessageType {
+  text
+  image
+  location
+  system
+}
+
+enum OnboardingStatus {
+  pending
+  document_uploaded
+  under_review
+  approved
+  rejected
+  suspended
+}
+
+enum DocumentType {
+  id_card
+  driver_license
+  vehicle_registration
+  insurance
+  background_check
+  selfie
+  other
+}
+
+enum DocumentStatus {
+  pending
+  approved
+  rejected
+  expired
+}
+
+enum RestaurantStatus {
+  active
+  inactive
+  closed
+  banned
+}
+
+enum FoodItemStatus {
+  available
+  unavailable
+  seasonal
+}
+
 // ============ USER ============
 
 model User {
-  id            String    @id @default(cuid())
-  name          String
-  email         String    @unique
-  phone         String    @unique
-  password      String    @default("")
-  role          String    @default("passenger") // passenger, driver, livreur, admin
-  avatar        String?
-  isOnline      Boolean   @default(false)
-  isActive      Boolean   @default(true)
-  rating        Float     @default(5.0)
-  totalRides    Int       @default(0)
-  currentLat    Float?
-  currentLng    Float?
-  zone          String?   // Conakry 13 communes: Kaloum, Dixinn, Matam, Ratoma, Matoto, Kébaly, Kipé, Cosa, Boulbinet, Wolof, Almamya, Hamdallaye, Nongo
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  id         String   @id @default(cuid())
+  name       String
+  email      String   @unique
+  phone      String   @unique
+  password   String   @default("")
+  role       UserRole @default(passenger)
+  avatar     String?
+  isOnline   Boolean  @default(false)
+  isActive   Boolean  @default(true)
+  rating     Float    @default(5.0)
+  totalRides Int      @default(0)
+  currentLat Float?
+  currentLng Float?
+  zone       String? // Conakry 13 communes: Kaloum, Dixinn, Matam, Ratoma, Matoto, Kébaly, Kipé, Cosa, Boulbinet, Wolof, Almamya, Hamdallaye, Nongo
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
-  ridesAsPassenger Ride[]  @relation("PassengerRides")
-  ridesAsDriver    Ride[]  @relation("DriverRides")
+  ridesAsPassenger Ride[]    @relation("PassengerRides")
+  ridesAsDriver    Ride[]    @relation("DriverRides")
   vehicles         Vehicle[]
   payments         Payment[]
 
   // WALLET & PROMOTIONS
-  wallet            Wallet?
-  redemptions       Redemption[]      @relation("UserRedemptions")
+  wallet      Wallet?
+  redemptions Redemption[] @relation("UserRedemptions")
 
   // REFERRALS
-  referralsMade     Referral[]        @relation("Referrer")
-  referral          Referral?         @relation("Referred")
+  referralsMade Referral[] @relation("Referrer")
+  referral      Referral?  @relation("Referred")
 
   // SUBSCRIPTIONS
-  subscriptions     Subscription[]    @relation("UserSubscriptions")
+  subscriptions Subscription[] @relation("UserSubscriptions")
 
   // BOOKINGS
-  bookings          Booking[]         @relation("PassengerBookings")
+  bookings Booking[] @relation("PassengerBookings")
 
   // DELIVERIES
-  sentDeliveries    Delivery[]        @relation("SenderDeliveries")
-  courierJobs       Delivery[]        @relation("CourierDeliveries")
-  deliveryPayments  DeliveryPayment[]
+  sentDeliveries   Delivery[]        @relation("SenderDeliveries")
+  courierJobs      Delivery[]        @relation("CourierDeliveries")
+  deliveryPayments DeliveryPayment[]
 
   // B2B / CORPORATE
   businessEmployees BusinessEmployee[] @relation("BusinessEmployees")
 
   // NOTIFICATIONS
-  notifications     AppNotification[]
+  notifications AppNotification[]
 
   // SUPPORT
-  supportTickets    SupportTicket[]
+  supportTickets SupportTicket[]
 
   // FEEDBACK
-  feedbacks         Feedback[]
+  feedbacks Feedback[]
 
   // LOYALTY
-  loyaltyProfile    LoyaltyProfile?
+  loyaltyProfile LoyaltyProfile?
 
   // CHAT
   chatMessagesSent     ChatMessage[] @relation("SenderMessages")
   chatMessagesReceived ChatMessage[] @relation("ReceiverMessages")
+
+  // DRIVER PROFILE
+  driverProfile DriverProfile?
+
+  // RESTAURANT
+  restaurants Restaurant[] @relation("RestaurantOwner")
+
+  // FOOD ORDERS
+  foodOrdersAsCustomer FoodOrder[] @relation("FoodOrderCustomer")
+  foodOrdersAsCourier  FoodOrder[] @relation("FoodOrderCourier")
+
+  // INCIDENTS (reporter / reported)
+  incidentsReported Incident[] @relation("IncidentReporter")
+  incidentsReceived Incident[] @relation("IncidentReported")
+
+  // MARKETPLACE
+  listings Listing[] @relation("ListingSeller")
+
+  // PUSH SUBSCRIPTIONS
+  pushSubscriptions PushSubscription[] @relation("UserPushSubscriptions")
+
+  // DOCUMENTS VERIFIED
+  documentsVerified Document[] @relation("DocumentVerifier")
+
+  // FAVORITE LOCATIONS
+  favoriteLocations FavoriteLocation[] @relation("FavoriteLocations")
 
   @@index([role])
   @@index([zone])
@@ -78,20 +381,20 @@ model User {
 // ============ VEHICLE ============
 
 model Vehicle {
-  id          String   @id @default(cuid())
-  type        String   @default("standard") // standard, premium, van
-  brand       String
-  model       String
-  plate       String   @unique
-  color       String?
-  year        Int?
-  seats       Int      @default(4)
-  isActive    Boolean  @default(true)
-  driverId    String
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id        String      @id @default(cuid())
+  type      VehicleType @default(standard)
+  brand     String
+  model     String
+  plate     String      @unique
+  color     String?
+  year      Int?
+  seats     Int         @default(4)
+  isActive  Boolean     @default(true)
+  driverId  String
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
 
-  driver User @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  driver User   @relation(fields: [driverId], references: [id], onDelete: Cascade)
   rides  Ride[]
 
   @@index([driverId])
@@ -100,43 +403,49 @@ model Vehicle {
 // ============ RIDE ============
 
 model Ride {
-  id              String    @id @default(cuid())
-  status          String    @default("pending") // pending, accepted, in_progress, completed, cancelled
-  passengerId     String
-  driverId        String?
-  vehicleId       String?
+  id          String     @id @default(cuid())
+  status      RideStatus @default(quote_requested)
+  passengerId String
+  driverId    String?
+  vehicleId   String?
 
-  pickupAddress   String
-  pickupLat       Float
-  pickupLng       Float
-  pickupZone      String
+  pickupAddress String
+  pickupLat     Float
+  pickupLng     Float
+  pickupZone    String
 
-  dropoffAddress  String
-  dropoffLat      Float
-  dropoffLng      Float
-  dropoffZone     String
+  dropoffAddress String
+  dropoffLat     Float
+  dropoffLng     Float
+  dropoffZone    String
 
-  estimatedFare   Decimal   @db.Decimal(10, 2)
-  actualFare      Decimal?  @db.Decimal(10, 2)
-  distance        Float?    // in km
-  duration        Int?      // in minutes
+  estimatedFare Decimal  @db.Decimal(10, 2)
+  actualFare    Decimal? @db.Decimal(10, 2)
+  distance      Float? // in km
+  duration      Int? // in minutes
+
+  paymentMethod      PaymentMethod? @default(cash)
+  cancellationReason String?
+  stops              Json? // intermediate stops array
+  preferences        Json? // ride preferences (AC, child seat, etc.)
 
   passengerRating Float?
   driverRating    Float?
   passengerNote   String?
   driverNote      String?
 
-  startedAt       DateTime?
-  completedAt     DateTime?
-  cancelledAt     DateTime?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  startedAt   DateTime?
+  completedAt DateTime?
+  cancelledAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
-  passenger User @relation("PassengerRides", fields: [passengerId], references: [id])
-  driver    User? @relation("DriverRides", fields: [driverId], references: [id])
+  passenger User     @relation("PassengerRides", fields: [passengerId], references: [id])
+  driver    User?    @relation("DriverRides", fields: [driverId], references: [id])
   vehicle   Vehicle? @relation(fields: [vehicleId], references: [id])
 
-  payments Payment[]
+  payments  Payment[]
+  incidents Incident[]
 
   @@index([passengerId])
   @@index([driverId])
@@ -144,96 +453,106 @@ model Ride {
   @@index([pickupZone])
   @@index([dropoffZone])
   @@index([createdAt])
+  @@index([status, createdAt])
+  @@index([passengerId, status])
 }
 
 // ============ PAYMENT ============
 
 model Payment {
-  id            String   @id @default(cuid())
-  rideId        String
-  userId        String
-  amount        Decimal   @db.Decimal(10, 2)
-  method        String   @default("cash") // cash, mobile_money, card, wallet
-  status        String   @default("pending") // pending, completed, failed, refunded
-  reference     String?
-  provider      String?  // Orange Money, MTN
-  createdAt     DateTime @default(now())
+  id          String        @id @default(cuid())
+  rideId      String?
+  userId      String
+  amount      Decimal       @db.Decimal(10, 2)
+  method      PaymentMethod @default(cash)
+  status      PaymentStatus @default(pending)
+  reference   String?
+  provider    String? // Orange Money, MTN
+  foodOrderId String?
+  deliveryId  String?
+  createdAt   DateTime      @default(now())
 
-  ride  Ride  @relation(fields: [rideId], references: [id])
-  user  User  @relation(fields: [userId], references: [id])
+  ride      Ride?      @relation(fields: [rideId], references: [id])
+  user      User       @relation(fields: [userId], references: [id])
+  foodOrder FoodOrder? @relation(fields: [foodOrderId], references: [id])
+  delivery  Delivery?  @relation("PaymentDeliveryLink", fields: [deliveryId], references: [id])
 
   @@index([rideId])
   @@index([userId])
   @@index([status])
+  @@index([foodOrderId])
+  @@index([deliveryId])
+  @@index([userId, status])
 }
 
 // ============ ZONE ============
 
 model Zone {
-  id          String   @id @default(cuid())
-  name        String   @unique
-  nameFr      String
-  lat         Float
-  lng         Float
-  radius      Float    @default(3.0) // km
-  isActive    Boolean  @default(true)
-  sortOrder   Int      @default(0)
-  createdAt   DateTime @default(now())
+  id        String   @id @default(cuid())
+  name      String   @unique
+  nameFr    String
+  lat       Float
+  lng       Float
+  radius    Float    @default(3.0) // km
+  isActive  Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
 }
 
 // ============ WALLET SYSTEM ============
 
 model Wallet {
-  id          String   @id @default(cuid())
-  userId      String   @unique
-  balance     Decimal   @default(0) @db.Decimal(10, 2)
-  currency    String   @default("GNF")
-  isActive    Boolean  @default(true)  // FIX: renamed from isBlocked, inverted logic
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id           String              @id @default(cuid())
+  userId       String              @unique
+  balance      Decimal             @default(0) @db.Decimal(10, 2)
+  currency     String              @default("GNF")
+  isActive     Boolean             @default(true) // FIX: renamed from isBlocked, inverted logic
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+  user         User                @relation(fields: [userId], references: [id], onDelete: Cascade)
   transactions WalletTransaction[]
 
   @@index([userId])
 }
 
 model WalletTransaction {
-  id          String   @id @default(cuid())
+  id          String                  @id @default(cuid())
   walletId    String
-  type        String   // credit, debit, topup, withdrawal, transfer_out, transfer_in, cashback, referral_bonus
-  amount      Decimal   @db.Decimal(10, 2)
-  balance     Decimal   @default(0) @db.Decimal(10, 2) // balance after transaction
-  method      String?  // mobile_money, card, cash, system
-  provider    String?  // Orange Money, MTN
-  reference   String?  // external reference
+  type        WalletTransactionType // credit, debit, topup, withdrawal, transfer_out, transfer_in, cashback, referral_bonus, food_payment, delivery_payment
+  amount      Decimal                 @db.Decimal(10, 2)
+  balance     Decimal                 @default(0) @db.Decimal(10, 2) // balance after transaction
+  method      String? // mobile_money, card, cash, system
+  provider    String? // Orange Money, MTN
+  reference   String? // external reference
   description String
-  status      String   @default("completed") // pending, completed, failed
-  createdAt   DateTime @default(now())
-  wallet      Wallet   @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  status      WalletTransactionStatus @default(completed)
+  createdAt   DateTime                @default(now())
+  wallet      Wallet                  @relation(fields: [walletId], references: [id], onDelete: Cascade)
 
   @@index([walletId])
   @@index([type])
   @@index([createdAt])
+  @@index([walletId, createdAt])
 }
 
 // ============ PROMOTIONS ============
 
 model Promotion {
-  id            String    @id @default(cuid())
-  code          String    @unique
+  id            String            @id @default(cuid())
+  code          String            @unique
   title         String
   description   String?
-  discountType  String    @default("percentage") // FIX: renamed from type — percentage, fixed, free_ride
-  discountValue Decimal   @db.Decimal(10, 2) // FIX: renamed from value — 50 means 50% or 5000 GNF
-  minAmount     Decimal?  @db.Decimal(10, 2) // FIX: renamed from minOrder — minimum order amount
-  maxDiscount   Decimal?  @db.Decimal(10, 2) // maximum discount cap
-  usageLimit    Int?      // total usage limit
-  usageCount    Int       @default(0) // FIX: renamed from usedCount
-  perUserLimit  Int       @default(1)
+  discountType  PromoDiscountType @default(percentage)
+  discountValue Decimal           @db.Decimal(10, 2) // FIX: renamed from value — 50 means 50% or 5000 GNF
+  minAmount     Decimal?          @db.Decimal(10, 2) // FIX: renamed from minOrder — minimum order amount
+  maxDiscount   Decimal?          @db.Decimal(10, 2) // maximum discount cap
+  usageLimit    Int? // total usage limit
+  usageCount    Int               @default(0) // FIX: renamed from usedCount
+  perUserLimit  Int               @default(1)
   startDate     DateTime? // FIX: renamed from startsAt
   endDate       DateTime? // FIX: renamed from expiresAt
-  isActive      Boolean   @default(true)
-  createdAt     DateTime  @default(now())
+  isActive      Boolean           @default(true)
+  createdAt     DateTime          @default(now())
   redemptions   Redemption[]
 
   @@index([isActive])
@@ -241,13 +560,13 @@ model Promotion {
 }
 
 model Redemption {
-  id          String   @id @default(cuid())
+  id          String    @id @default(cuid())
   promotionId String
   userId      String
   rideId      String?
-  code        String?  // FIX: added — promo code used for this redemption
+  code        String? // FIX: added — promo code used for this redemption
   savings     Decimal   @db.Decimal(10, 2) // amount saved
-  createdAt   DateTime @default(now())
+  createdAt   DateTime  @default(now())
   promotion   Promotion @relation(fields: [promotionId], references: [id])
   user        User      @relation("UserRedemptions", fields: [userId], references: [id])
 
@@ -258,17 +577,17 @@ model Redemption {
 // ============ REFERRALS ============
 
 model Referral {
-  id            String    @id @default(cuid())
-  referrerId    String
-  referredId    String    @unique
-  code          String
-  bonusAmount   Decimal   @default(0) @db.Decimal(10, 2) // FIX: renamed from reward
-  isPaid        Boolean   @default(false) // FIX: added — replaces status string
-  status        String    @default("pending") // pending, completed
-  completedAt   DateTime?
-  createdAt     DateTime  @default(now())
-  referrer      User     @relation("Referrer", fields: [referrerId], references: [id])
-  referred      User     @relation("Referred", fields: [referredId], references: [id])
+  id          String    @id @default(cuid())
+  referrerId  String
+  referredId  String    @unique
+  code        String
+  bonusAmount Decimal   @default(0) @db.Decimal(10, 2) // FIX: renamed from reward
+  isPaid      Boolean   @default(false) // FIX: added — replaces status string
+  status      String    @default("pending") // pending, completed
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+  referrer    User      @relation("Referrer", fields: [referrerId], references: [id])
+  referred    User      @relation("Referred", fields: [referredId], references: [id])
 
   @@index([referrerId])
   @@index([referredId])
@@ -278,17 +597,17 @@ model Referral {
 // ============ SUBSCRIPTIONS ============
 
 model Subscription {
-  id          String   @id @default(cuid())
-  userId      String
-  plan        String   // essential, premium, business
-  status      String   @default("active") // active, cancelled, expired
-  price       Decimal   @db.Decimal(10, 2)
-  ridesLeft   Int      @default(0)
-  cashbackRate Decimal  @default(0) @db.Decimal(10, 2)
-  startsAt    DateTime
-  expiresAt   DateTime
-  createdAt   DateTime @default(now())
-  user        User     @relation("UserSubscriptions", fields: [userId], references: [id])
+  id           String             @id @default(cuid())
+  userId       String
+  plan         SubscriptionPlan // essential, premium, business
+  status       SubscriptionStatus @default(active)
+  price        Decimal            @db.Decimal(10, 2)
+  ridesLeft    Int                @default(0)
+  cashbackRate Decimal            @default(0) @db.Decimal(10, 2)
+  startsAt     DateTime
+  expiresAt    DateTime
+  createdAt    DateTime           @default(now())
+  user         User               @relation("UserSubscriptions", fields: [userId], references: [id])
 
   @@index([userId])
   @@index([status])
@@ -297,25 +616,25 @@ model Subscription {
 // ============ BOOKINGS (Scheduled rides) ============
 
 model Booking {
-  id              String    @id @default(cuid())
-  passengerId     String
-  vehicleType     String    @default("standard")
-  pickupAddress   String
-  pickupLat       Float
-  pickupLng       Float
-  pickupZone      String
-  dropoffAddress  String
-  dropoffLat      Float
-  dropoffLng      Float
-  dropoffZone     String
-  scheduledFor    DateTime
-  estimatedFare   Decimal   @db.Decimal(10, 2)
-  notes           String?
-  status          String    @default("scheduled") // scheduled, confirmed, in_progress, completed, cancelled
-  rideId          String?   // when converted to active ride
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
-  passenger       User      @relation("PassengerBookings", fields: [passengerId], references: [id])
+  id             String        @id @default(cuid())
+  passengerId    String
+  vehicleType    VehicleType   @default(standard)
+  pickupAddress  String
+  pickupLat      Float
+  pickupLng      Float
+  pickupZone     String
+  dropoffAddress String
+  dropoffLat     Float
+  dropoffLng     Float
+  dropoffZone    String
+  scheduledFor   DateTime
+  estimatedFare  Decimal       @db.Decimal(10, 2)
+  notes          String?
+  status         BookingStatus @default(scheduled)
+  rideId         String? // when converted to active ride
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  passenger      User          @relation("PassengerBookings", fields: [passengerId], references: [id])
 
   @@index([passengerId])
   @@index([status])
@@ -325,18 +644,18 @@ model Booking {
 // ============ DELIVERIES ============
 
 model Delivery {
-  id              String    @id @default(cuid())
-  status          String    @default("pending") // pending, picked_up, in_transit, near_delivery, delivered, cancelled
-  senderId        String
-  courierId       String?
+  id        String         @id @default(cuid())
+  status    DeliveryStatus @default(delivery_requested)
+  senderId  String
+  courierId String?
 
-  pickupName      String
-  pickupPhone     String
-  pickupAddress   String
-  pickupLat       Float
-  pickupLng       Float
-  pickupZone      String
-  pickupNotes     String?
+  pickupName    String
+  pickupPhone   String
+  pickupAddress String
+  pickupLat     Float
+  pickupLng     Float
+  pickupZone    String
+  pickupNotes   String?
 
   deliveryName    String
   deliveryPhone   String
@@ -345,48 +664,52 @@ model Delivery {
   deliveryLng     Float
   deliveryZone    String
   deliveryNotes   String?
-  otp             String?   // FIX: renamed from deliveryOtp — shorter, matches API
+  otp             String? // FIX: renamed from deliveryOtp — shorter, matches API
 
-  packageType     String    @default("standard") // standard, fragile, oversized
-  packageSize     String    @default("medium") // small, medium, large, extra
-  weight          Decimal?  @db.Decimal(10, 2)
-  declaredValue   Decimal?  @db.Decimal(10, 2)
+  packageType   PackageType @default(standard)
+  packageSize   PackageSize @default(medium)
+  weight        Decimal?    @db.Decimal(10, 2)
+  declaredValue Decimal?    @db.Decimal(10, 2)
 
-  estimatedPrice  Decimal   @db.Decimal(10, 2)
-  actualPrice     Decimal?  @db.Decimal(10, 2)
-  distance        Float?
-  duration        Int?
+  estimatedPrice Decimal  @db.Decimal(10, 2)
+  actualPrice    Decimal? @db.Decimal(10, 2)
+  distance       Float?
+  duration       Int?
 
-  pickupPhoto     String?   // proof of pickup
-  deliveryPhoto   String?   // proof of delivery
+  pickupPhoto   String? // proof of pickup
+  deliveryPhoto String? // proof of delivery
 
-  startedAt       DateTime? // FIX: added — when courier starts delivery
-  pickedUpAt      DateTime?
-  deliveredAt     DateTime?
-  cancelledAt     DateTime?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  startedAt   DateTime? // FIX: added — when courier starts delivery
+  pickedUpAt  DateTime?
+  deliveredAt DateTime?
+  cancelledAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
-  sender          User      @relation("SenderDeliveries", fields: [senderId], references: [id])
-  courier         User?     @relation("CourierDeliveries", fields: [courierId], references: [id])
-  payments        DeliveryPayment[]
+  sender         User              @relation("SenderDeliveries", fields: [senderId], references: [id])
+  courier        User?             @relation("CourierDeliveries", fields: [courierId], references: [id])
+  payments       DeliveryPayment[]
+  paymentRecords Payment[]         @relation("PaymentDeliveryLink")
+  incidents      Incident[]
 
   @@index([senderId])
   @@index([courierId])
   @@index([status])
   @@index([createdAt])
+  @@index([status, createdAt])
+  @@index([courierId, status])
 }
 
 model DeliveryPayment {
-  id            String   @id @default(cuid())
-  deliveryId    String
-  userId        String
-  amount        Decimal   @db.Decimal(10, 2)
-  method        String   @default("cash")
-  status        String   @default("pending")
-  createdAt     DateTime @default(now())
-  delivery      Delivery @relation(fields: [deliveryId], references: [id])
-  user          User      @relation(fields: [userId], references: [id])
+  id         String   @id @default(cuid())
+  deliveryId String
+  userId     String
+  amount     Decimal  @db.Decimal(10, 2)
+  method     String   @default("cash")
+  status     String   @default("pending")
+  createdAt  DateTime @default(now())
+  delivery   Delivery @relation(fields: [deliveryId], references: [id])
+  user       User     @relation(fields: [userId], references: [id])
 
   @@index([deliveryId])
   @@index([userId])
@@ -395,19 +718,19 @@ model DeliveryPayment {
 // ============ B2B / CORPORATE ============
 
 model BusinessAccount {
-  id            String   @id @default(cuid())
+  id            String               @id @default(cuid())
   name          String
   siret         String?
   address       String?
-  email         String   @unique // FIX: added @unique
+  email         String               @unique // FIX: added @unique
   phone         String
   logo          String?
-  plan          String   @default("starter") // starter, pro, enterprise
-  monthlyBudget Decimal?  @db.Decimal(10, 2)
-  isActive      Boolean  @default(true) // FIX: added — computed from status
-  status        String   @default("active") // active, suspended, closed
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  plan          BusinessPlan         @default(starter)
+  monthlyBudget Decimal?             @db.Decimal(10, 2)
+  isActive      Boolean              @default(true) // FIX: added — computed from status
+  status        BusinessStatus       @default(active)
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
   employees     BusinessEmployee[]
   costCenters   BusinessCostCenter[]
 
@@ -415,34 +738,34 @@ model BusinessAccount {
 }
 
 model BusinessEmployee {
-  id              String   @id @default(cuid())
-  businessId      String
-  userId          String   @unique
-  department      String?
-  position        String?
-  costCenterId    String?  // FIX: added — relation to BusinessCostCenter
-  monthlyLimit    Decimal    @default(100000) @db.Decimal(10, 2)
-  isActive        Boolean  @default(true)
-  createdAt       DateTime @default(now())
-  business        BusinessAccount @relation(fields: [businessId], references: [id])
-  user            User      @relation("BusinessEmployees", fields: [userId], references: [id])
-  costCenter      BusinessCostCenter? @relation(fields: [costCenterId], references: [id])
+  id           String              @id @default(cuid())
+  businessId   String
+  userId       String              @unique
+  department   String?
+  position     String?
+  costCenterId String? // FIX: added — relation to BusinessCostCenter
+  monthlyLimit Decimal             @default(100000) @db.Decimal(10, 2)
+  isActive     Boolean             @default(true)
+  createdAt    DateTime            @default(now())
+  business     BusinessAccount     @relation(fields: [businessId], references: [id])
+  user         User                @relation("BusinessEmployees", fields: [userId], references: [id])
+  costCenter   BusinessCostCenter? @relation(fields: [costCenterId], references: [id])
 
   @@index([businessId])
   @@index([userId])
 }
 
 model BusinessCostCenter {
-  id          String   @id @default(cuid())
-  businessId  String
-  name        String
-  budget      Decimal   @db.Decimal(10, 2)
-  spent       Decimal   @default(0) @db.Decimal(10, 2) // FIX: renamed from used — matches API
-  manager     String?
-  isActive    Boolean  @default(true)
-  createdAt   DateTime @default(now())
-  business    BusinessAccount @relation(fields: [businessId], references: [id])
-  employees   BusinessEmployee[] // FIX: added reverse relation
+  id         String             @id @default(cuid())
+  businessId String
+  name       String
+  budget     Decimal            @db.Decimal(10, 2)
+  spent      Decimal            @default(0) @db.Decimal(10, 2) // FIX: renamed from used — matches API
+  manager    String?
+  isActive   Boolean            @default(true)
+  createdAt  DateTime           @default(now())
+  business   BusinessAccount    @relation(fields: [businessId], references: [id])
+  employees  BusinessEmployee[] // FIX: added reverse relation
 
   @@index([businessId])
 }
@@ -450,18 +773,23 @@ model BusinessCostCenter {
 // ============ INCIDENTS ============
 
 model Incident {
-  id          String   @id @default(cuid())
+  id          String           @id @default(cuid())
   rideId      String?
   deliveryId  String?
   reporterId  String
   reportedId  String?
-  type        String   // safety, accident, dispute, fraud, damage, lost_item, other
-  severity    String   @default("low") // low, medium, high, critical
+  type        IncidentType
+  severity    IncidentSeverity @default(low)
   description String
-  status      String   @default("open") // open, investigating, resolved, closed
+  status      IncidentStatus   @default(open)
   resolution  String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  ride     Ride?     @relation(fields: [rideId], references: [id])
+  delivery Delivery? @relation(fields: [deliveryId], references: [id])
+  reporter User      @relation("IncidentReporter", fields: [reporterId], references: [id])
+  reported User?     @relation("IncidentReported", fields: [reportedId], references: [id])
 
   @@index([reporterId])
   @@index([rideId])
@@ -473,25 +801,27 @@ model Incident {
 // ============ MARKETPLACE ============
 
 model Listing {
-  id          String   @id @default(cuid())
-  title       String
-  description String?
-  price       Decimal   @db.Decimal(10, 2)
-  currency    String   @default("GNF")
-  category    String   // "electronics", "fashion", "immobilier", "services", "alimentation", "emplois", "vehicules", "maison"
-  condition   String?  @default("occasion")  // "neuf", "occasion", "reconditionné"
-  images      String?  // JSON array of image URLs
-  location    String   // commune name
-  lat         Float?
-  lng         Float?
-  sellerId    String
-  sellerName  String
-  sellerPhone String
+  id           String        @id @default(cuid())
+  title        String
+  description  String?
+  price        Decimal       @db.Decimal(10, 2)
+  currency     String        @default("GNF")
+  category     String // "electronics", "fashion", "immobilier", "services", "alimentation", "emplois", "vehicules", "maison"
+  condition    String?       @default("occasion") // "neuf", "occasion", "reconditionné"
+  images       Json? // JSON array of image URLs
+  location     String // commune name
+  lat          Float?
+  lng          Float?
+  sellerId     String
+  sellerName   String
+  sellerPhone  String
   sellerRating Float?
-  status      String   @default("active")  // "active", "sold", "expired"
-  views       Int      @default(0)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  status       ListingStatus @default(active)
+  views        Int           @default(0)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  seller User @relation("ListingSeller", fields: [sellerId], references: [id])
 
   @@index([category])
   @@index([location])
@@ -503,15 +833,15 @@ model Listing {
 // ============ NOTIFICATIONS ============
 
 model AppNotification {
-  id          String   @id @default(cuid())
-  userId      String
-  type        String   @default("system") // ride, delivery, system, promo, safety
-  title       String
-  message     String
-  read        Boolean  @default(false)
-  createdAt   DateTime @default(now())
+  id        String           @id @default(cuid())
+  userId    String
+  type      NotificationType @default(system)
+  title     String
+  message   String
+  read      Boolean          @default(false)
+  createdAt DateTime         @default(now())
 
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@index([read])
@@ -521,18 +851,19 @@ model AppNotification {
 // ============ SUPPORT TICKETS ============
 
 model SupportTicket {
-  id            String   @id @default(cuid())
-  userId        String
-  subject       String
-  description   String
-  category      String   @default("autre") // course, paiement, livraison, compte, technique, autre
-  status        String   @default("open") // open, in_progress, resolved, closed
-  priority      String   @default("medium") // low, medium, high
-  response      String?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  id          String          @id @default(cuid())
+  userId      String
+  subject     String
+  description String
+  category    SupportCategory @default(autre)
+  status      SupportStatus   @default(open)
+  priority    SupportPriority @default(medium)
+  assigneeId  String?
+  response    String?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
 
-  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@index([status])
@@ -542,16 +873,16 @@ model SupportTicket {
 // ============ FEEDBACK ============
 
 model Feedback {
-  id            String   @id @default(cuid())
-  userId        String
-  type          String   @default("general") // ride, delivery, general
-  targetId      String?
-  rating        Int      // 1-5
-  comment       String?
-  categories    String?  // JSON array of categories
-  createdAt     DateTime @default(now())
+  id         String   @id @default(cuid())
+  userId     String
+  type       String   @default("general") // ride, delivery, general
+  targetId   String?
+  rating     Int // 1-5
+  comment    String?
+  categories String? // JSON array of categories
+  createdAt  DateTime @default(now())
 
-  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@index([type])
@@ -563,16 +894,16 @@ model Feedback {
 // ============ BETA REGISTRATION ============
 
 model BetaRegistration {
-  id            String   @id @default(cuid())
-  email         String   @unique
-  name          String
-  phone         String?
-  inviteCode    String   @unique
-  referralCode  String?
-  referredById  String?
-  invited       Boolean  @default(false)
-  position      Int
-  createdAt     DateTime @default(now())
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  phone        String?
+  inviteCode   String   @unique
+  referralCode String?
+  referredById String?
+  invited      Boolean  @default(false)
+  position     Int
+  createdAt    DateTime @default(now())
 
   @@index([email])
   @@index([inviteCode])
@@ -582,68 +913,306 @@ model BetaRegistration {
 // ============ PUSH SUBSCRIPTIONS ============
 
 model PushSubscription {
-  id              String   @id @default(cuid())
-  userId          String
-  endpoint        String
-  p256dhKey       String
-  authKey         String
-  expirationTime  Int?
-  createdAt       DateTime @default(now())
+  id             String   @id @default(cuid())
+  userId         String
+  endpoint       String
+  p256dhKey      String
+  authKey        String
+  expirationTime Int?
+  createdAt      DateTime @default(now())
 
-  @@index([userId])
+  user User @relation("UserPushSubscriptions", fields: [userId], references: [id], onDelete: Cascade)
+
   @@unique([userId, endpoint])
+  @@index([userId])
 }
 
 // ============ LOYALTY ============
 
 model LoyaltyProfile {
-  id            String              @id @default(cuid())
-  userId        String              @unique
-  points        Int                 @default(0)
-  tier          String              @default("bronze") // bronze, silver, gold, platinum, diamond
-  streak        Int                 @default(0)
-  lastRideDate  String?
-  totalEarned   Int                 @default(0)
-  totalSpent    Int                 @default(0)
-  createdAt     DateTime            @default(now())
-  updatedAt     DateTime            @updatedAt
+  id           String      @id @default(cuid())
+  userId       String      @unique
+  points       Int         @default(0)
+  tier         LoyaltyTier @default(bronze)
+  streak       Int         @default(0)
+  lastRideDate DateTime?
+  totalEarned  Int         @default(0)
+  totalSpent   Int         @default(0)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
 
-  user          User                @relation(fields: [userId], references: [id], onDelete: Cascade)
-  transactions  LoyaltyTransaction[]
+  user         User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions LoyaltyTransaction[]
 
   @@index([userId])
   @@index([tier])
 }
 
 model LoyaltyTransaction {
-  id            String         @id @default(cuid())
-  profileId     String
-  type          String         @default("earned") // earned, spent, bonus
-  points        Int
-  description   String
-  createdAt     DateTime       @default(now())
+  id          String   @id @default(cuid())
+  profileId   String
+  type        String   @default("earned") // earned, spent, bonus
+  points      Int
+  description String
+  createdAt   DateTime @default(now())
 
-  profile       LoyaltyProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  profile LoyaltyProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
 
   @@index([profileId])
   @@index([type])
   @@index([createdAt])
 }
 
+// ============ DRIVER PROFILE ============
+
+model DriverProfile {
+  id                   String           @id @default(cuid())
+  userId               String           @unique
+  licenseNumber        String?
+  licenseExpiry        DateTime?
+  vehicleInspection    DateTime?
+  acceptedVehicleTypes Json? // array of VehicleType
+  totalEarnings        Decimal          @default(0) @db.Decimal(12, 2)
+  totalTrips           Int              @default(0)
+  totalRating          Float            @default(5.0)
+  ratingCount          Int              @default(0)
+  commissionRate       Decimal          @default(0.15) @db.Decimal(3, 2)
+  bankName             String?
+  bankAccount          String?
+  isAvailable          Boolean          @default(false)
+  onboardingStatus     OnboardingStatus @default(pending)
+  onboardingNote       String?
+  zone                 String?
+  maxDistance          Float            @default(20)
+  preferredZones       Json? // array of zone names
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  documents Document[]
+
+  @@index([userId])
+  @@index([isAvailable])
+  @@index([onboardingStatus])
+  @@index([zone])
+}
+
+// ============ DOCUMENT ============
+
+model Document {
+  id              String         @id @default(cuid())
+  driverProfileId String
+  type            DocumentType
+  status          DocumentStatus @default(pending)
+  fileUrl         String
+  fileName        String
+  fileSize        Int?
+  mimeType        String?
+  verifiedBy      String?
+  verifiedAt      DateTime?
+  rejectionReason String?
+  expiresAt       DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  driverProfile DriverProfile @relation(fields: [driverProfileId], references: [id], onDelete: Cascade)
+  verifier      User?         @relation("DocumentVerifier", fields: [verifiedBy], references: [id])
+
+  @@index([driverProfileId])
+  @@index([type])
+  @@index([status])
+}
+
+// ============ RESTAURANT ============
+
+model Restaurant {
+  id              String           @id @default(cuid())
+  ownerId         String
+  name            String
+  description     String?
+  cuisine         String // africaine, guinéenne, fast-food, libanaise, chinoise, etc.
+  logo            String?
+  coverImage      String?
+  address         String
+  lat             Float?
+  lng             Float?
+  zone            String
+  phone           String
+  email           String?
+  rating          Float            @default(5.0)
+  ratingCount     Int              @default(0)
+  status          RestaurantStatus @default(active)
+  isOpen          Boolean          @default(true)
+  openingHours    Json? // {mon: "08:00-22:00", ...}
+  deliveryZone    Json? // array of zone names
+  deliveryFee     Decimal          @default(0) @db.Decimal(10, 2)
+  minOrderAmount  Decimal          @default(0) @db.Decimal(10, 2)
+  preparationTime Int              @default(30) // minutes
+  commissionRate  Decimal          @default(0.20) @db.Decimal(3, 2)
+  bankName        String?
+  bankAccount     String?
+  isActive        Boolean          @default(true)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  owner      User           @relation("RestaurantOwner", fields: [ownerId], references: [id])
+  categories FoodCategory[]
+  orders     FoodOrder[]
+
+  @@index([ownerId])
+  @@index([status])
+  @@index([zone])
+  @@index([cuisine])
+  @@index([isOpen])
+  @@index([rating])
+}
+
+// ============ FOOD CATEGORY ============
+
+model FoodCategory {
+  id           String   @id @default(cuid())
+  restaurantId String
+  name         String
+  description  String?
+  sortOrder    Int      @default(0)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  items      FoodItem[]
+
+  @@index([restaurantId])
+  @@index([sortOrder])
+}
+
+// ============ FOOD ITEM ============
+
+model FoodItem {
+  id              String         @id @default(cuid())
+  categoryId      String
+  name            String
+  description     String?
+  price           Decimal        @db.Decimal(10, 2)
+  image           String?
+  status          FoodItemStatus @default(available)
+  isPopular       Boolean        @default(false)
+  spiceLevel      Int? // 0-3
+  calories        Int?
+  allergens       Json? // array of strings
+  preparationTime Int? // override restaurant default
+  sortOrder       Int            @default(0)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  category   FoodCategory    @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  orderItems FoodOrderItem[]
+
+  @@index([categoryId])
+  @@index([status])
+  @@index([isPopular])
+}
+
+// ============ FOOD ORDER ============
+
+model FoodOrder {
+  id              String          @id @default(cuid())
+  status          FoodOrderStatus @default(order_placed)
+  customerId      String
+  restaurantId    String
+  courierId       String?
+  items           Json // snapshot of order items with prices
+  subtotal        Decimal         @db.Decimal(10, 2)
+  deliveryFee     Decimal         @default(0) @db.Decimal(10, 2)
+  serviceFee      Decimal         @default(0) @db.Decimal(10, 2)
+  discount        Decimal         @default(0) @db.Decimal(10, 2)
+  totalAmount     Decimal         @db.Decimal(10, 2)
+  paymentMethod   PaymentMethod   @default(cash)
+  paymentStatus   PaymentStatus   @default(pending)
+  deliveryAddress String
+  deliveryLat     Float
+  deliveryLng     Float
+  deliveryZone    String
+  deliveryPhone   String
+  deliveryName    String
+  deliveryNotes   String?
+  otp             String? // OTP pour confirmation de remise
+  promoCode       String?
+  estimatedTime   Int? // minutes
+  startedAt       DateTime?
+  pickedUpAt      DateTime?
+  deliveredAt     DateTime?
+  cancelledAt     DateTime?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  customer   User            @relation("FoodOrderCustomer", fields: [customerId], references: [id])
+  restaurant Restaurant      @relation(fields: [restaurantId], references: [id])
+  courier    User?           @relation("FoodOrderCourier", fields: [courierId], references: [id])
+  orderItems FoodOrderItem[]
+  payments   Payment[]
+
+  @@index([customerId])
+  @@index([restaurantId])
+  @@index([courierId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+// ============ FOOD ORDER ITEM ============
+
+model FoodOrderItem {
+  id             String   @id @default(cuid())
+  foodOrderId    String
+  foodItemId     String
+  foodItemName   String
+  foodItemPrice  Decimal  @db.Decimal(10, 2)
+  quantity       Int
+  totalPrice     Decimal  @db.Decimal(10, 2)
+  customizations Json? // array of selected options/supplements
+  notes          String?
+  createdAt      DateTime @default(now())
+
+  foodOrder FoodOrder @relation(fields: [foodOrderId], references: [id], onDelete: Cascade)
+  foodItem  FoodItem  @relation(fields: [foodItemId], references: [id])
+
+  @@index([foodOrderId])
+  @@index([foodItemId])
+}
+
+// ============ FAVORITE LOCATION ============
+
+model FavoriteLocation {
+  id        String   @id @default(cuid())
+  userId    String
+  label     String // Home, Work, Gym, etc.
+  address   String
+  lat       Float
+  lng       Float
+  zone      String?
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation("FavoriteLocations", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, label])
+  @@index([userId])
+}
+
 // ============ CHAT MESSAGES ============
 
 model ChatMessage {
-  id          String   @id @default(cuid())
-  rideId      String
-  senderId    String
-  receiverId  String
-  content     String
-  type        String   @default("text") // text, image, location, system
-  read        Boolean  @default(false)
-  createdAt   DateTime @default(now())
+  id         String          @id @default(cuid())
+  rideId     String
+  senderId   String
+  receiverId String
+  content    String
+  type       ChatMessageType @default(text)
+  read       Boolean         @default(false)
+  createdAt  DateTime        @default(now())
 
-  sender      User     @relation("SenderMessages", fields: [senderId], references: [id])
-  receiver    User     @relation("ReceiverMessages", fields: [receiverId], references: [id])
+  sender   User @relation("SenderMessages", fields: [senderId], references: [id])
+  receiver User @relation("ReceiverMessages", fields: [receiverId], references: [id])
 
   @@index([rideId])
   @@index([senderId])

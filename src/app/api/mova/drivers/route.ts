@@ -1,11 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { Prisma } from '@prisma/client';
+import { validateRequest } from '@/lib/mova/auth-middleware';
 
 export const runtime = 'nodejs';
 
 export async function GET(request: NextRequest) {
   try {
+    const auth = await validateRequest(request);
+    if (!auth.success) return auth.response;
+
     const { searchParams } = request.nextUrl;
     const zone = searchParams.get('zone');
     const online = searchParams.get('online');

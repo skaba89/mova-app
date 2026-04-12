@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod/v4'
 import { db } from '@/lib/db'
+import { validateRequest } from '@/lib/mova/auth-middleware'
 
 export const runtime = 'nodejs'
 
 const createTicketSchema = z.object({
-  userId: z.string().min(1, 'userId requis'),
   subject: z.string().min(3, 'Le sujet doit avoir au moins 3 caracteres'),
   description: z.string().min(10, 'La description doit avoir au moins 10 caracteres'),
   category: z
@@ -17,8 +17,12 @@ const createTicketSchema = z.object({
 // POST /api/mova/support
 export async function POST(request: NextRequest) {
   try {
+    const auth = await validateRequest(request);
+    if (!auth.success) return auth.response;
+    const userId = auth.user.id;
+
     const body = await request.json()
-    const { userId, subject, description, category, priority } =
+    const { subject, description, category, priority } =
       createTicketSchema.parse(body)
 
     const ticket = await db.supportTicket.create({
@@ -66,18 +70,12 @@ export async function POST(request: NextRequest) {
   }
 }
 
-// GET /api/mova/support?userId=xxx
+// GET /api/mova/support
 export async function GET(request: NextRequest) {
   try {
-    const { searchParams } = new URL(request.url)
-    const userId = searchParams.get('userId')
-
-    if (!userId) {
-      return NextResponse.json(
-        { success: false, error: 'userId est requis' },
-        { status: 400 }
-      )
-    }
+    const auth = await validateRequest(request);
+    if (!auth.success) return auth.response;
+    const userId = auth.user.id;
 
     const tickets = await db.supportTicket.findMany({
       where: { userId },

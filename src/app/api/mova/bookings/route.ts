@@ -2,20 +2,24 @@ export const runtime = 'nodejs';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { validateRequest } from '@/lib/mova/auth-middleware';
 
-// GET /api/mova/bookings?passengerId=xxx&status=scheduled
+// GET /api/mova/bookings?status=scheduled
 export async function GET(request: NextRequest) {
   try {
+    const auth = await validateRequest(request);
+    if (!auth.success) return auth.response;
+
     const { searchParams } = new URL(request.url);
-    const passengerId = searchParams.get('passengerId');
     const status = searchParams.get('status');
     const limit = parseInt(searchParams.get('limit') || '20', 10);
     const offset = parseInt(searchParams.get('offset') || '0', 10);
 
     const where: Record<string, unknown> = {};
 
-    if (passengerId) {
-      where.passengerId = passengerId;
+    // Passengers see their own bookings, admin sees all
+    if (auth.user.role === 'passenger') {
+      where.passengerId = auth.user.id;
     }
 
     if (status) {
@@ -59,9 +63,12 @@ export async function GET(request: NextRequest) {
 // POST /api/mova/bookings
 export async function POST(request: NextRequest) {
   try {
+    const auth = await validateRequest(request);
+    if (!auth.success) return auth.response;
+    const userId = auth.user.id;
+
     const body = await request.json();
     const {
-      passengerId,
       vehicleType,
       pickupAddress,
       pickupLat,
@@ -75,7 +82,7 @@ export async function POST(request: NextRequest) {
       notes,
     } = body;
 
-    if (!passengerId || !pickupAddress || !pickupLat || !pickupLng || !pickupZone ||
+    if (!pickupAddress || !pickupLat || !pickupLng || !pickupZone ||
         !dropoffAddress || !dropoffLat || !dropoffLng || !dropoffZone || !scheduledFor) {
       return NextResponse.json(
         { success: false, error: 'Tous les champs obligatoires doivent être remplis' },
@@ -112,7 +119,7 @@ export async function POST(request: NextRequest) {
     // Create booking
     const booking = await db.booking.create({
       data: {
-        passengerId,
+        passengerId: userId,
         vehicleType: selectedVehicleType,
         pickupAddress,
         pickupLat,

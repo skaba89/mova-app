@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { requireAdmin } from '@/lib/mova/auth-middleware';
 
 export const runtime = 'nodejs';
 
 export async function GET(_request: NextRequest) {
   try {
+    const auth = await requireAdmin(_request);
+    if (!auth.success) return auth.response;
+
     // Date range: last 7 days for revenue charts (BUG-009 fix)
     const sevenDaysAgo = new Date();
     sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);

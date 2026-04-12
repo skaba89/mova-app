@@ -2,19 +2,14 @@ export const runtime = 'nodejs';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { validateRequest } from '@/lib/mova/auth-middleware';
 
-// GET /api/mova/wallet?userId=xxx
+// GET /api/mova/wallet
 export async function GET(request: NextRequest) {
   try {
-    const { searchParams } = new URL(request.url);
-    const userId = searchParams.get('userId');
-
-    if (!userId) {
-      return NextResponse.json(
-        { success: false, error: 'L\'identifiant utilisateur est requis' },
-        { status: 400 }
-      );
-    }
+    const auth = await validateRequest(request);
+    if (!auth.success) return auth.response;
+    const userId = auth.user.id;
 
     let wallet = await db.wallet.findUnique({
       where: { userId },
@@ -66,12 +61,16 @@ export async function GET(request: NextRequest) {
 // POST /api/mova/wallet/topup
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    const { userId, amount, method, provider } = body;
+    const auth = await validateRequest(request);
+    if (!auth.success) return auth.response;
+    const userId = auth.user.id;
 
-    if (!userId || !amount || !method) {
+    const body = await request.json();
+    const { amount, method, provider } = body;
+
+    if (!amount || !method) {
       return NextResponse.json(
-        { success: false, error: 'L\'utilisateur, le montant et la méthode de paiement sont requis' },
+        { success: false, error: 'Le montant et la méthode de paiement sont requis' },
         { status: 400 }
       );
     }

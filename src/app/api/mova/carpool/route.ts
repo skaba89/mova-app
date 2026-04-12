@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { validateRequest } from '@/lib/mova/auth-middleware';
 
 export const runtime = 'nodejs';
 
@@ -42,11 +43,9 @@ function computeCarpoolFare(standardFare: number, availableSeats: number): numbe
 
 export async function GET(request: NextRequest) {
   try {
-    const userId = request.headers.get('x-user-id');
-
-    if (!userId) {
-      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 401 });
-    }
+    const auth = await validateRequest(request);
+    if (!auth.success) return auth.response;
+    const userId = auth.user.id;
 
     const { searchParams } = request.nextUrl;
     const pickupZone = searchParams.get('pickupZone');
@@ -114,11 +113,9 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const userId = request.headers.get('x-user-id');
-
-    if (!userId) {
-      return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 401 });
-    }
+    const auth = await validateRequest(request);
+    if (!auth.success) return auth.response;
+    const userId = auth.user.id;
 
     const body = await request.json();
     const {

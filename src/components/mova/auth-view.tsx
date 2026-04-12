@@ -73,6 +73,13 @@ const STEP_SIGNUP_OTP = 6
 const STEP_SIGNUP_VEHICLE = 7
 const STEP_COMPLETE = 8
 
+// ─── API Helper ───────────────────────────────────────────────────────────
+
+const getAuthHeaders = () => ({
+  'Content-Type': 'application/json',
+  'Authorization': `Bearer ${typeof window !== 'undefined' ? localStorage.getItem('mova-token') || '' : ''}`,
+})
+
 // ─── Animation Variants ─────────────────────────────────────────────────────
 
 const slideVariants = {
@@ -429,15 +436,28 @@ function StepLoginPhone({
 
   const isValid = phone.length === 9 && /^[56]\d{8}$/.test(phone)
 
-  const handleContinue = useCallback(() => {
+  const handleContinue = useCallback(async () => {
     if (!isValid || loading) return
     setError('')
     setLoading(true)
-    // Simulate API call
-    setTimeout(() => {
+    try {
+      const res = await fetch('/api/mova/auth/otp', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ phone: `+224${phone}`, purpose: 'login' }),
+      })
+      const data = await res.json()
+      if (data.success) {
+        setLoading(false)
+        onContinue(`+224${phone}`)
+      } else {
+        setLoading(false)
+        setError(data.error || "Impossible d'envoyer le code. Verifiez votre numero.")
+      }
+    } catch {
       setLoading(false)
-      onContinue(`+224${phone}`)
-    }, 600)
+      setError('Erreur de connexion. Veuillez reessayer.')
+    }
   }, [isValid, phone, loading, onContinue])
 
   const handleKeyDown = useCallback(
@@ -634,6 +654,7 @@ function StepOTP({
   phone,
   title,
   subtitle,
+  purpose,
   onVerified,
   onBack,
   onModifyNumber,
@@ -641,6 +662,7 @@ function StepOTP({
   phone: string
   title: string
   subtitle: string
+  purpose: 'login' | 'register'
   onVerified: () => void
   onBack: () => void
   onModifyNumber?: () => void
@@ -648,6 +670,7 @@ function StepOTP({
   const [otp, setOtp] = useState('')
   const [countdown, setCountdown] = useState(59)
   const [verifying, setVerifying] = useState(false)
+  const [resending, setResending] = useState(false)
   const [error, setError] = useState('')
 
   // Countdown timer
@@ -661,42 +684,77 @@ function StepOTP({
 
   const canResend = countdown <= 0
 
+  // Verify OTP against real API
+  const verifyOtp = useCallback(
+    async (code: string) => {
+      if (verifying) return
+      setVerifying(true)
+      setError('')
+      try {
+        const res = await fetch('/api/mova/auth/otp/verify', {
+          method: 'POST',
+          headers: getAuthHeaders(),
+          body: JSON.stringify({ phone, code, purpose }),
+        })
+        const data = await res.json()
+        if (data.success) {
+          toast.success('Code verifie avec succes !')
+          onVerified()
+        } else {
+          setError(data.error || 'Code invalide. Veuillez reessayer.')
+        }
+      } catch {
+        setError('Erreur de connexion. Veuillez reessayer.')
+      } finally {
+        setVerifying(false)
+      }
+    },
+    [phone, purpose, onVerified, verifying]
+  )
+
   // Auto-verify when 4 digits entered
   const handleOtpChange = useCallback(
     (value: string) => {
       setOtp(value)
       setError('')
       if (value.length === 4) {
-        if (verifying) return
-        setVerifying(true)
-        setTimeout(() => {
-          setVerifying(false)
-          toast.success('Code verifie avec succes !')
-          onVerified()
-        }, 800)
+        verifyOtp(value)
       }
     },
-    [onVerified, verifying]
+    [verifyOtp]
   )
 
   // Manual verify
   const handleVerify = useCallback(() => {
     if (otp.length !== 4 || verifying) return
-    setVerifying(true)
-    setTimeout(() => {
-      setVerifying(false)
-      toast.success('Code verifie avec succes !')
-      onVerified()
-    }, 800)
-  }, [otp, verifying, onVerified])
+    verifyOtp(otp)
+  }, [otp, verifying, verifyOtp])
 
-  // Resend OTP
-  const handleResend = useCallback(() => {
-    setCountdown(59)
-    setOtp('')
+  // Resend OTP via real API
+  const handleResend = useCallback(async () => {
+    if (resending) return
+    setResending(true)
     setError('')
-    toast.info('Un nouveau code a ete envoye')
-  }, [])
+    try {
+      const res = await fetch('/api/mova/auth/otp', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ phone, purpose }),
+      })
+      const data = await res.json()
+      if (data.success) {
+        setCountdown(59)
+        setOtp('')
+        toast.info('Un nouveau code a ete envoye')
+      } else {
+        setError(data.error || "Impossible d'envoyer le code. Reessayez.")
+      }
+    } catch {
+      setError('Erreur de connexion. Veuillez reessayer.')
+    } finally {
+      setResending(false)
+    }
+  }, [phone, purpose, resending])
 
   const minutes = String(Math.floor(countdown / 60)).padStart(2, '0')
   const seconds = String(countdown % 60).padStart(2, '0')
@@ -798,9 +856,14 @@ function StepOTP({
           <Button
             variant="link"
             onClick={handleResend}
-            className="text-emerald-600 hover:text-emerald-700 font-medium text-sm p-0 h-auto"
+            disabled={resending}
+            className="text-emerald-600 hover:text-emerald-700 font-medium text-sm p-0 h-auto disabled:opacity-50"
           >
-            <Clock className="w-4 h-4 mr-1" />
+            {resending ? (
+              <Loader2 className="w-4 h-4 mr-1 animate-spin" />
+            ) : (
+              <Clock className="w-4 h-4 mr-1" />
+            )}
             Renvoyer le code
           </Button>
         ) : (
@@ -843,15 +906,6 @@ function StepOTP({
           </button>
         </motion.div>
       )}
-
-      {/* Demo hint */}
-      <motion.p
-        className="text-center text-xs text-muted-foreground mt-4"
-        variants={fadeUp}
-        transition={{ delay: 0.45 }}
-      >
-        Pour la demo, tous les codes a 4 chiffres sont acceptes
-      </motion.p>
     </motion.div>
   )
 }
@@ -1758,9 +1812,40 @@ export default function AuthView() {
 
   // Phone stored for login flow
   const [loginPhone, setLoginPhone] = useState('')
+  const [loginUserName, setLoginUserName] = useState('')
 
   // Store access
-  const { loginAs, setView } = useAppStore()
+  const { loginAs, setView, setUser, setToken } = useAppStore()
+
+  // ─── Token persistence: check localStorage on mount ────────────────────
+  useEffect(() => {
+    const storedToken = localStorage.getItem('mova-token')
+    const storedUser = localStorage.getItem('mova-user')
+    if (!storedToken || !storedUser) return
+
+    const validateSession = async () => {
+      try {
+        const res = await fetch('/api/mova/auth/me', {
+          headers: getAuthHeaders(),
+        })
+        const data = await res.json()
+        if (data.success && data.data) {
+          const user = typeof storedUser === 'string' ? JSON.parse(storedUser) : storedUser
+          setUser(user)
+          setToken(storedToken)
+          setView('hub')
+        } else {
+          localStorage.removeItem('mova-token')
+          localStorage.removeItem('mova-user')
+        }
+      } catch {
+        // If validation fails, clear stale data but keep showing login
+        localStorage.removeItem('mova-token')
+        localStorage.removeItem('mova-user')
+      }
+    }
+    validateSession()
+  }, [setUser, setToken, setView])
 
   // Step navigation helpers
   const goForward = useCallback(() => setDirection(1), [])
@@ -1793,24 +1878,68 @@ export default function AuthView() {
     (role: Role) => {
       setSelectedRole(role)
       setLoading(true)
-      setTimeout(() => {
-        setLoading(false)
-        loginAs(role)
-        setView('hub')
-        toast.success(
-          `Bienvenue ! Connecte en tant que ${
-            role === 'passenger'
-              ? 'Passager'
-              : role === 'driver'
-              ? 'Chauffeur'
-              : role === 'livreur'
-              ? 'Livreur'
-              : 'Entreprise'
-          }`
-        )
-      }, 500)
+      // Try real login API first, fall back to demo loginAs
+      fetch('/api/mova/auth/login', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ phone: loginPhone, role }),
+      })
+        .then((res) => res.json())
+        .then((data) => {
+          setLoading(false)
+          if (data.success && data.data) {
+            setUser(data.data.user)
+            setToken(data.data.token)
+            localStorage.setItem('mova-token', data.data.token)
+            localStorage.setItem('mova-user', JSON.stringify(data.data.user))
+            setView('hub')
+            toast.success(
+              `Bienvenue ! Connecte en tant que ${
+                role === 'passenger'
+                  ? 'Passager'
+                  : role === 'driver'
+                  ? 'Chauffeur'
+                  : role === 'livreur'
+                  ? 'Livreur'
+                  : 'Entreprise'
+              }`
+            )
+          } else {
+            // Fallback to demo mode if API fails
+            loginAs(role)
+            setView('hub')
+            toast.success(
+              `Bienvenue ! Connecte en tant que ${
+                role === 'passenger'
+                  ? 'Passager'
+                  : role === 'driver'
+                  ? 'Chauffeur'
+                  : role === 'livreur'
+                  ? 'Livreur'
+                  : 'Entreprise'
+              }`
+            )
+          }
+        })
+        .catch(() => {
+          setLoading(false)
+          // Fallback to demo mode on network error
+          loginAs(role)
+          setView('hub')
+          toast.success(
+            `Bienvenue ! Connecte en tant que ${
+              role === 'passenger'
+                ? 'Passager'
+                : role === 'driver'
+                ? 'Chauffeur'
+                : role === 'livreur'
+                ? 'Livreur'
+                : 'Entreprise'
+            }`
+          )
+        })
     },
-    [loginAs, setView]
+    [loginAs, setView, setUser, setToken, loginPhone]
   )
 
   // Handle sign up flow
@@ -1830,15 +1959,37 @@ export default function AuthView() {
 
   const handleComplete = useCallback(() => {
     setLoading(true)
-    setTimeout(() => {
-      setLoading(false)
-      loginAs(selectedRole)
-      setView('hub')
-      toast.success(
-        `Votre compte est pret ! Bienvenue, ${formData.firstName} !`
-      )
-    }, 500)
-  }, [loginAs, setView, selectedRole, formData.firstName])
+    const fullName = `${formData.firstName} ${formData.lastName}`.trim()
+    fetch('/api/mova/auth/register', {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({
+        name: fullName,
+        email: formData.email || undefined,
+        phone: `+224${formData.phone}`,
+        password: formData.password,
+        role: selectedRole,
+      }),
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        setLoading(false)
+        if (data.success && data.data) {
+          setUser(data.data.user)
+          setToken(data.data.token)
+          localStorage.setItem('mova-token', data.data.token)
+          localStorage.setItem('mova-user', JSON.stringify(data.data.user))
+          setView('hub')
+          toast.success(`Votre compte est pret ! Bienvenue, ${formData.firstName} !`)
+        } else {
+          toast.error(data.error || "Erreur lors de l'inscription. Veuillez reessayer.")
+        }
+      })
+      .catch(() => {
+        setLoading(false)
+        toast.error('Erreur de connexion. Veuillez reessayer.')
+      })
+  }, [setUser, setToken, setView, selectedRole, formData])
 
   // Handle guest access
   const handleGuestAccess = useCallback(() => {
@@ -1983,6 +2134,7 @@ export default function AuthView() {
                     phone={loginPhone}
                     title="Verification"
                     subtitle="Entrez le code envoye au"
+                    purpose="login"
                     onVerified={handleLoginOTPVerified}
                     onBack={() => navigateTo(STEP_LOGIN_PHONE)}
                     onModifyNumber={() => navigateTo(STEP_LOGIN_PHONE)}
@@ -2081,6 +2233,7 @@ export default function AuthView() {
                     phone={`+224${formData.phone}`}
                     title="Verification"
                     subtitle="Entrez le code envoye au"
+                    purpose="register"
                     onVerified={handleSignupOTPVerified}
                     onBack={() => navigateTo(STEP_SIGNUP_ROLE)}
                     onModifyNumber={() => navigateTo(STEP_SIGNUP_INFO)}

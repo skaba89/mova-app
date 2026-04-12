@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { validateRequest } from '@/lib/mova/auth-middleware';
 
 export const runtime = 'nodejs';
 
@@ -7,8 +8,11 @@ type RouteContext = {
   params: Promise<{ id: string }>;
 };
 
-export async function GET(_request: NextRequest, context: RouteContext) {
+export async function GET(request: NextRequest, context: RouteContext) {
   try {
+    const auth = await validateRequest(request);
+    if (!auth.success) return auth.response;
+
     const { id } = await context.params;
 
     const ride = await db.ride.findUnique({
@@ -36,6 +40,16 @@ export async function GET(_request: NextRequest, context: RouteContext) {
       );
     }
 
+    // Authorization: user must be passenger, driver, or admin
+    const isPassenger = ride.passengerId === auth.user.id;
+    const isDriver = ride.driverId === auth.user.id;
+    if (!isPassenger && !isDriver && auth.user.role !== 'admin') {
+      return NextResponse.json(
+        { success: false, error: 'Accès refusé' },
+        { status: 403 }
+      );
+    }
+
     return NextResponse.json({ success: true, data: ride });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Erreur serveur';
@@ -49,6 +63,9 @@ export async function GET(_request: NextRequest, context: RouteContext) {
 
 export async function PATCH(request: NextRequest, context: RouteContext) {
   try {
+    const auth = await validateRequest(request);
+    if (!auth.success) return auth.response;
+
     const { id } = await context.params;
     const body = await request.json();
     const { status, driverId, vehicleId, actualFare, distance, duration, passengerRating, driverRating, passengerNote, driverNote } = body;
@@ -60,6 +77,33 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         { success: false, error: 'Course non trouvée' },
         { status: 404 }
       );
+    }
+
+    // Authorization: user must be passenger, driver, or admin
+    const isPassenger = existingRide.passengerId === auth.user.id;
+    const isDriver = existingRide.driverId === auth.user.id;
+    if (!isPassenger && !isDriver && auth.user.role !== 'admin') {
+      return NextResponse.json(
+        { success: false, error: 'Accès refusé' },
+        { status: 403 }
+      );
+    }
+
+    // Validate status transitions
+    const validTransitions: Record<string, string[]> = {
+      pending: ['in_progress', 'cancelled'],
+      in_progress: ['completed', 'cancelled'],
+      completed: [],
+      cancelled: [],
+    };
+    if (status !== undefined && existingRide.status !== status) {
+      const allowed = validTransitions[existingRide.status] || [];
+      if (!allowed.includes(status)) {
+        return NextResponse.json(
+          { success: false, error: `Transition invalide: ${existingRide.status} → ${status}` },
+          { status: 400 }
+        );
+      }
     }
 
     const updateData: Record<string, unknown> = {};

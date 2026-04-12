@@ -2,6 +2,7 @@ export const runtime = 'nodejs';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { validateRequest } from '@/lib/mova/auth-middleware';
 
 // GET /api/mova/promotions?active=true
 export async function GET(request: NextRequest) {
@@ -60,12 +61,16 @@ export async function GET(request: NextRequest) {
 // POST /api/mova/promotions/redeem
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    const { code, userId, amount } = body;
+    const auth = await validateRequest(request);
+    if (!auth.success) return auth.response;
+    const userId = auth.user.id;
 
-    if (!code || !userId) {
+    const body = await request.json();
+    const { code, amount } = body;
+
+    if (!code) {
       return NextResponse.json(
-        { success: false, error: 'Le code promo et l\'identifiant utilisateur sont requis' },
+        { success: false, error: 'Le code promo est requis' },
         { status: 400 }
       );
     }
