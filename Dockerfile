@@ -22,7 +22,7 @@ RUN bun run build
 RUN cp -r .next/static .next/standalone/.next/ && cp -r public .next/standalone/
 
 # ── Production Stage ──
-FROM node:20-slim
+FROM node:26-slim
 
 # Create non-root user
 RUN groupadd --system --gid 1001 nodejs && \
